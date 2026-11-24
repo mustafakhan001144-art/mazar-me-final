@@ -1,7 +1,4 @@
 /**
- * Optional. Add this file only if the Apps Script project does not already have doPost.
- * If saving says doPost already exists, delete this file and call mazarReceiveWhatsAppPost_ from the existing doPost.
+ * The live project already has doPost. Do not add a second one.
+ * Inbound WhatsApp text is stored with mazarRecordIncoming.
  */
-function doPost(e) {
-  return mazarReceiveWhatsAppPost_(e);
-}

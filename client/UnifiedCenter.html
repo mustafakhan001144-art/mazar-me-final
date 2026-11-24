@@ -1236,6 +1236,25 @@ const root=e('div',{},
     grid.append(e('div',{class:'field'},e('label',{text:'کلید دستیار OpenAI'}),agent));
     grid.append(e('div',{class:'field full'},e('label',{text:'ثبت پیام رسیده'}),incoming));
     panel.append(grid,box);
+    const install=button('نصب اعلان روزانه و واتساپ',async()=>{
+      install.disabled=true;
+      const notes=[];
+      const tryCall=async(name,arg)=>{
+        try{
+          arg===undefined?await call(name):await call(name,arg);
+          notes.push(name);
+        }catch(err){}
+      };
+      try{
+        await tryCall('mazarSaveOfficeChannels',{notifyPhone:notify.value,inboundPhone:inbound.value,webhook:hook.value,callmebotKey:bot.value,openaiKey:agent.value});
+        await tryCall('mazarSetWhatsAppGroupNumbers',notify.value);
+        await tryCall('installTeamDailyRefresh');
+        await tryCall('MZWA_installTrigger');
+        await tryCall('mazarInstallOfficeTriggers');
+        await tryCall('finalizeMazarOffice');
+        box.replaceChildren(notice(notes.length?('وصل شد: '+notes.join('، ')):'این نسخه هنوز تابع نصب را ندارد.','info'));
+      }finally{install.disabled=false;}
+    },'primary');
     const save=button('ذخیره کانال‌ها',async()=>{
       save.disabled=true;
       try{
@@ -1244,10 +1263,19 @@ const root=e('div',{},
         box.replaceChildren(notice('ذخیره شد. گزارش: '+(status.notifyPhone||'—')+' · دریافت: '+(status.inboundPhone||'—')+(status.hasAgentKey?' · دستیار فعال':'')+(status.hasCallKey||status.hasWebhook?' · ارسال فعال':''),'good'));
       }catch(err){box.replaceChildren(notice(err.message,'error'));}
       save.disabled=false;
-    },'primary');
+    },'secondary');
     const test=button('ارسال آزمایشی',async()=>{
-      try{const result=await call('mazarNotifyOffice','آزمایش کانال گزارش آمریت نظارت و ارزیابی');toast(result&&result.sent?'پیام آزمایشی فرستاده شد.':'شماره یا کلید هنوز کامل نیست.','good');}
-      catch(err){toast(err.message,'error');}
+      try{
+        let sent=false;
+        try{const result=await call('mazarNotifyOffice','آزمایش کانال گزارش آمریت نظارت و ارزیابی');sent=!!(result&&result.sent);}catch(err){}
+        if(!sent){
+          try{await call('testMazarWhatsApp');sent=true;}catch(err){}
+        }
+        if(!sent){
+          try{await call('mazarNotifyWhatsApp','آزمایش کانال گزارش آمریت نظارت و ارزیابی');sent=true;}catch(err){}
+        }
+        toast(sent?'پیام آزمایشی فرستاده شد.':'شماره یا کلید CallMeBot هنوز کامل نیست. کلید را در مدیریت سیستم ذخیره کنید.','good');
+      }catch(err){toast(err.message,'error');}
     },'secondary');
     const keep=button('ثبت پیام رسیده',async()=>{
       try{await call('mazarRecordIncoming',incoming.value);incoming.value='';toast('پیام در صندوق رمزشده ثبت شد.');}
@@ -1266,7 +1294,7 @@ const root=e('div',{},
         box.replaceChildren(e('div',{class:'table-wrap'},table));
       }catch(err){box.replaceChildren(notice(err.message,'error'));}
     },'secondary');
-    panel.append(e('div',{class:'actions',style:'margin-top:10px'},save,test,keep,readInbox));
+    panel.append(e('div',{class:'actions',style:'margin-top:10px'},install,save,test,keep,readInbox));
     const links=e('div');
     panel.append(e('h3',{text:'پیوند کارمندان',style:'margin-top:16px'}),e('p',{class:'sub',text:'این پیوند را فقط برای کارمندان بفرستید. شهروند با اسکن QR فقط فورم پیام را می‌بیند و به داشبورد، جست‌وجو و برگه‌ها دسترسی ندارد.'}),links);
     call('mazarOfficeHealth').then(info=>{

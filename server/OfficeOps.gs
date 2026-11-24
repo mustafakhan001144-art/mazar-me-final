@@ -95,6 +95,29 @@ function mazarLoadFormQuestions(serial) {
   return {questions: questions};
 }
 
+function mazarInstallOfficeTriggers() {
+  var done = [];
+  var skipped = [];
+  installMazarDailyNotices();
+  done.push('mazarDailyOfficeNotices');
+  mazarReportPhone_();
+  [['installTeamDailyRefresh'], ['MZWA_installTrigger']].forEach(function (item) {
+    var name = item[0];
+    var fn = this[name];
+    if (typeof fn !== 'function') {
+      skipped.push(name);
+      return;
+    }
+    try {
+      fn();
+      done.push(name);
+    } catch (err) {
+      skipped.push(name);
+    }
+  });
+  return {ok: true, phone: mazarReportPhone_(), done: done, skipped: skipped};
+}
+
 function installMazarDailyNotices() {
   var handlers = ['mazarDailyOfficeNotices'];
   ScriptApp.getProjectTriggers().forEach(function (trigger) {
