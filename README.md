@@ -57,3 +57,6 @@ this browser and does not write the operational spreadsheet.
 - The dashboard adds a bar chart from the counts already on the page. The letterhead is unchanged.
 - Only an email already stored in users can pass the access screen. Unknown Google accounts are not offered an open sign-up.
 - A submitted field form keeps its answers and opens a linked inspection for the manager to approve, return, or archive. Closure updates the form status.
+- An authority bundle keeps each clause, opens a linked follow-up task, and only closes when the manager records a closure note.
+- A citizen message converted to a corrective action keeps the link back to that message.
+- Map dossier text is escaped, the map button opens the dossier, search keeps its query, QR accepts either result shape, and A4 print no longer hides the official header.
