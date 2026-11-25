@@ -19,7 +19,8 @@
 (function(){
   'use strict';
   if(window.google&&google.script&&google.script.run)return;
-  var KEY='mz-preview-office-v1';
+  window.__mzMock=true;
+  var KEY='mz-preview-office-v2-targeted-mock';
 
   function isoShift(days){
     var today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kabul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -367,12 +368,12 @@
   }
   function bootFlow(data){
     var user=userOf(data);
-    var origin=location.origin;
+    var origin=location.href.split('?')[0].replace(/[^/]+$/,'').replace(/\/$/,'');
     return {
       ready:true,
       backupHint:'پیش‌نمایش دفتر روی همین دستگاه است. برگه زنده تغییر نمی‌کند.',
       user:user,
-      webAppUrl:origin+'/center.html',
+      webAppUrl:origin+'/UnifiedCenter.html',
       publicEnabled:!!data.publicEnabled,
       types:{directive:{label:'فرمان',prefix:'DIR'},order:{label:'سفارش',prefix:'ORD'},decision:{label:'فیصله',prefix:'DEC'}},
       formTypes:{project:'نظارت از پروژه',building:'کنترول ساختمان',district:'نظارت از ناحیه',employee:'ارزیابی کارمند'},
@@ -385,8 +386,56 @@
       lists:{nahias:[{id:'3',name:'ناحیه ۳'},{id:'8',name:'ناحیه ۸'},{id:'12',name:'ناحیه ۱۲'}]}
     };
   }
+
+  // Isolated preview only. Never an authorization mechanism for production.
+  function mockAdmin(d){if(userOf(d).role!=='ADMIN')throw Error('فقط آمر مجاز است.');}
+  function mockTemplate(d,c){if(!['project','building','district','employee'].includes(c))throw Error('نوع فورم نامعتبر است.');return JSON.parse(JSON.stringify((d.mockTemplates||{})[c]||questions(c,[])));}
+  function mockSaveTemplate(d,p){
+    mockAdmin(d);p=p||{};var old=mockTemplate(d,p.category),seen=new Set();
+    if(!Array.isArray(p.questions)||!p.questions.length||p.questions.length>30)throw Error('بین 1 تا 30 سوال لازم است.');
+    var list=p.questions.map(q=>{var text=String(q.text||'').trim(),max=Number(q.max);if(!text||text.length>180||!Number.isInteger(max)||max<1||max>100)throw Error('متن یا نمره نامعتبر است.');
+      var id=q.id&&old.some(x=>x.id===q.id)?q.id:'custom-'+nextSerial(d,'Q');if(seen.has(id))throw Error('شناسه تکراری است.');seen.add(id);return {id,text,max};});
+    (d.forms||[]).forEach(f=>{if(f.Form_Category===p.category&&!Array.isArray(f.Questions))f.Questions=questions(f.Form_Category,[]);});
+    d.mockTemplates=d.mockTemplates||{};d.mockTemplates[p.category]=list;save(d);return {questions:list};
+  }
+  function mockQuestions(d,c,extra){var list=mockTemplate(d,c);(extra||[]).forEach((t,i)=>{t=String(t||'').trim();if(t)list.push({id:'extra-'+(i+1),text:t.slice(0,180),max:5});});if(list.length>50)throw Error('حداکثر 50 سوال.');return list;}
+  function mockRelated(d,id){
+    var p=find(d,'projects',id);if(!p)throw Error('پروژه پیدا نشد.');var keys=new Set(),rows=d.records||[];
+    const has=(k,v)=>!!v&&keys.has(k+'/'+v),add=r=>{keys.add(r.kind+'/'+r.id);if(r.serial)keys.add(r.kind+'/'+r.serial);};add(p);
+    var changed=true;while(changed){changed=false;rows.forEach(r=>{if(r.kind==='projects'||has(r.kind,r.id))return;
+      if((['contracts','letters','inspections','findings','tasks','checks','reports'].includes(r.kind)&&has('projects',r.project))||(r.kind==='findings'&&has('inspections',r.inspection))||(r.kind==='tasks'&&has(r.sourceKind,r.sourceId))||(r.kind==='checks'&&has('tasks',r.task))){add(r);changed=true;}});}
+    return rows.filter(r=>r.kind!=='projects'&&has(r.kind,r.id)).map(r=>Object.assign(listRow(r),{details:r.details||r.observation||r.summary||'',outcome:r.outcome||r.reply||''}));
+  }
+  function mockProposals(d,f,ins){
+    (f.Answers||[]).forEach(a=>{if(Number(a.Score)>=Number(a.Max)*0.6)return;
+      var token=f.Form_Serial+'/'+a.Question_ID;
+      var finding=d.records.find(r=>r.kind==='findings'&&r.mockProposal===token);
+      if(!finding){var fs=nextSerial(d,'FND');finding={id:'NEW-'+fs,serial:fs,kind:'findings',title:a.Question_Text,unit:ins.unit,unitId:ins.unitId,inspection:ins.id,project:ins.project||'',state:'draft',rev:1,date:isoShift(0),due:'',files:[],mockProposal:token};d.records.unshift(finding);}
+      if(finding.state==='draft')finding.details=a.Answer_Text||f.Observations||'نیاز به بررسی آمر';
+      var task=d.records.find(r=>r.kind==='tasks'&&r.mockProposal===token);
+      if(!task){var ts=nextSerial(d,'TSK');task={id:'NEW-'+ts,serial:ts,kind:'tasks',title:'پیگیری: '+a.Question_Text,unit:ins.unit,unitId:ins.unitId,sourceKind:'findings',sourceId:finding.id,state:'draft',rev:1,date:isoShift(0),due:'',files:[],mockProposal:token};d.records.unshift(task);}
+      if(task.state==='draft')task.details='پیشنهاد اصلاحی؛ تعیین مسئول و مهلت پس از بررسی آمر';
+    });
+  }
+  function mockDispatch(d,n,a){
+    if(n==='mzMockRole'){if(!['ADMIN','USER','MAYOR'].includes(a[0]))throw Error('نقش نامعتبر');d.role=a[0];save(d);return {ok:true};}
+    if(n==='mzMockGetTemplate'){mockAdmin(d);return {questions:mockTemplate(d,a[0])};}
+    if(n==='mzMockSaveTemplate')return mockSaveTemplate(d,a[0]);
+    if(n==='mzMockProjectRelated')return {rows:mockRelated(d,a[0])};
+    if(n==='mazarLoadFormQuestions'){var f=(d.forms||[]).find(x=>x.Form_Serial===a[0]);if(!f)throw Error('فورم پیدا نشد.');return {questions:f.Questions||questions(f.Form_Category,[])};}
+    if(n==='mazarSaveFormQuestions')throw Error('سوالات فورم صادر شده قابل تغییر نیست.');
+    if(n==='unifiedCenterUpdate'||(n==='unifiedCenterCreate'&&a[0]&&a[0].id)){
+      mockAdmin(d);var p=a[0]||{},r=find(d,p.kind,p.id);if(!r||r.state==='archived'||String(p.rev)!==String(r.rev))throw Error('ثبت قفل است یا نسخه تغییر کرده است.');
+      var body=p.data||{},allowed=['title','number','due','date','location','progress','purpose','details','latitude','longitude'];
+      Object.keys(body).forEach(k=>{if(allowed.includes(k))r[k]=body[k];});if(body.title!==undefined)r.name=r.subject=body.title;
+      if(body.unit!==undefined){var u=units().find(x=>x.id===body.unit);if(!u)throw Error('اداره نامعتبر');r.unit=u.name;r.unitId=u.id;}
+      r.rev=Number(r.rev||1)+1;save(d);return {row:{id:r.id}};
+    }
+  }
+
   function dispatch(name,args){
     var data=load();
+    var mockResult=mockDispatch(data,name,args);if(mockResult!==undefined)return mockResult;
     if(name==='unifiedCenterBootstrap'||name==='unifiedCenterDashboardFull'){
       var boot=bootCenter(data);
       return name==='unifiedCenterDashboardFull'?boot.dashboard:boot;
@@ -420,14 +469,17 @@
     if(name==='workflowHubBootstrap')return bootFlow(load());
     if(name==='workflowHubSetupSchema'){data.ready=true;save(data);return {ok:true};}
     if(name==='workflowHubCreateFieldForm'){
-      var body=args[0]||{};
+      if(userOf(data).readOnly)throw Error('اجازه ایجاد فورم ندارید.');
+      var body=Object.assign({},args[0]||{}),chosen=body.projectId?find(data,'projects',body.projectId):null;
+      if(body.projectId&&!chosen)throw Error('پروژه پیدا نشد.');
+      if(chosen){body.target=body.target||chosen.title;body.unit=body.unit||chosen.unitId;body.location=body.location||chosen.location;body.projectId=chosen.id;}
       var serial=nextSerial(data,'FRM');
       var form={
         Form_Serial:serial, Form_Category:body.category||'project', Target_Entity:body.target||'',
         Responsible_Unit:body.unit||'', Location:body.location||'', Scheduled_Date:body.scheduledDate||'',
         Purpose:body.purpose||'', Status:'چاپ شده', Assigned_To:body.assignedTo||'EXP', Created_By:userOf(data).id,
-        QR_Target:location.origin+'/workflow.html?checklist='+encodeURIComponent(serial),
-        Questions:questions(body.category, body.questions)
+        QR_Target:location.href.split('?')[0].replace(/[^/]+$/,'Workflow.html')+'?checklist='+encodeURIComponent(serial),
+        Project_ID:body.projectId||'', Questions:mockQuestions(data,body.category||'project',body.questions)
       };
       data.forms=data.forms||[];
       data.forms.unshift(form);
@@ -449,9 +501,9 @@
       if(userOf(current).readOnly)throw new Error('اجازه ارسال ندارید.');
       if(target.Status!=='چاپ شده')throw new Error('این فورم دیگر برای ثبت نتیجه باز نیست.');
       target.Status='ارسال برای بررسی';
+      var seenAnswers=new Set();
       target.Answers=(pack.answers||[]).map(function(row){
-        var q=questions().find(function(item){return item.id===row.questionId;});
-        return {Question_Text:q?q.text:row.questionId,Score:row.score,Answer_Text:row.text||'',Evidence:row.evidence||''};
+        var q=(target.Questions||questions(target.Form_Category,[])).find(item=>item.id===row.questionId),score=Number(row.score);if(!q||row.score===''||!Number.isInteger(score)||score<0||score>q.max||seenAnswers.has(q.id))throw Error('پاسخ یا نمره نامعتبر است.');seenAnswers.add(q.id);return {Question_ID:q.id,Question_Text:q.text,Score:row.score,Max:q.max,Answer_Text:row.text||'',Evidence:row.evidence||''};
       });
       target.Observations=pack.observations||'';
       var linkedUnit=units().find(function(u){return u.id===target.Responsible_Unit;});
@@ -471,10 +523,11 @@
           date:isoShift(0), unit:linkedUnit?linkedUnit.name:(target.Responsible_Unit||''),
           unitId:target.Responsible_Unit||'', location:target.Location||'',
           purpose:target.Purpose||'', details:(pack.observations||'')+'\nفورم '+target.Form_Serial,
-          rev:1, number:target.Form_Serial, files:[], linkedForm:target.Form_Serial
+          rev:1, number:target.Form_Serial, files:[], linkedForm:target.Form_Serial, project:target.Project_ID||''
         });
         target.Linked_Record=linked;
       }
+      var ins=current.records.find(r=>r.kind==='inspections'&&r.linkedForm===target.Form_Serial);if(ins)mockProposals(current,target,ins);
       save(current);
       return {ok:true, serial:target.Form_Serial};
     }
@@ -591,6 +644,7 @@
     }
     if(name==='workflowHubPublicPoster')return {qr:matrix(),nahia:String(args[0]||''),enabled:!!load().publicEnabled};
     if(name==='workflowHubSetPublicPortalEnabled'){
+      mockAdmin(data);
       var flip=load();
       flip.publicEnabled=!!args[0];
       save(flip);
@@ -605,7 +659,7 @@
       save(box);
       return {ok:true};
     }
-    if(name==='mazarStaffLink')return {staff:location.origin+'/center.html',citizen:location.origin+'/workflow.html?citizen=1&nahia=1'};
+    if(name==='mazarStaffLink')return {staff:location.href.split('?')[0].replace(/[^/]+$/,'UnifiedCenter.html'),citizen:location.origin+'/workflow.html?citizen=1&nahia=1'};
     if(name==='mazarSaveFormQuestions'){
       var saved=args[0]||{};
       var kept=load();
@@ -619,7 +673,7 @@
       var stored=(load().forms||[]).find(function(item){return item.Form_Serial===serialAsked;});
       return {questions:stored&&stored.Questions||[]};
     }
-    if(name==='mazarOfficeHealth'||name==='finalizeMazarOffice')return {ok:true,release:'Mazar-ME-Final',bookId:'1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI',bookName:'پایگاه عملیاتی',bookUrl:'https://docs.google.com/spreadsheets/d/1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI/edit',staff:location.origin+'/center.html',citizen:location.origin+'/center.html?citizen=1&nahia=1',missing:[]};
+    if(name==='mazarOfficeHealth'||name==='finalizeMazarOffice')return {ok:true,release:'Mazar-ME-Final',bookId:'1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI',bookName:'پایگاه عملیاتی',bookUrl:'https://docs.google.com/spreadsheets/d/1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI/edit',staff:location.href.split('?')[0].replace(/[^/]+$/,'UnifiedCenter.html'),citizen:location.origin+'/center.html?citizen=1&nahia=1',missing:[]};
     throw new Error('این عمل در پیش‌نمایش دفتر فعال نیست: '+name);
   }
 
@@ -662,7 +716,7 @@
   function nav(){const tabs=[['authority','مراجع و هدایات'],['field','فورم‌های ساحوی'],['capa','نواقص و شکایات'],['public','QR نظارت مردمی']];return e('nav',{class:'nav'},tabs.map(([id,label])=>btn(label,()=>{state.tab=id;state.selected=null;render();},state.tab===id?'active':'')),btn('بازگشت به مرکز عملیات',()=>{window.location.assign(state.boot.webAppUrl+'?unified=1');},'secondary'));}
   function readyGate(){return e('main',{},e('section',{class:'panel'},e('h2',{text:'آماده‌سازی امن بخش‌های تکمیلی'}),e('p',{class:'muted',text:state.boot.backupHint}),state.boot.user.manager?e('div',{class:'actions'},btn('ایجاد پشتیبان و آماده‌سازی',setup,'primary')):notice('این بخش هنوز آماده نشده است. آمر سیستم باید یک‌بار آماده‌سازی امن را اجرا کند.','warn')));}
   async function setup(){try{const result=await call('workflowHubSetupSchema');toast('بخش‌های تکمیلی آماده شد.');await boot();}catch(err){toast(err.message,'error');}}
-  function render(){if(!state.boot)return;app.replaceChildren(header(),nav(),state.boot.ready?view():readyGate());}
+  function render(){if(!state.boot)return;app.replaceChildren(header(),...(window.__mzMock?[e('p',{class:'notice info',text:'محیط آزمایشی — بدون اتصال به بانک اصلی'})]:[]),nav(),state.boot.ready?view():readyGate());}
   function view(){if(state.tab==='authority')return authorityView();if(state.tab==='field')return fieldView();if(state.tab==='capa')return capaView();return publicView();}
   function openModal(title,...contents){const close=()=>modal.replaceChildren();const layer=e('div',{class:'modal-layer',onclick:ev=>{if(ev.target===layer)close();}},e('section',{class:'modal',role:'dialog','aria-modal':'true'},e('header',{class:'modal-head'},e('h2',{text:title}),e('button',{type:'button',class:'close',text:'×',onclick:close})),e('div',{class:'modal-body'},contents)));modal.replaceChildren(layer);return close;}
   function select(items,value='',placeholder='انتخاب کنید'){const node=e('select',{});node.append(e('option',{value:'',text:placeholder}));items.forEach(item=>node.append(e('option',{value:item.id||item.value||item,text:item.name||item.label||item.value||item,selected:String(item.id||item.value||item)===String(value)?true:null})));return node;}
@@ -701,7 +755,7 @@
     try{const saved=await call('mazarLoadFormQuestions', serialNo);if(saved&&saved.questions&&saved.questions.length)data.questions=saved.questions;}catch(err){}
     return data;
   }
-  function openFieldWizard(){const category=select(Object.entries(state.boot.formTypes).map(([id,name])=>({id,name})),'','نوع فورم را انتخاب کنید');const target=e('input',{type:'text'}),unit=select(state.boot.units,'','اداره مسئول را انتخاب کنید'),project=select(state.boot.projects,'','پروژۀ مرتبط (در صورت نیاز)'),district=select(state.boot.units,'','ناحیه مرتبط (در صورت نیاز)'),assigned=select(state.boot.owners,state.boot.user.id,'مسئول بازدید'),scheduled=e('input',{type:'date'}),location=e('input',{type:'text'}),purpose=e('textarea',{}),extra=e('textarea',{placeholder:'هر خط یک سوال اضافی'});const msg=e('div',{}),close=openModal('ساخت فورم A4 و QR',notice('این مرحله هنوز بازدید را ثبت نمی‌کند؛ فقط یک فورم شماره‌دار و قابل چاپ می‌سازد.','info'),e('div',{class:'form-grid'},e('div',{class:'field'},e('label',{text:'نوع فورم *'}),category),e('div',{class:'field'},e('label',{text:'هدف / عنوان بازدید *'}),target),e('div',{class:'field'},e('label',{text:'اداره مسئول *'}),unit),e('div',{class:'field'},e('label',{text:'پروژه مرتبط'}),project),e('div',{class:'field'},e('label',{text:'ناحیه مرتبط'}),district),e('div',{class:'field'},e('label',{text:'مسئول بازدید'}),assigned),e('div',{class:'field'},e('label',{text:'تاریخ برنامه‌ریزی‌شده *'}),scheduled),e('div',{class:'field'},e('label',{text:'محل بازدید *'}),location),e('div',{class:'field full'},e('label',{text:'هدف بازدید *'}),purpose),e('div',{class:'field full'},e('label',{text:'سوالات اضافی، اختیاری'}),extra)),msg,e('div',{class:'form-foot'},btn('انصراف',()=>close()),btn('ساخت و چاپ فورم',async()=>{try{const result=await call('workflowHubCreateFieldForm',{category:category.value,target:target.value,unit:unit.value,projectId:project.value,districtId:district.value,assignedTo:assigned.value,scheduledDate:scheduled.value,location:location.value,purpose:purpose.value,questions:extra.value.split(/\n/).map(function(line){return line.trim();}).filter(Boolean)});result.questions=readyQuestions(category.value,extra.value.split(/\n/).map(function(line){return line.trim();}).filter(Boolean));try{await call('mazarSaveFormQuestions',{serial:result.serial,questions:result.questions});}catch(saveErr){}close();toast('فورم '+result.serial+' آماده شد.');officeNotice('فورم ساحوی آماده شد: '+result.serial);await boot();printBlankForm(result,{Form_Serial:result.serial,Form_Category:category.value,Target_Entity:target.value,Responsible_Unit:unit.value,Assigned_To:assigned.value,Scheduled_Date:scheduled.value,Location:location.value,Purpose:purpose.value,QR_Target:result.targetUrl});}catch(err){msg.replaceChildren(notice(err.message,'error'));}},'primary')));}
+  function openFieldWizard(){const category=select(Object.entries(state.boot.formTypes).map(([id,name])=>({id,name})),'','نوع فورم را انتخاب کنید');const target=e('input',{type:'text'}),unit=select(state.boot.units,'','اداره مسئول را انتخاب کنید'),project=select(state.boot.projects,'','پروژۀ مرتبط (در صورت نیاز)'),district=select(state.boot.units,'','ناحیه مرتبط (در صورت نیاز)'),assigned=select(state.boot.owners,state.boot.user.id,'مسئول بازدید'),scheduled=e('input',{type:'date'}),location=e('input',{type:'text'}),purpose=e('textarea',{}),extra=e('textarea',{placeholder:'هر خط یک سوال اضافی'});if(window.__mzMock){scheduled.value=new Date().toISOString().slice(0,10);project.addEventListener('change',async()=>{if(!project.value)return;try{const r=await call('unifiedCenterDossier','projects',project.value);if(project.value!==r.id)return;target.value=r.title||r.name||'';unit.value=r.unitId||'';location.value=r.location||'';}catch(err){toast(err.message,'error');}});}const msg=e('div',{}),close=openModal('ساخت فورم A4 و QR',notice('این مرحله هنوز بازدید را ثبت نمی‌کند؛ فقط یک فورم شماره‌دار و قابل چاپ می‌سازد.','info'),e('div',{class:'form-grid'},e('div',{class:'field'},e('label',{text:'نوع فورم *'}),category),e('div',{class:'field'},e('label',{text:'هدف / عنوان بازدید *'}),target),e('div',{class:'field'},e('label',{text:'اداره مسئول *'}),unit),e('div',{class:'field'},e('label',{text:'پروژه مرتبط'}),project),e('div',{class:'field'},e('label',{text:'ناحیه مرتبط'}),district),e('div',{class:'field'},e('label',{text:'مسئول بازدید'}),assigned),e('div',{class:'field'},e('label',{text:'تاریخ برنامه‌ریزی‌شده *'}),scheduled),e('div',{class:'field'},e('label',{text:'محل بازدید *'}),location),e('div',{class:'field full'},e('label',{text:'هدف بازدید *'}),purpose),e('div',{class:'field full'},e('label',{text:'سوالات اضافی، اختیاری'}),extra)),msg,e('div',{class:'form-foot'},btn('انصراف',()=>close()),btn('ساخت و چاپ فورم',async()=>{try{const result=await call('workflowHubCreateFieldForm',{category:category.value,target:target.value,unit:unit.value,projectId:project.value,districtId:district.value,assignedTo:assigned.value,scheduledDate:scheduled.value,location:location.value,purpose:purpose.value,questions:extra.value.split(/\n/).map(function(line){return line.trim();}).filter(Boolean)});if(!window.__mzMock){result.questions=readyQuestions(category.value,extra.value.split(/\n/).map(function(line){return line.trim();}).filter(Boolean));try{await call('mazarSaveFormQuestions',{serial:result.serial,questions:result.questions});}catch(saveErr){}}close();toast('فورم '+result.serial+' آماده شد.');officeNotice('فورم ساحوی آماده شد: '+result.serial);await boot();printBlankForm(result,{Form_Serial:result.serial,Form_Category:category.value,Target_Entity:target.value,Responsible_Unit:unit.value,Assigned_To:assigned.value,Scheduled_Date:scheduled.value,Location:location.value,Purpose:purpose.value,QR_Target:result.targetUrl});}catch(err){msg.replaceChildren(notice(err.message,'error'));}},'primary')));}
   async function showFieldForm(serialNo){try{const data=await call('workflowHubChecklistDossier',serialNo);await attachSavedQuestions(serialNo,data);const form=data.form;const body=e('div',{},e('p',{class:'muted'},'کد: ',serial(form.Form_Serial),' · وضعیت: ',statusPill(form.Status)),e('p',{text:'هدف: '+form.Target_Entity}),e('p',{text:'محل: '+form.Location}),e('p',{text:'هدف بازدید: '+form.Purpose}));const actions=e('div',{class:'form-foot'},btn('چاپ فورم',()=>printBlankForm({serial:form.Form_Serial,targetUrl:form.QR_Target,qr:data.qr,questions:data.questions},form),'secondary'));if(data.canComplete)actions.append(btn('ثبت نتیجه بازدید',()=>openFieldCompletion(data),'primary'));if(form.Status==='چاپ شده'&&(state.boot.user.manager||form.Created_By===state.boot.user.id))actions.append(btn('لغو امن فورم',async()=>{if(!confirm('فورم چاپ‌شده لغو شود؟'))return;try{await call('workflowHubCancelPreparedFieldForm',form.Form_Serial);toast('فورم لغو شد.');officeNotice('فورم لغو شد: '+form.Form_Serial);modal.replaceChildren();await boot();}catch(err){toast(err.message,'error');}},'danger'));if(data.answers&&data.answers.length)body.append(e('h3',{text:'پاسخ‌های ثبت‌شده'}),e('div',{class:'table-wrap'},e('table',{class:'data-table'},e('thead',{},e('tr',{},['سوال','نمره','پاسخ'].map(x=>e('th',{text:x})))),e('tbody',{},data.answers.map(x=>e('tr',{},e('td',{text:x.Question_Text}),e('td',{text:x.Score}),e('td',{text:x.Answer_Text||'—'})))))));body.append(actions);openModal('فورم ساحوی '+form.Form_Serial,body);}catch(err){toast(err.message,'error');}}
   function openFieldCompletion(data){const form=data.form,answers={};const grid=e('div',{});data.questions.forEach(question=>{const score=e('input',{type:'number',min:'0',max:String(question.max||5),step:'1'}),text=e('textarea',{}),evidence=e('input',{type:'text'});answers[question.id]={score,text,evidence};grid.append(e('section',{class:'score-row'},e('div',{},e('strong',{text:question.text}),e('div',{class:'form-grid',style:'margin-top:7px'},e('div',{class:'field full'},e('label',{text:'توضیح یا مشاهده'}),text),e('div',{class:'field full'},e('label',{text:'شاهد / مرجع'}),evidence))),e('div',{class:'field'},e('label',{text:'نمره ۰ تا '+(question.max||5)}),score)));});const observations=e('textarea',{}),files=e('input',{type:'file',multiple:true,accept:'.pdf,.jpg,.jpeg,.png'}),msg=e('div',{}),close=openModal('ثبت نتیجۀ فورم '+form.Form_Serial,e('p',{class:'muted',text:'پس از ثبت، بازدید برای بررسی آمر وارد مسیر موجود سیستم می‌شود.'}),grid,e('div',{class:'field'},e('label',{text:'خلاصۀ مشاهدات *'}),observations),e('div',{class:'field'},e('label',{text:'ضمیمه یا عکس محافظت‌شده'}),files),msg,e('div',{class:'form-foot'},btn('انصراف',()=>close()),btn('ثبت برای بررسی آمر',async()=>{try{const payload=[];for(const question of data.questions){const x=answers[question.id];if(x.score.value==='')throw Error('نمرۀ تمام سوالات را وارد کنید.');payload.push({questionId:question.id,score:x.score.value,text:x.text.value,evidence:x.evidence.value});}const result=await call('workflowHubSubmitFieldForm',{serial:form.Form_Serial,answers:payload,observations:observations.value,files:await filePayload(files)});close();toast('نتیجۀ بازدید برای بررسی آمر ثبت شد.');officeNotice('نتیجه بازدید برای بررسی: '+(result.serial||form.Form_Serial));await boot();showFieldForm(result.serial||form.Form_Serial);}catch(err){msg.replaceChildren(notice(err.message,'error'));}},'primary')));}
   async function printBlankForm(result,form){try{let questions=result.questions||[],matrix=result.qr||null;if(!matrix){const data=await call('workflowHubChecklistDossier',form.Form_Serial);await attachSavedQuestions(form.Form_Serial,data);questions=data.questions||questions;matrix=data.qr;}if(!matrix)throw Error('کد QR فورم قابل تولید نیست.');const canvas=e('canvas',{class:'print-qr'});paintQr(canvas,matrix);const table=e('table',{class:'print-table'}),tbody=e('tbody',{});[['شماره فورم',form.Form_Serial],['نوع',state.boot.formTypes[form.Form_Category]||form.Form_Category],['هدف',form.Target_Entity],['اداره مسئول',unitName(form.Responsible_Unit)],['محل',form.Location],['تاریخ برنامه‌ریزی‌شده',form.Scheduled_Date],['هدف بازدید',form.Purpose]].forEach(([a,b])=>tbody.append(e('tr',{},e('th',{text:a}),e('td',{text:b||'—'}))));questions.forEach((q,i)=>tbody.append(e('tr',{},e('th',{text:(i+1)+'. '+q.text}),e('td',{text:'نمره: ____ / '+(q.max||5)+'     توضیح / شاهد: ______________________________________________'}))));table.append(tbody);printArea.replaceChildren(e('div',{class:'print-head'},e('div',{},e('strong',{text:'امارت اسلامی افغانستان'}),e('div',{text:'شاروالی شهر مزارشریف'}),e('div',{text:'آمریت نظارت و ارزیابی'})),e('div',{text:'فورم نظارت ساحوی'})),e('p',{class:'print-kicker',text:'فورم نظارت ساحوی'}),e('h1',{text:'فورم بازدید و ارزیابی'}),e('h2',{text:'ثبت قبل از بازدید · QR برای ورود مجاز بعد از بازدید'}),e('div',{class:'print-meta'},e('div',{},e('div',{text:'کد کوتاه: '+form.Form_Serial}),e('div',{text:'اسکن QR فقط پس از ورود با حساب مجاز، فورم را باز می‌کند.'})),canvas),table,e('div',{class:'signatures'},e('div',{text:'امضای تیم بازدید'}),e('div',{text:'مسئول ساحه'}),e('div',{text:'بررسی آمر'})));const preview=printArea.cloneNode(true);preview.removeAttribute('id');preview.className='form-preview';const previewCanvas=preview.querySelector('canvas');if(previewCanvas)paintQr(previewCanvas,matrix);openModal('معاینه فورم ساحوی',preview,e('div',{class:'form-foot'},btn('چاپ فورم',()=>window.print(),'primary')));}catch(err){toast(err.message,'error');}}
