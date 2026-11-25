@@ -115,7 +115,8 @@
 (function(){
   'use strict';
   if(window.google&&google.script&&google.script.run)return;
-  var KEY='mz-preview-office-v1';
+  window.__mzMock=true;
+  var KEY='mz-preview-office-v2-targeted-mock';
 
   function isoShift(days){
     var today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kabul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -479,12 +480,12 @@
   }
   function bootFlow(data){
     var user=userOf(data);
-    var origin=location.origin;
+    var origin=location.href.split('?')[0].replace(/[^/]+$/,'').replace(/\/$/,'');
     return {
       ready:true,
       backupHint:'پیش‌نمایش دفتر روی همین دستگاه است. برگه زنده تغییر نمی‌کند.',
       user:user,
-      webAppUrl:origin+'/center.html',
+      webAppUrl:origin+'/UnifiedCenter.html',
       publicEnabled:!!data.publicEnabled,
       types:{directive:{label:'فرمان',prefix:'DIR'},order:{label:'سفارش',prefix:'ORD'},decision:{label:'فیصله',prefix:'DEC'}},
       formTypes:{project:'نظارت از پروژه',building:'کنترول ساختمان',district:'نظارت از ناحیه',employee:'ارزیابی کارمند'},
@@ -497,8 +498,56 @@
       lists:{nahias:[{id:'3',name:'ناحیه ۳'},{id:'8',name:'ناحیه ۸'},{id:'12',name:'ناحیه ۱۲'}]}
     };
   }
+
+  // Isolated preview only. Never an authorization mechanism for production.
+  function mockAdmin(d){if(userOf(d).role!=='ADMIN')throw Error('فقط آمر مجاز است.');}
+  function mockTemplate(d,c){if(!['project','building','district','employee'].includes(c))throw Error('نوع فورم نامعتبر است.');return JSON.parse(JSON.stringify((d.mockTemplates||{})[c]||questions(c,[])));}
+  function mockSaveTemplate(d,p){
+    mockAdmin(d);p=p||{};var old=mockTemplate(d,p.category),seen=new Set();
+    if(!Array.isArray(p.questions)||!p.questions.length||p.questions.length>30)throw Error('بین 1 تا 30 سوال لازم است.');
+    var list=p.questions.map(q=>{var text=String(q.text||'').trim(),max=Number(q.max);if(!text||text.length>180||!Number.isInteger(max)||max<1||max>100)throw Error('متن یا نمره نامعتبر است.');
+      var id=q.id&&old.some(x=>x.id===q.id)?q.id:'custom-'+nextSerial(d,'Q');if(seen.has(id))throw Error('شناسه تکراری است.');seen.add(id);return {id,text,max};});
+    (d.forms||[]).forEach(f=>{if(f.Form_Category===p.category&&!Array.isArray(f.Questions))f.Questions=questions(f.Form_Category,[]);});
+    d.mockTemplates=d.mockTemplates||{};d.mockTemplates[p.category]=list;save(d);return {questions:list};
+  }
+  function mockQuestions(d,c,extra){var list=mockTemplate(d,c);(extra||[]).forEach((t,i)=>{t=String(t||'').trim();if(t)list.push({id:'extra-'+(i+1),text:t.slice(0,180),max:5});});if(list.length>50)throw Error('حداکثر 50 سوال.');return list;}
+  function mockRelated(d,id){
+    var p=find(d,'projects',id);if(!p)throw Error('پروژه پیدا نشد.');var keys=new Set(),rows=d.records||[];
+    const has=(k,v)=>!!v&&keys.has(k+'/'+v),add=r=>{keys.add(r.kind+'/'+r.id);if(r.serial)keys.add(r.kind+'/'+r.serial);};add(p);
+    var changed=true;while(changed){changed=false;rows.forEach(r=>{if(r.kind==='projects'||has(r.kind,r.id))return;
+      if((['contracts','letters','inspections','findings','tasks','checks','reports'].includes(r.kind)&&has('projects',r.project))||(r.kind==='findings'&&has('inspections',r.inspection))||(r.kind==='tasks'&&has(r.sourceKind,r.sourceId))||(r.kind==='checks'&&has('tasks',r.task))){add(r);changed=true;}});}
+    return rows.filter(r=>r.kind!=='projects'&&has(r.kind,r.id)).map(r=>Object.assign(listRow(r),{details:r.details||r.observation||r.summary||'',outcome:r.outcome||r.reply||''}));
+  }
+  function mockProposals(d,f,ins){
+    (f.Answers||[]).forEach(a=>{if(Number(a.Score)>=Number(a.Max)*0.6)return;
+      var token=f.Form_Serial+'/'+a.Question_ID;
+      var finding=d.records.find(r=>r.kind==='findings'&&r.mockProposal===token);
+      if(!finding){var fs=nextSerial(d,'FND');finding={id:'NEW-'+fs,serial:fs,kind:'findings',title:a.Question_Text,unit:ins.unit,unitId:ins.unitId,inspection:ins.id,project:ins.project||'',state:'draft',rev:1,date:isoShift(0),due:'',files:[],mockProposal:token};d.records.unshift(finding);}
+      if(finding.state==='draft')finding.details=a.Answer_Text||f.Observations||'نیاز به بررسی آمر';
+      var task=d.records.find(r=>r.kind==='tasks'&&r.mockProposal===token);
+      if(!task){var ts=nextSerial(d,'TSK');task={id:'NEW-'+ts,serial:ts,kind:'tasks',title:'پیگیری: '+a.Question_Text,unit:ins.unit,unitId:ins.unitId,sourceKind:'findings',sourceId:finding.id,state:'draft',rev:1,date:isoShift(0),due:'',files:[],mockProposal:token};d.records.unshift(task);}
+      if(task.state==='draft')task.details='پیشنهاد اصلاحی؛ تعیین مسئول و مهلت پس از بررسی آمر';
+    });
+  }
+  function mockDispatch(d,n,a){
+    if(n==='mzMockRole'){if(!['ADMIN','USER','MAYOR'].includes(a[0]))throw Error('نقش نامعتبر');d.role=a[0];save(d);return {ok:true};}
+    if(n==='mzMockGetTemplate'){mockAdmin(d);return {questions:mockTemplate(d,a[0])};}
+    if(n==='mzMockSaveTemplate')return mockSaveTemplate(d,a[0]);
+    if(n==='mzMockProjectRelated')return {rows:mockRelated(d,a[0])};
+    if(n==='mazarLoadFormQuestions'){var f=(d.forms||[]).find(x=>x.Form_Serial===a[0]);if(!f)throw Error('فورم پیدا نشد.');return {questions:f.Questions||questions(f.Form_Category,[])};}
+    if(n==='mazarSaveFormQuestions')throw Error('سوالات فورم صادر شده قابل تغییر نیست.');
+    if(n==='unifiedCenterUpdate'||(n==='unifiedCenterCreate'&&a[0]&&a[0].id)){
+      mockAdmin(d);var p=a[0]||{},r=find(d,p.kind,p.id);if(!r||r.state==='archived'||String(p.rev)!==String(r.rev))throw Error('ثبت قفل است یا نسخه تغییر کرده است.');
+      var body=p.data||{},allowed=['title','number','due','date','location','progress','purpose','details','latitude','longitude'];
+      Object.keys(body).forEach(k=>{if(allowed.includes(k))r[k]=body[k];});if(body.title!==undefined)r.name=r.subject=body.title;
+      if(body.unit!==undefined){var u=units().find(x=>x.id===body.unit);if(!u)throw Error('اداره نامعتبر');r.unit=u.name;r.unitId=u.id;}
+      r.rev=Number(r.rev||1)+1;save(d);return {row:{id:r.id}};
+    }
+  }
+
   function dispatch(name,args){
     var data=load();
+    var mockResult=mockDispatch(data,name,args);if(mockResult!==undefined)return mockResult;
     if(name==='unifiedCenterBootstrap'||name==='unifiedCenterDashboardFull'){
       var boot=bootCenter(data);
       return name==='unifiedCenterDashboardFull'?boot.dashboard:boot;
@@ -532,18 +581,20 @@
       return {notifyPhone:status.notifyPhone||'93776001749',inboundPhone:status.inboundPhone||'',hasCallKey:!!status.callKey,hasWebhook:!!status.webhook,hasAgentKey:!!status.agentKey};
     }
     if(name==='mazarSaveOfficeChannels'){
+      mockAdmin(data);
       var book=load();
       var incoming=args[0]||{};
       book.channels=book.channels||{};
       if(incoming.notifyPhone!=null)book.channels.notifyPhone=String(incoming.notifyPhone).replace(/[^\d]/g,'');
       if(incoming.inboundPhone!=null)book.channels.inboundPhone=String(incoming.inboundPhone).replace(/[^\d]/g,'');
-      if(incoming.webhook)book.channels.webhook=String(incoming.webhook).trim();
+      if(incoming.webhook)book.channels.webhook=true;
       if(incoming.callmebotKey)book.channels.callKey=true;
       if(incoming.openaiKey)book.channels.agentKey=true;
       save(book);
       return {notifyPhone:book.channels.notifyPhone||'',inboundPhone:book.channels.inboundPhone||'',hasCallKey:!!book.channels.callKey,hasWebhook:!!book.channels.webhook,hasAgentKey:!!book.channels.agentKey};
     }
     if(name==='mazarAskOfficeAgent'){
+      mockAdmin(data);
       var asked=load();
       if(!asked.channels||!asked.channels.agentKey)throw new Error('کلید OpenAI در مدیریت سیستم ذخیره نشده است.');
       return {answer:'پیش‌نمایش دفتر: دستیار زنده فقط روی وب‌اپ، پس از ذخیره کلید، جواب می‌دهد. سوال شما ذخیره نشد.'};
@@ -576,10 +627,10 @@
       return {rows:(load().inbox||[]).slice(0,30).map(function(row){return {at:row.at||'',nahia:row.nahia||'',area:'',text:row.text||'',phone:''};})};
     }
     if(name==='mazarStaffLink'){
-      return {staff:location.origin+'/center.html',citizen:location.origin+'/center.html?citizen=1&nahia=1'};
+      return {staff:location.href.split('?')[0].replace(/[^/]+$/,'UnifiedCenter.html'),citizen:location.origin+'/center.html?citizen=1&nahia=1'};
     }
     if(name==='mazarOfficeHealth'||name==='finalizeMazarOffice'){
-      return {ok:true,release:'Mazar-ME-Final',bookId:'1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI',bookName:'پایگاه عملیاتی',bookUrl:'https://docs.google.com/spreadsheets/d/1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI/edit',staff:location.origin+'/center.html',citizen:location.origin+'/center.html?citizen=1&nahia=1',missing:[]};
+      return {ok:true,release:'Mazar-ME-Final',bookId:'1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI',bookName:'پایگاه عملیاتی',bookUrl:'https://docs.google.com/spreadsheets/d/1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI/edit',staff:location.href.split('?')[0].replace(/[^/]+$/,'UnifiedCenter.html'),citizen:location.origin+'/center.html?citizen=1&nahia=1',missing:[]};
     }
     if(name==='requestMazarStaffAccess')return {ok:true};
     if(name==='unifiedCenterCreateDirectiveBundle'){
@@ -593,14 +644,17 @@
     if(name==='workflowHubBootstrap')return bootFlow(load());
     if(name==='workflowHubSetupSchema'){data.ready=true;save(data);return {ok:true};}
     if(name==='workflowHubCreateFieldForm'){
-      var body=args[0]||{};
+      if(userOf(data).readOnly)throw Error('اجازه ایجاد فورم ندارید.');
+      var body=Object.assign({},args[0]||{}),chosen=body.projectId?find(data,'projects',body.projectId):null;
+      if(body.projectId&&!chosen)throw Error('پروژه پیدا نشد.');
+      if(chosen){body.target=body.target||chosen.title;body.unit=body.unit||chosen.unitId;body.location=body.location||chosen.location;body.projectId=chosen.id;}
       var serial=nextSerial(data,'FRM');
       var form={
         Form_Serial:serial, Form_Category:body.category||'project', Target_Entity:body.target||'',
         Responsible_Unit:body.unit||'', Location:body.location||'', Scheduled_Date:body.scheduledDate||'',
         Purpose:body.purpose||'', Status:'چاپ شده', Assigned_To:body.assignedTo||'EXP', Created_By:userOf(data).id,
-        QR_Target:location.origin+'/workflow.html?checklist='+encodeURIComponent(serial),
-        Questions:questions(body.category, body.questions)
+        QR_Target:location.href.split('?')[0].replace(/[^/]+$/,'Workflow.html')+'?checklist='+encodeURIComponent(serial),
+        Project_ID:body.projectId||'', Questions:mockQuestions(data,body.category||'project',body.questions)
       };
       data.forms=data.forms||[];
       data.forms.unshift(form);
@@ -622,9 +676,9 @@
       if(userOf(current).readOnly)throw new Error('اجازه ارسال ندارید.');
       if(target.Status!=='چاپ شده')throw new Error('این فورم دیگر برای ثبت نتیجه باز نیست.');
       target.Status='ارسال برای بررسی';
+      var seenAnswers=new Set();
       target.Answers=(pack.answers||[]).map(function(row){
-        var q=questions().find(function(item){return item.id===row.questionId;});
-        return {Question_Text:q?q.text:row.questionId,Score:row.score,Answer_Text:row.text||'',Evidence:row.evidence||''};
+        var q=(target.Questions||questions(target.Form_Category,[])).find(item=>item.id===row.questionId),score=Number(row.score);if(!q||row.score===''||!Number.isInteger(score)||score<0||score>q.max||seenAnswers.has(q.id))throw Error('پاسخ یا نمره نامعتبر است.');seenAnswers.add(q.id);return {Question_ID:q.id,Question_Text:q.text,Score:row.score,Max:q.max,Answer_Text:row.text||'',Evidence:row.evidence||''};
       });
       target.Observations=pack.observations||'';
       var linkedUnit=units().find(function(u){return u.id===target.Responsible_Unit;});
@@ -644,10 +698,11 @@
           date:isoShift(0), unit:linkedUnit?linkedUnit.name:(target.Responsible_Unit||''),
           unitId:target.Responsible_Unit||'', location:target.Location||'',
           purpose:target.Purpose||'', details:(pack.observations||'')+'\nفورم '+target.Form_Serial,
-          rev:1, number:target.Form_Serial, files:[], linkedForm:target.Form_Serial
+          rev:1, number:target.Form_Serial, files:[], linkedForm:target.Form_Serial, project:target.Project_ID||''
         });
         target.Linked_Record=linked;
       }
+      var ins=current.records.find(r=>r.kind==='inspections'&&r.linkedForm===target.Form_Serial);if(ins)mockProposals(current,target,ins);
       save(current);
       return {ok:true, serial:target.Form_Serial};
     }
@@ -764,6 +819,7 @@
     }
     if(name==='workflowHubPublicPoster')return {qr:matrix(),nahia:String(args[0]||''),enabled:!!load().publicEnabled};
     if(name==='workflowHubSetPublicPortalEnabled'){
+      mockAdmin(data);
       var flip=load();
       flip.publicEnabled=!!args[0];
       save(flip);
@@ -812,9 +868,9 @@
   function refName(ref,id){if(!id)return '—';const row=(S.boot.references[ref]||[]).find(x=>x.id===id);return row?row.name:id;}
   function groupOf(id){return S.boot.groups.find(x=>x.id===id);}
   function currentTitle(){if(S.view==='dashboard')return ['داشبورد اجرایی','اولویت‌های امروز، کارهای باز و شاخص‌های اصلی در یک صفحه.'];if(S.view==='admin')return ['مدیریت سیستم','کاربران، واحدها و فهرست‌های پایه فقط برای مدیر سیستم.'];const g=groupOf(S.group);return [g?g.label:'ثبت‌ها','ثبت، جست‌وجو و پیگیری معلومات مرتبط در یک مسیر.'];}
-  function render(){const [title,desc]=currentTitle();app.replaceChildren(header(),nav(),e('main',{},e('div',{class:'toolbar'},e('div',{class:'page-title'},e('h2',{text:title}),e('p',{text:desc})),searchBox()),viewNode()));}
+  function render(){const [title,desc]=currentTitle();app.replaceChildren(header(),...(window.__mzMock?[mockRoleBar()]:[]),nav(),e('main',{},e('div',{class:'toolbar'},e('div',{class:'page-title'},e('h2',{text:title}),e('p',{text:desc})),searchBox()),viewNode()));}
   function header(){const role=S.boot.user.role==='ADMIN'?'مدیر سیستم / آمر':S.boot.user.role==='MAYOR'?'مقام رهبری · فقط مشاهده':'کاربر ثبت و پیگیری';return e('header',{class:'mast'},e('div',{class:'brand'},e('div',{class:'seal',text:'◆'}),e('div',{},e('h1',{text:'شاروالی شهر مزار شریف · آمریت نظارت و ارزیابی'}),e('p',{text:'مرکز عملیات، ثبت اسناد، پیگیری و نظارت ساحوی'}))),e('div',{class:'identity'},e('b',{text:S.boot.user.name||'کاربر مجاز'}),e('span',{text:role+' · '+S.boot.today})));}
-  function nav(){const items=[['dashboard','داشبورد'],...S.boot.groups.map(g=>[g.id,g.label])];if(S.boot.user.role==='ADMIN')items.push(['admin','مدیریت سیستم']);return e('nav',{class:'nav'},items.map(([id,name])=>button(name,()=>{S.view=id==='dashboard'||id==='admin'?id:'group';S.group=id==='dashboard'||id==='admin'?null:id;S.kind=null;S.records=[];render();if(S.view==='dashboard')loadDashboardAsync();},(S.view===id||(S.view==='group'&&S.group===id))?'active':''),button('اسکن QR',()=>openQrScanner(),'primary'),button('فورم ساحوی و چاپ QR',()=>{window.location.assign((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1&tab=field');},'secondary'),button('گردش‌کار تکمیلی',()=>{window.location.assign((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1');},'secondary')));}
+  function nav(){const items=[['dashboard','داشبورد'],...S.boot.groups.map(g=>[g.id,g.label])];if(S.boot.user.role==='ADMIN')items.push(['admin','مدیریت سیستم']);return e('nav',{class:'nav'},items.map(([id,name])=>button(name,()=>{S.view=id==='dashboard'||id==='admin'?id:'group';S.group=id==='dashboard'||id==='admin'?null:id;S.kind=null;S.records=[];render();if(S.view==='dashboard')loadDashboardAsync();},(S.view===id||(S.view==='group'&&S.group===id))?'active':''),button('اسکن QR',()=>openQrScanner(),'primary'),button('فورم ساحوی و چاپ QR',()=>{window.location.assign(window.__mzMock?location.href.split('?')[0].replace(/[^/]+$/,'Workflow.html')+'?tab=field':(S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1&tab=field');},'secondary'),button('گردش‌کار تکمیلی',()=>{window.location.assign(window.__mzMock?location.href.split('?')[0].replace(/[^/]+$/,'Workflow.html'):(S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1');},'secondary')));}
   function searchBox(){const input=e('input',{type:'search',placeholder:'جست‌وجو با کد داخلی، شماره مکتوب یا موضوع'});if(S.query)input.value=S.query;const run=async()=>{const q=input.value.trim();S.query=q;if(q.length<2){toast('حداقل دو حرف یا رقم وارد کنید.','error');return;}try{const result=await call('unifiedCenterSearch',q);S.records=Array.isArray(result)?result:(result&&result.rows)||[];S.kind=null;S.view='search';renderResults(`نتایج جست‌وجو برای «${q}»`);}catch(err){toast(err.message,'error');}};input.addEventListener('keydown',ev=>{if(ev.key==='Enter')run();});return e('div',{class:'search'},input,button('جست‌وجو',run,'primary'));}
   function viewNode(){if(S.view==='dashboard')return dashboard();if(S.view==='admin')return adminPanel();if(S.view==='search'||S.view==='records')return resultsPanel();return groupPanel();}
   function kindLabelOf(kind){
@@ -902,6 +958,7 @@
   }
   async function relatedRecords(kind,row){
     if(kind!=='projects') return [];
+    if(window.__mzMock)return (await call('mzMockProjectRelated',row.id)).rows;
     const serial=String(row.serial||'').trim();
     const title=String(row.title||row.name||row.subject||'').trim();
     const queries=[serial,title].filter(query=>query.length>=4);
@@ -1193,7 +1250,7 @@ const root=e('div',{},
         button('فورم چاپی پروژه',()=>openPrintableFormWizard('project'),'primary'),
         button('فورم چاپی ساختمان',()=>openPrintableFormWizard('building'),'secondary'),
         button('فورم چاپی ناحیه',()=>openPrintableFormWizard('district'),'secondary'),
-        button('اسکن QR فورم',()=>openQrScanner(),'primary'),button('همه فورم‌های ساحوی',()=>{window.location.assign((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1&tab=field');},'secondary')
+        button('اسکن QR فورم',()=>openQrScanner(),'primary'),button('همه فورم‌های ساحوی',()=>{window.location.assign(window.__mzMock?location.href.split('?')[0].replace(/[^/]+$/,'Workflow.html')+'?tab=field':(S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1&tab=field');},'secondary')
       );
       lead.append(actions);
       copy.append(e('p',{class:'sub',text:'ابتدا فورم را با شماره سریال و QR بسازید و چاپ کنید؛ در ساحه دستی یا دیجیتال پر کنید؛ بعداً از «ثبت فورم» وارد سیستم کنید.'}));
@@ -1203,6 +1260,24 @@ const root=e('div',{},
   }
   function kindCard(kind){const f=formOf(kind);if(!f)return null;const create=f.create?button('ثبت جدید',()=>openForm(kind),'primary'):null;return e('article',{class:'module'},e('h3',{text:f.label}),e('p',{text:kindHint(kind)}),e('div',{class:'actions'},create,button('دیدن ثبت‌ها',()=>loadRecords(kind),'secondary')));}
   function kindHint(kind){const hints={letters:'مکاتیب وارده، صادره و استعلام‌ها',requests:'اسناد درخواستی و مهلت دریافت',receipts:'اسناد رسیده و نواقص آن',tasks:'تعقیب امور و مهلت‌ها',checks:'سابقه پیگیری و پاسخ‌ها',projects:'مشخصات، قرارداد و پیشرفت پروژه',contracts:'قراردادها و اسناد مربوط',inspections:'بازدیدهای ساحوی و چک‌لیست‌ها',findings:'نواقص و توصیه‌های اصلاحی',plans:'پلان منظورشده سالانه',activities:'فعالیت‌های پلان و شاخص‌ها',meetings:'جلسات و خلاصه اجراآت',decisions:'فیصله‌ها، فرمان‌ها و سفارشات',complaints:'شکایات و خدمات شهری',reports:'گزارش‌ها و آرشیف',violations:'پرونده‌های ساختمانی'};return hints[kind]||'ثبت و پیگیری معلومات مرتبط';}
+
+  function mockRoleBar(){
+    const sel=e('select',{'aria-label':'نقش آزمایشی'},['ADMIN','USER','MAYOR'].map((r,i)=>e('option',{value:r,text:['آمر','کارشناس','رهبری'][i]})));
+    sel.value=S.boot.user.role;sel.addEventListener('change',async()=>{await call('mzMockRole',sel.value);window.location.reload();});
+    return e('div',{class:'panel'},e('strong',{text:'محیط آزمایشی — بدون اتصال به بانک اصلی'}),sel);
+  }
+  function mockTemplatePanel(){
+    const panel=e('section',{class:'panel'}),sel=e('select',{}),list=e('div',{}),msg=e('div',{});
+    Object.entries({project:'نظارت از پروژه',building:'کنترول ساختمان',district:'نظارت از ناحیه',employee:'ارزیابی کارمند'}).forEach(([id,name])=>sel.append(e('option',{value:id,text:name})));
+    let draft=[],loaded='';
+    const collect=()=>Array.from(list.querySelectorAll('[data-question]')).map(r=>({id:r.getAttribute('data-question'),text:r.querySelector('textarea').value,max:Number(r.querySelector('input').value)}));
+    function draw(){list.replaceChildren(...draft.map((q,i)=>{const t=e('textarea',{rows:'2'});t.value=q.text;return e('div',{'data-question':q.id||'',class:'field'},e('label',{text:'سوال '+(i+1)}),t,e('input',{type:'number',min:'1',max:'100',value:q.max}),button('حذف',()=>{draft=collect();draft.splice(i,1);draw();},'secondary'));}));}
+    async function read(){const c=sel.value;loaded='';list.replaceChildren();try{const r=await call('mzMockGetTemplate',c);if(sel.value!==c)return;draft=r.questions;loaded=c;draw();msg.replaceChildren();}catch(err){msg.replaceChildren(notice(err.message,'error'));}}
+    sel.addEventListener('change',read);
+    panel.append(e('h3',{text:'تنظیم سوالات فورم‌ها'}),e('p',{class:'sub',text:'تغییر فقط برای فورم‌های جدید است.'}),sel,list,msg,e('div',{class:'actions'},button('اضافه کردن سوال',()=>{if(loaded!==sel.value)return;draft=collect();draft.push({id:'',text:'',max:5});draw();},'secondary'),button('ذخیره سوالات',async()=>{try{if(loaded!==sel.value)throw Error('نوع فورم را انتخاب کنید.');const r=await call('mzMockSaveTemplate',{category:sel.value,questions:collect()});draft=r.questions;draw();msg.replaceChildren(notice('سوالات ذخیره شد.','good'));}catch(err){msg.replaceChildren(notice(err.message,'error'));}},'primary')));
+    read();return panel;
+  }
+
   function adminPanel(){
     const core=e('section',{class:'panel'});
     core.append(e('h3',{text:'مدیریت دسترسی و معلومات پایه'}));
@@ -1215,7 +1290,7 @@ const root=e('div',{},
     const sharing=e('section',{class:'panel'});
     sharing.append(e('h3',{text:'آماده‌سازی برای اشتراک خصوصی'}));
     sharing.append(e('p',{class:'sub',text:'پس از افزودن ایمیل کاری کارمندان و مقام رهبری در «کاربران»، مدیر سیستم می‌تواند پیوند خصوصی وب‌اپ را فقط با همان حساب‌های Google شریک سازد. این صفحه هیچ فایل یا داده‌ای را عمومی نمی‌سازد.'}));
-    return e('div',{class:'grid'},core,serials,sharing,channelPanel());
+    return e('div',{class:'grid'},core,serials,sharing,channelPanel(),window.__mzMock?mockTemplatePanel():null);
   }
   function channelPanel(){
     const notify=e('input',{type:'tel',value:'93776001749',placeholder:'93776001749',inputmode:'numeric'});
@@ -1380,6 +1455,7 @@ const root=e('div',{},
       toolbarActions.append(button('ویرایش',()=>openForm(kind,presetFromRow(kind,row)),'primary'));
     }
     if(kind==='projects'){
+      if(window.__mzMock&&S.boot.user.role!=='MAYOR')toolbarActions.append(button('فورم ساحوی همین پروژه',()=>openPrintableFormWizard('project',id),'primary'));
       toolbarActions.append(button('مقایسه سوابق',async()=>{try{const list=await relatedRecords(kind,row);showCompare(row,list);}catch(err){toast(err.message,'error');}},'secondary'));
     }
     toolbar.append(pageTitle,toolbarActions);
@@ -1455,7 +1531,7 @@ const root=e('div',{},
         main.append(box);
       }).catch(()=>{});
     }
-    app.replaceChildren(header(),nav(),main);
+    app.replaceChildren(header(),...(window.__mzMock?[mockRoleBar()]:[]),nav(),main);
   }
   async function actionRecord(action){const {kind,id,row}=S.selected;let note='';if(action==='return'){note=window.prompt('دلیل برگشت برای اصلاح را وارد کنید:','')||'';if(!note.trim())return;}if(action==='archive'&&!window.confirm('این ثبت پس از تأیید آرشیف شود؟'))return;try{await call('unifiedCenterAction',{action,kind,id,rev:row.rev,note,nonce:nonce()});toast(action==='submit'?'ثبت برای بررسی آمر ارسال شد.':action==='approve'?'ثبت تأیید شد.':action==='return'?'برای اصلاح برگشت داده شد.':'ثبت آرشیف شد.');officeNotice((action==='approve'?'تأیید شد: ':action==='return'?'برگشت شد: ':action==='archive'?'آرشیف شد: ':'برای بررسی: ')+(row.title||row.serial||id));await refreshBoot();openDossier(kind,id);}catch(err){toast(err.message,'error');}}
   async function download(file){try{const data=await call('unifiedCenterFile',file.id);const bytes=Uint8Array.from(atob(data.base64),x=>x.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:data.mime||'application/octet-stream'}));const a=e('a',{href:url,download:data.name||file.name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(err){toast(err.message,'error');}}
@@ -1483,7 +1559,7 @@ const root=e('div',{},
         const rel=e('table',{class:'print-table'});
         const relBody=e('tbody',{});
         relBody.append(e('tr',{},['نوع','عنوان','مهلت','وضعیت'].map(text=>e('th',{text}))));
-        related.forEach(item=>relBody.append(e('tr',{},e('td',{text:kindLabelOf(item.kind)}),e('td',{text:item.title||item.serial||''}),e('td',{text:item.due||item.date||'—'}),e('td',{text:label(item.state)}))));
+        related.forEach(item=>relBody.append(e('tr',{},e('td',{text:kindLabelOf(item.kind)}),e('td',{text:[item.title||'',item.serial,item.details,item.outcome].filter(Boolean).join(' · ')}),e('td',{text:item.due||item.date||'—'}),e('td',{text:label(item.state)}))));
         rel.append(relBody);
         sheet.append(e('h2',{text:'بازدید، یافته و پیگیری همین پروژه'}),rel);
       }
@@ -1604,7 +1680,7 @@ const root=e('div',{},
   function modalClose(){ const root=document.getElementById('modalRoot'); if(root) root.replaceChildren(); }
 
 
-  function openPrintableFormWizard(defaultCategory){
+  function openPrintableFormWizard(defaultCategory,projectId){
     const cats=[['project','نظارت از پروژه'],['building','کنترول ساختمان'],['district','نظارت از ناحیه'],['employee','ارزیابی کارمند']];
     const form=e('form',{onsubmit:ev=>ev.preventDefault()});
     const grid=e('div',{class:'form-grid'});
@@ -1628,6 +1704,7 @@ const root=e('div',{},
     project.append(e('option',{value:'',text:'— اختیاری —'}));
     (S.boot.references.projects||[]).forEach(x=>project.append(e('option',{value:x.id,text:x.name+(x.serial?' · '+x.serial:'')})));
     grid.append(e('div',{class:'field full'},e('label',{text:'پروژۀ مرتبط (اختیاری)'}),project));
+    if(window.__mzMock){const fill=async()=>{if(!project.value)return;const r=await call('unifiedCenterDossier','projects',project.value);if(project.value!==r.id)return;target.value=r.title||r.name||'';unit.value=r.unitId||'';location.value=r.location||'';};project.addEventListener('change',()=>fill().catch(err=>toast(err.message,'error')));if(projectId){project.value=projectId;fill().catch(err=>toast(err.message,'error'));}}
     const msg=e('div');
     const resultBox=e('div');
     const close=openModal('فورم چاپی جدید (سریال + QR)',e('p',{class:'sub',text:'فورم را همین‌جا بسازید، چاپ کنید و به ساحه ببرید. در صورت نبود اینترنت دستی پر کنید؛ بعداً با همان شماره سریال در سیستم ثبت کنید.'}),form);
