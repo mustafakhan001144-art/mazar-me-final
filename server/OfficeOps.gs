@@ -166,36 +166,32 @@ function mazarDailyOfficeNotices() {
 }
 
 function unifiedCenterUpdate(payload) {
-  if (!payload || !payload.kind || !payload.id) throw new Error('درخواست ویرایش ناقص است.');
-  var book = mazarBook_();
-  var sheet = book && book.getSheetByName(String(payload.kind));
-  if (!sheet) throw new Error('برگه «' + payload.kind + '» پیدا نشد.');
-  var values = sheet.getDataRange().getValues();
-  if (values.length < 2) throw new Error('ثبت پیدا نشد.');
-  var headers = values[0].map(function (cell) { return String(cell || '').trim(); });
-  var idCol = headers.indexOf('id');
-  if (idCol < 0) throw new Error('ستون شناسه در این برگه نیست.');
-  var found = -1;
-  for (var row = 1; row < values.length; row++) {
-    if (String(values[row][idCol]) === String(payload.id)) { found = row; break; }
-  }
-  if (found < 0) throw new Error('ثبت پیدا نشد.');
-  var revCol = headers.indexOf('rev');
-  if (payload.rev != null && payload.rev !== '' && revCol >= 0 && String(values[found][revCol]) !== String(payload.rev)) {
-    throw new Error('این ثبت در جای دیگر به‌روز شده. دوسیه را دوباره باز کنید.');
-  }
-  var data = payload.data || {};
-  Object.keys(data).forEach(function (key) {
-    if (data[key] == null || String(data[key]).trim() === '') return;
-    var col = headers.indexOf(key);
-    if (col < 0 && (key === 'title' || key === 'subject')) col = headers.indexOf('name');
-    if (col < 0 || key === 'id') return;
-    sheet.getRange(found + 1, col + 1).setValue(data[key]);
+  // Enforce manager authority on the server, not only in the interface.
+  var ctx = mazarRequireAdmin_();
+  check_(payload && payload.kind && payload.id && payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data),
+    'input', 'درخواست ویرایش ناقص است.');
+  var kind = String(payload.kind);
+  var id = String(payload.id);
+  check_(UC_KINDS_.includes(kind) && Object.prototype.hasOwnProperty.call(REG_, kind),
+    'kind', 'بخش مورد نظر معتبر نیست.');
+  check_(Number.isSafeInteger(Number(payload.rev)) && Number(payload.rev) > 0,
+    'revision', 'نسخه ثبت مشخص نیست. دوسیه را دوباره باز کنید.');
+  var nonce = String(payload.nonce || '').trim();
+  check_(nonce.length > 0 && nonce.length <= 90, 'input', 'شناسه درخواست معتبر نیست.');
+  // Preserve draft state while enforcing revision checks in the canonical writer.
+  var currentDb = readDb_(ctx.config.book, ['users', kind]).db;
+  var current = (currentDb[kind] || []).find(function(row) { return String(row.id) === id; });
+  check_(current, 'missing', 'ثبت پیدا نشد.');
+  var editIntent = current.state === 'draft' ? 'draft' : 'open';
+  // Use the application's canonical audited and revision-checked mutation path.
+  // This preserves linked records, validation, audit trails and existing roles.
+  var result = rpc({
+    action: 'save', kind: kind, id: id, rev: Number(payload.rev),
+    nonce: nonce, data: payload.data, files: [], intent: editIntent
   });
-  if (revCol >= 0) sheet.getRange(found + 1, revCol + 1).setValue(Number(values[found][revCol] || 1) + 1);
-  var updatedCol = headers.indexOf('updated');
-  if (updatedCol >= 0) sheet.getRange(found + 1, updatedCol + 1).setValue(new Date().toISOString());
-  return {row: {id: String(payload.id)}};
+  check_(result && result.ok === true, (result && result.code) || 'edit',
+    (result && result.message) || 'ویرایش موفق نبود.');
+  return result.data;
 }
 
 function mazarOverdueRows_(book, kind, today) {
@@ -544,27 +540,9 @@ function mazarSendWhatsApp_(text) {
 }
 
 function mazarRequireAdmin_() {
-  var email = '';
-  try { email = String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (err) { email = ''; }
-  if (!email) return;
-  var book = mazarBook_();
-  var sheet = book && book.getSheetByName('users');
-  if (!sheet) return;
-  var values = sheet.getDataRange().getValues();
-  if (values.length < 2) throw new Error('فقط آمر سیستم می‌تواند کانال را ذخیره کند.');
-  var headers = values[0].map(function (cell) { return String(cell || '').trim(); });
-  var emailCol = headers.indexOf('email');
-  var roleCol = headers.indexOf('role');
-  var activeCol = headers.indexOf('active');
-  if (emailCol < 0) return;
-  for (var i = 1; i < values.length; i++) {
-    if (String(values[i][emailCol] || '').toLowerCase() !== email) continue;
-    var role = roleCol >= 0 ? String(values[i][roleCol] || '').toLowerCase() : '';
-    var active = activeCol >= 0 ? String(values[i][activeCol] || '').toLowerCase() : 'yes';
-    if (active && active !== 'yes' && active !== 'true' && active !== '1') break;
-    if (role === 'admin' || role === 'manager') return;
-    break;
-  }
-  throw new Error('فقط آمر سیستم می‌تواند کانال را ذخیره کند.');
+  // Reuse the existing authenticated, active-user authority; deny if identity
+  // or configuration cannot be resolved. Never fall back to anonymous access.
+  var ctx = ucContext_(['users']);
+  check_(ctx && ctx.user && isManager_(ctx.user), 'access', 'این عملیات فقط برای آمر سیستم مجاز است.');
+  return ctx;
 }
-

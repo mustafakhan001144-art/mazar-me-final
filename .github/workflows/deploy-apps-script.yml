@@ -1,14 +1,7 @@
 name: Deploy Apps Script
 
+# Manual release only: prevent automatic pushes to the operational staff system.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'UnifiedCenter.html'
-      - 'Workflow.html'
-      - 'OfficeOps.gs'
-      - 'Cipher.gs'
-      - '.github/workflows/deploy-apps-script.yml'
   workflow_dispatch:
 
 concurrency:
@@ -19,7 +12,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      SCRIPT_ID: 1voa-8ttUW9HSepcqqi0zAkMmiJpsUdYon2kjgDKNhsp2FOIfIWqNzU5J
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
       DEPLOYMENT_ID: AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA
     steps:
       - uses: actions/checkout@v4
