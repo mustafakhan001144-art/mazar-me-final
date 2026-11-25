@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-(v,m)=>{if(!v)throw Error(m);}
+const check=(v,m)=>{if(!v)throw Error(m);};
 async function scenario(call){
  const p=(await call('unifiedCenterRecords','projects')).rows[0],old=await call('workflowHubCreateFieldForm',{category:'project',projectId:p.id}),defaults=(await call('mzMockGetTemplate','project')).questions;
  const edited=(await call('mzMockSaveTemplate',{category:'project',questions:[{...defaults[0],text:'revised',max:10},{text:'additional',max:5}]})).questions;
