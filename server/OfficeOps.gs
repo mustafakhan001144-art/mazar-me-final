@@ -166,8 +166,11 @@ function mazarDailyOfficeNotices() {
 }
 
 function unifiedCenterUpdate(payload) {
+  // Existing saved entries may be edited only by an authenticated manager.
+  var ctx = mazarRequireAdmin_();
   if (!payload || !payload.kind || !payload.id) throw new Error('درخواست ویرایش ناقص است.');
-  var book = mazarBook_();
+  check_(UC_KINDS_.includes(String(payload.kind)) && Object.prototype.hasOwnProperty.call(REG_, String(payload.kind)), 'kind', 'بخش مورد نظر معتبر نیست.');
+  var book = SpreadsheetApp.openById(ctx.config.book);
   var sheet = book && book.getSheetByName(String(payload.kind));
   if (!sheet) throw new Error('برگه «' + payload.kind + '» پیدا نشد.');
   var values = sheet.getDataRange().getValues();
@@ -544,27 +547,9 @@ function mazarSendWhatsApp_(text) {
 }
 
 function mazarRequireAdmin_() {
-  var email = '';
-  try { email = String(Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (err) { email = ''; }
-  if (!email) return;
-  var book = mazarBook_();
-  var sheet = book && book.getSheetByName('users');
-  if (!sheet) return;
-  var values = sheet.getDataRange().getValues();
-  if (values.length < 2) throw new Error('فقط آمر سیستم می‌تواند کانال را ذخیره کند.');
-  var headers = values[0].map(function (cell) { return String(cell || '').trim(); });
-  var emailCol = headers.indexOf('email');
-  var roleCol = headers.indexOf('role');
-  var activeCol = headers.indexOf('active');
-  if (emailCol < 0) return;
-  for (var i = 1; i < values.length; i++) {
-    if (String(values[i][emailCol] || '').toLowerCase() !== email) continue;
-    var role = roleCol >= 0 ? String(values[i][roleCol] || '').toLowerCase() : '';
-    var active = activeCol >= 0 ? String(values[i][activeCol] || '').toLowerCase() : 'yes';
-    if (active && active !== 'yes' && active !== 'true' && active !== '1') break;
-    if (role === 'admin' || role === 'manager') return;
-    break;
-  }
-  throw new Error('فقط آمر سیستم می‌تواند کانال را ذخیره کند.');
+  // Reuse the existing authenticated, active-user authority; deny if identity
+  // or configuration cannot be resolved. Never fall back to anonymous access.
+  var ctx = ucContext_(['users']);
+  check_(ctx && ctx.user && isManager_(ctx.user), 'access', 'این عملیات فقط برای آمر سیستم مجاز است.');
+  return ctx;
 }
-
