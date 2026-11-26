@@ -7,16 +7,9 @@ var MAZAR_RELEASE_ = 'Mazar-ME-Final';
 var MAZAR_BOOK_ID_ = '1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI';
 
 function mazarBook_() {
-  var props = PropertiesService.getScriptProperties();
-  var saved = String(props.getProperty('mazarBookId') || '');
-  var id = saved || MAZAR_BOOK_ID_;
-  try {
-    var opened = SpreadsheetApp.openById(id);
-    if (opened) return opened;
-  } catch (err) {}
-  var active = SpreadsheetApp.getActive();
-  if (active) return active;
-  throw new Error('اتصال به پایگاه شاروالی برقرار نشد.');
+  var config = config_();
+  check_(config.book === MAZAR_BOOK_ID_, 'setup', 'شناسه بانک عملیاتی با تنظیمات سیستم مطابقت ندارد.');
+  return SpreadsheetApp.openById(config.book);
 }
 
 function mazarEnsureInbox_(book) {
@@ -29,6 +22,7 @@ function mazarEnsureInbox_(book) {
 }
 
 function mazarOfficeHealth() {
+  mazarRequireAdmin_();
   var book = mazarBook_();
   var need = ['units', 'users', 'letters', 'tasks', 'projects', 'inspections', 'findings', 'decisions', 'complaints', 'inbox'];
   var missing = need.filter(function (name) { return !book.getSheetByName(name); });
@@ -47,6 +41,7 @@ function mazarOfficeHealth() {
 }
 
 function finalizeMazarOffice() {
+  mazarRequireAdmin_();
   var book = mazarBook_();
   PropertiesService.getScriptProperties().setProperty('mazarBookId', book.getId());
   mazarEnsureInbox_(book);
@@ -84,6 +79,7 @@ function mazarSaveFormQuestions(payload) {
 }
 
 function mazarLoadFormQuestions(serial) {
+  ucContext_(['users']);
   serial = String(serial || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
   var sheet = mazarBook_().getSheetByName('form_questions');
   if (!sheet || !serial) return {questions: []};
@@ -121,6 +117,7 @@ function mazarInstallOfficeTriggers() {
 }
 
 function installMazarDailyNotices() {
+  mazarRequireAdmin_();
   var handlers = ['mazarDailyOfficeNotices'];
   ScriptApp.getProjectTriggers().forEach(function (trigger) {
     if (handlers.indexOf(trigger.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(trigger);
@@ -273,6 +270,7 @@ function mazarReportPhone_() {
 }
 
 function mazarOfficeChannelStatus() {
+  mazarRequireAdmin_();
   var props = PropertiesService.getScriptProperties();
   return {
     notifyPhone: mazarReportPhone_(),
@@ -425,6 +423,11 @@ function mazarReadInbox() {
 }
 
 function mazarRecordIncoming(text) {
+  mazarRequireAdmin_();
+  return mazarRecordIncoming_(text);
+}
+
+function mazarRecordIncoming_(text) {
   var message = String(text || '').trim();
   if (message.length < 4) throw new Error('متن پیام رسیده را بنویسید.');
   var book = mazarBook_();
@@ -441,7 +444,7 @@ function mazarRecordIncoming(text) {
 }
 
 function mazarAskOfficeAgent(question) {
-  ucContext_(['users']);
+  mazarRequireAdmin_();
   var q = String(question || '').trim();
   if (q.length < 4) throw new Error('سوال را کمی واضح‌تر بنویسید.');
   var key = PropertiesService.getScriptProperties().getProperty('mazarOpenAiKey');
@@ -521,7 +524,7 @@ function mazarReceiveWhatsAppPost_(e) {
   if (!text) {
     return ContentService.createTextOutput(JSON.stringify({ok: false})).setMimeType(ContentService.MimeType.JSON);
   }
-  mazarRecordIncoming(text);
+  mazarRecordIncoming_(text);
   return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
 }
 

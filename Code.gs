@@ -415,8 +415,6 @@ function readable_(db, user, kind, row) {
 }
 
 function writable_(db, user, kind, row) {
-  // Production rule (MazarProductionCore): staff may CREATE and APPEND;
-  // only admin/manager may edit non-draft or protected kinds; delete is separate.
   if (kind === 'staffReviews') return false;
   if (isManager_(user)) return true;
   if (['units', 'catalog', 'users', 'reports'].includes(kind)) return false;
@@ -425,12 +423,6 @@ function writable_(db, user, kind, row) {
     if (user.role === 'expert') return true;
     if (user.role === 'department') return ['receipts', 'checks', 'letters', 'requests', 'tasks', 'activities', 'meetings', 'findings', 'inspections'].includes(kind);
     return false;
-  }
-  // Staff may only touch their own drafts
-  if (user.role === 'expert') return row.createdBy === user.id && row.state === 'draft';
-  if (user.role === 'department') {
-    return ['receipts', 'checks'].includes(kind) &&
-      row.createdBy === user.id && row.state === 'draft' && unitOf_(db, kind, row) === user.unit;
   }
   return false;
 }

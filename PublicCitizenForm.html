@@ -13,7 +13,6 @@
   <main class="shell"><header class="mast"><h1>امارت اسلامی افغانستان</h1><div>شاروالی شهر مزارشریف</div><p>آمریت نظارت و ارزیابی · نظارت مردمی و ثبت شکایات</p></header><div id="app" class="card">در حال آماده‌سازی…</div></main>
   <script>
   const app=document.getElementById('app');
-  const requestedNahia=(new URLSearchParams(location.search).get('nahia')||'').replace(/\D/g,'');
   let boot=null;
   const call=(name,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(err=>reject(new Error(err&&err.message||String(err))))[name](...args));
   const e=(tag,attrs={},...kids)=>{const node=document.createElement(tag);Object.entries(attrs||{}).forEach(([k,v])=>{if(v==null)return;if(k==='class')node.className=v;else if(k==='text')node.textContent=v;else if(k.startsWith('on'))node.addEventListener(k.slice(2),v);else node.setAttribute(k,v);});kids.flat(Infinity).filter(x=>x!=null&&x!==false).forEach(x=>node.append(x.nodeType?x:document.createTextNode(String(x))));return node;};
@@ -39,7 +38,13 @@
   }
   function showReceipt(ticket){const box=e('div',{class:'receipt'});box.append(e('h2',{text:'پیام شما ثبت شد'}),e('p',{text:'کد پیگیری خود را نگهداری کنید.'}),e('div',{class:'ticket',text:ticket}),note('کارشناسان فقط وضعیت را بررسی می‌کنند. برای پیگیری بعدی همین کد را وارد کنید.','good'),trackingBox());app.replaceChildren(box);}
   function render(){if(!boot.ready){app.replaceChildren(e('h2',{text:'سامانه آماده نیست'}),note(boot.notice||'لطفاً بعداً دوباره کوشش کنید.','warn'));return;}if(!boot.enabled){app.replaceChildren(e('h2',{text:'ثبت مردمی فعلاً فعال نیست'}),note(boot.notice,'warn'),trackingBox());return;}renderForm();}
-  call('workflowHubPublicBootstrap',requestedNahia).then(result=>{boot=result;render();}).catch(err=>app.replaceChildren(e('h2',{text:'سامانه در دسترس نیست'}),note(err.message,'error')));
+  function requestedDistrict() {
+    return new Promise(resolve => google.script.url.getLocation(location => {
+      const district = String(location.parameter?.nahia || '');
+      resolve(/^(?:[1-9]|1[0-2])$/.test(district) ? district : '');
+    }));
+  }
+  requestedDistrict().then(district => call('workflowHubPublicBootstrap',district)).then(result=>{boot=result;render();}).catch(err=>app.replaceChildren(e('h2',{text:'سامانه در دسترس نیست'}),note(err.message,'error')));
   </script>
 </body>
 </html>

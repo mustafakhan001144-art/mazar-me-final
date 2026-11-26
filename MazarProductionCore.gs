@@ -59,13 +59,12 @@ function mzAssertAdminDelete_(user) {
 
 /**
  * Production edit guard for non-draft records.
- * Staff may only edit their own drafts; everything else is admin-only.
+ * Staff may create records. Only administrators may edit existing records.
  */
 function mzAssertCanEdit_(user, kind, row) {
   if (isManager_(user)) return true;
   if (!row) return true; // create path already gated by writable_
-  if (row.state === 'draft' && row.createdBy === user.id) return true;
-  throw Object.assign(new Error('ویرایش رکوردهای نهایی‌شده فقط برای مدیر سیستم مجاز است.'), { code: 'access' });
+  throw Object.assign(new Error('ویرایش سوابق ثبت‌شده فقط برای مدیر سیستم مجاز است.'), { code: 'access' });
 }
 
 /* ─── Override entry-point wrappers (identity on every call) ────────────── */
