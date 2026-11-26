@@ -59,6 +59,7 @@ function finalizeMazarOffice() {
 }
 
 function mazarSaveFormQuestions(payload) {
+  mazarRequireAdmin_();
   payload = payload || {};
   var serial = String(payload.serial || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
   if (!serial) throw new Error('شماره فورم لازم است.');
@@ -77,7 +78,7 @@ function mazarSaveFormQuestions(payload) {
     var text = String(question && (question.text || question) || '').trim().slice(0, 180);
     if (!text) return;
     count++;
-    sheet.appendRow([serial, String(question.id || ('q' + count)), text, Number(question.max || 5), count]);
+    sheet.appendRow([serial, String((typeof question === 'object' && question.id) || ('q' + count)), text, Number((typeof question === 'object' && question.max) || 5), count]);
   });
   return {ok: true, count: count};
 }
@@ -96,6 +97,7 @@ function mazarLoadFormQuestions(serial) {
 }
 
 function mazarInstallOfficeTriggers() {
+  mazarRequireAdmin_();
   var done = [];
   var skipped = [];
   installMazarDailyNotices();
@@ -103,7 +105,7 @@ function mazarInstallOfficeTriggers() {
   mazarReportPhone_();
   [['installTeamDailyRefresh'], ['MZWA_installTrigger']].forEach(function (item) {
     var name = item[0];
-    var fn = this[name];
+    var fn = globalThis[name];
     if (typeof fn !== 'function') {
       skipped.push(name);
       return;
@@ -294,11 +296,13 @@ function mazarSaveOfficeChannels(payload) {
 }
 
 function mazarNotifyOffice(text) {
+  mazarRequireAdmin_();
   var sent = mazarSendWhatsApp_(String(text || '').slice(0, 700));
   return {ok: true, sent: sent ? 1 : 0};
 }
 
 function mazarPushDailyDigestToWhatsApp() {
+  mazarRequireAdmin_();
   var book = mazarBook_();
   var today = Utilities.formatDate(new Date(), 'Asia/Kabul', 'yyyy-MM-dd');
   var lines = [];
@@ -318,6 +322,7 @@ function mazarPushDailyDigestToWhatsApp() {
 }
 
 function mazarShareVisitPlanToWhatsApp(limit) {
+  mazarRequireAdmin_();
   var book = mazarBook_();
   var sheet = book && book.getSheetByName('projects');
   if (!sheet) throw new Error('برگه پروژه‌ها پیدا نشد.');
@@ -436,6 +441,7 @@ function mazarRecordIncoming(text) {
 }
 
 function mazarAskOfficeAgent(question) {
+  ucContext_(['users']);
   var q = String(question || '').trim();
   if (q.length < 4) throw new Error('سوال را کمی واضح‌تر بنویسید.');
   var key = PropertiesService.getScriptProperties().getProperty('mazarOpenAiKey');
@@ -506,6 +512,11 @@ function mazarCitizenSubmit(payload) {
 function mazarReceiveWhatsAppPost_(e) {
   var body = {};
   try { body = JSON.parse(e && e.postData && e.postData.contents || '{}'); } catch (err) { body = {}; }
+  var expected = PropertiesService.getScriptProperties().getProperty('mazarWebhookToken');
+  var token = (e && e.parameter && e.parameter.token) || (body && body.token);
+  if (!expected || typeof token !== 'string' || token !== expected) {
+    return ContentService.createTextOutput(JSON.stringify({ok: false, error: 'unauthorized'})).setMimeType(ContentService.MimeType.JSON);
+  }
   var text = body.text || body.Body || body.message || '';
   if (!text) {
     return ContentService.createTextOutput(JSON.stringify({ok: false})).setMimeType(ContentService.MimeType.JSON);
@@ -523,25 +534,24 @@ function mazarSendWhatsApp_(text) {
   var hook = props.getProperty('mazarWhatsAppWebhook') || '';
   var sent = false;
   if (hook) {
-    UrlFetchApp.fetch(hook, {
+    var res = UrlFetchApp.fetch(hook, {
       method: 'post',
       contentType: 'application/json',
       muteHttpExceptions: true,
       payload: JSON.stringify({phone: phone, text: text})
     });
-    sent = true;
+    if (res.getResponseCode() >= 200 && res.getResponseCode() < 300) sent = true;
   }
   if (phone && key) {
     var url = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(phone) + '&text=' + encodeURIComponent(text) + '&apikey=' + encodeURIComponent(key);
-    UrlFetchApp.fetch(url, {muteHttpExceptions: true});
-    sent = true;
+    var res = UrlFetchApp.fetch(url, {muteHttpExceptions: true});
+    if (res.getResponseCode() >= 200 && res.getResponseCode() < 300) sent = true;
   }
   return sent;
 }
 
 function mazarRequireAdmin_() {
-  // Reuse the existing authenticated, active-user authority; deny if identity
-  // or configuration cannot be resolved. Never fall back to anonymous access.
+  // Fail closed on missing identity, inactive account, or non-manager roles.
   var ctx = ucContext_(['users']);
   check_(ctx && ctx.user && isManager_(ctx.user), 'access', 'این عملیات فقط برای آمر سیستم مجاز است.');
   return ctx;

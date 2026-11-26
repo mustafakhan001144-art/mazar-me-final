@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- For Tailwind prototyping, uncomment this line.
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+-->
+<style>
+:root{color-scheme:light;--ink:#142c3d;--muted:#4a6273;--line:#d2e0e6;--accent:#087366;--rail:#102b40}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#eef4f6;color:var(--ink);font:13px/1.45 system-ui,sans-serif}
+button,select{font:inherit}
+button,select{color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.62;cursor:wait}
+:focus-visible{outline:2px solid #ac6200;outline-offset:2px}
+.shell{display:grid;grid-template-columns:70px minmax(0,1fr);min-height:100vh}
+.rail{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:7px 4px;background:var(--rail);color:#fff}
+.rail strong{display:block;margin:5px 0 16px;text-align:center;color:#b8f1e6;letter-spacing:.06em}
+.rail button{display:block;width:100%;min-height:45px;margin-bottom:5px;padding:5px 2px;border:1px solid transparent;border-radius:7px;background:none;text-align:center;font-size:11px;line-height:1.2}
+.rail button[aria-selected=true]{border-color:#549d98;background:#195158;color:#fff;font-weight:700}
+.rail button:focus-visible{outline-color:#f3b657;outline-offset:-1px}
+.tab-icon{display:block;margin-bottom:3px;font-size:14px;color:#bcf5e8}
+main{min-width:0;padding:9px}
+h1,h2,h3,p{margin:0 0 7px}
+h1{font-size:18px}h2{font-size:15px}h3{font-size:13px}
+.muted{color:var(--muted);font-size:11px}
+.panel{margin:8px 0;padding:9px;background:#fff;border:1px solid var(--line);border-radius:9px}
+.metric{display:flex;align-items:baseline;justify-content:space-between;gap:7px;padding:7px 0;border-bottom:1px solid var(--line)}
+.metric strong{font-size:16px;overflow-wrap:anywhere}
+.metric-note{margin:6px 0 0}
+.bar-line{display:flex;justify-content:space-between;align-items:baseline;gap:5px;margin-top:7px}
+.bar-line span:first-child{overflow-wrap:anywhere}
+progress{display:block;width:100%;height:9px;accent-color:var(--accent)}
+.chart-box{position:relative;height:152px;margin:3px 0}
+.grid{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+.grid th,.grid td{padding:5px 3px;text-align:start;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.grid th:first-child{width:55%}
+.grid tr:last-child td{border-bottom:0}
+.pill{display:inline-block;padding:2px 5px;border-radius:4px;background:#e1edf2}
+.pill[data-state=overdue]{color:#822323;background:#fce8e8}
+.action{display:inline-block;border:1px solid #9cb6c3;border-radius:6px;background:#fff;padding:5px 7px;min-height:29px}
+.primary{width:100%;background:#07695e;color:#fff;border-color:#07695e;margin-top:6px}
+.ai-form{display:grid;gap:3px}
+.ai-form select{width:100%;min-height:29px;border:1px solid #9cb6c3;border-radius:5px;background:#fff}
+.advice{border-inline-start:3px solid var(--accent);padding-inline-start:7px}
+.advice ol{padding-inline-start:17px;margin:5px 0;overflow-wrap:anywhere}
+.advice li+li{margin-top:7px}
+.phase-summary{display:flex;gap:3px 7px;flex-wrap:wrap;padding:0;list-style:none;margin:4px 0}
+#load-status[data-error]{color:#81262b}
+#mode{color:#6a4713}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="M&E Desk">
+    <strong>M&amp;E</strong>
+    <div role="tablist" aria-label="Dashboard views" aria-orientation="vertical">
+      <button type="button" id="tab-overview" role="tab" aria-controls="overview" aria-selected="true"><span class="tab-icon" aria-hidden="true">▦</span>Overview</button>
+      <button type="button" id="tab-team" role="tab" aria-controls="team" aria-selected="false" tabindex="-1"><span class="tab-icon" aria-hidden="true">▤</span>Team progress</button>
+      <button type="button" id="tab-pending" role="tab" aria-controls="pending" aria-selected="false" tabindex="-1"><span class="tab-icon" aria-hidden="true">◷</span>Pending work</button>
+      <button type="button" id="tab-projects" role="tab" aria-controls="projects" aria-selected="false" tabindex="-1"><span class="tab-icon" aria-hidden="true">◫</span>Projects</button>
+    </div>
+  </nav>
+  <main>
+    <div id="mode" class="muted" hidden>Demo database</div>
+    <button id="refresh" class="action" type="button" disabled>Refresh data</button>
+    <p id="load-status" class="muted" role="status">Loading dashboard data…</p>
+
+    <section id="overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+      <h1>Overview</h1>
+      <div class="panel" aria-label="Key statistics">
+        <div class="metric"><span>Total projects</span><strong id="metric-projects">—</strong></div>
+        <div class="metric"><span>Budget used</span><strong id="metric-budget">—</strong></div>
+        <div class="metric"><span>Open tasks</span><strong id="metric-open">—</strong></div>
+        <p id="budget-note" class="muted metric-note"></p>
+      </div>
+      <section class="panel">
+        <h2>Team work progress</h2>
+        <div id="overview-team"></div>
+        <p class="muted">Verified closures for active experts.</p>
+      </section>
+      <section class="panel">
+        <h2>Project tracking</h2>
+        <div class="chart-box" id="chart-box" hidden><canvas id="phase-chart" aria-hidden="true"></canvas></div>
+        <ul id="phase-summary" class="phase-summary muted" aria-label="Projects by phase"></ul>
+      </section>
+      <section class="panel">
+        <h2>Pending work</h2>
+        <div id="overview-pending"></div>
+        <button class="action" type="button" id="show-pending">See pending work</button>
+      </section>
+      <section class="panel">
+        <h2 class="font-bold tracking-wide">ChatGPT M&amp;E suggestions</h2>
+        <p class="muted">If enabled, sends aggregate counts to OpenAI.</p>
+        <div class="ai-form">
+          <label for="focus">Focus</label>
+          <select id="focus"><option value="week">Unblock my week</option><option value="tasks">Task follow-up</option><option value="projects">Project schedules</option></select>
+          <label for="language">Suggestion language</label>
+          <select id="language"><option value="en">English</option><option value="fa">دری</option></select>
+          <button id="ask" type="button" class="action primary" disabled>Get suggestions</button>
+        </div>
+        <p id="advice-status" class="muted" role="status"></p>
+        <div id="advice-text" class="advice" hidden></div>
+      </section>
+    </section>
+
+    <section id="team" role="tabpanel" aria-labelledby="tab-team" tabindex="0" hidden>
+      <h1>Team progress</h1>
+      <section class="panel">
+        <h2>Individual progression</h2>
+        <p class="muted">Verified closures / assigned tasks, across all dates.</p>
+        <div id="individual-progress"></div>
+      </section>
+    </section>
+
+    <section id="pending" role="tabpanel" aria-labelledby="tab-pending" tabindex="0" hidden>
+      <h1>Pending work</h1>
+      <section class="panel">
+        <p id="pending-note" class="muted">Prioritized by status, urgency and deadline.</p>
+        <div id="all-pending"></div>
+      </section>
+    </section>
+
+    <section id="projects" role="tabpanel" aria-labelledby="tab-projects" tabindex="0" hidden>
+      <h1>Projects</h1>
+      <section class="panel">
+        <p id="project-note" class="muted">Dates shown in Solar Hijri. Progress is reported.</p>
+        <div id="all-projects"></div>
+      </section>
+    </section>
+  </main>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const tabs = [...document.querySelectorAll('[role=tab]')];
+const num = value => new Intl.NumberFormat('en-US',{maximumFractionDigits:1}).format(value);
+const phases = {planned:'Planned',procurement:'Procurement',active:'Active',paused:'Paused',done:'Complete',other:'Other'};
+const states = {open:'Open',waiting:'Waiting',progress:'In progress',followup:'Follow up',
+  overdue:'Overdue',review:'Awaiting review',dispatchPending:'Awaiting dispatch',returned:'Returned'};
+const reasons = {clear:'No weekly bottleneck was flagged. Routine checks shown.',
+  disabled:'OpenAI is disabled. Local checklist shown.',
+  limit:'Daily AI allowance reached. Local checklist shown.',
+  provider:'OpenAI could not return suggestions. Local checklist shown.'};
+const tabScroll = new Map();
+let active = 'overview';
+let snapshot = null;
+let refreshBusy = false;
+let adviceBusy = false;
+let chart = null;
+let chartLoader = null;
+
+function element(tag,text,className) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+// All tabs use the same in-memory snapshot. Switching does not call Apps Script.
+function openTab(id,focus=false) {
+  const changed = active!==id;
+  if (changed) tabScroll.set(active,window.scrollY);
+  active = id;
+  for (const button of tabs) {
+    const target = button.getAttribute('aria-controls');
+    const selected = target===id;
+    $(target).hidden = !selected;
+    button.setAttribute('aria-selected',String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    if (selected && focus) button.focus({preventScroll:true});
+  }
+  if (changed) window.scrollTo(0,tabScroll.get(id)||0);
+  drawChart();
+}
+tabs.forEach((button,index)=>{
+  button.addEventListener('click',()=>openTab(button.getAttribute('aria-controls')));
+  button.addEventListener('keydown',event=>{
+    const next = {ArrowUp:(index+tabs.length-1)%tabs.length,ArrowDown:(index+1)%tabs.length,Home:0,End:tabs.length-1};
+    if (!(event.key in next)) return;
+    event.preventDefault();
+    openTab(tabs[next[event.key]].getAttribute('aria-controls'),true);
+  });
+});
+$('show-pending').addEventListener('click',()=>openTab('pending',true));
+
+function rpc(method,...args) {
+  return new Promise((resolve,reject)=>{
+    const run = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+    run[method](...args);
+  });
+}
+function syncButtons() {
+  $('refresh').disabled = refreshBusy || adviceBusy;
+  $('ask').disabled = refreshBusy || adviceBusy || !snapshot;
+  $('focus').disabled = adviceBusy;
+  $('language').disabled = adviceBusy;
+}
+function progressLine(name,closed,total) {
+  const card = element('div');
+  const line = element('div',null,'bar-line');
+  const label = element('span',name);
+  label.dir='auto';
+  line.append(label,element('span',total ? num(closed)+' / '+num(total) : 'No tasks'));
+  card.append(line);
+  if (total) {
+    const bar = element('progress');
+    bar.max = total;
+    bar.value = closed;
+    bar.setAttribute('aria-label',name+' verified task closures');
+    card.append(bar);
+  }
+  return card;
+}
+function table(headers,rows,empty) {
+  if (!rows.length) return element('p',empty,'muted');
+  const grid = element('table',null,'grid');
+  const heading = grid.createTHead().insertRow();
+  for (const label of headers) {
+    const th = element('th',label);
+    th.scope='col';
+    heading.append(th);
+  }
+  const body = grid.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const value of row) {
+      const cell = tr.insertCell();
+      if (value instanceof Node) cell.append(value);
+      else { cell.dir='auto';cell.textContent=value; }
+    }
+  }
+  return grid;
+}
+function taskGrid(rows) {
+  return table(['Task / owner','Status / due'],rows.map(row=>{
+    const name=element('div',row.name);
+    name.dir='auto';
+    const owner=element('div',row.owner || 'Unassigned','muted');
+    owner.dir='auto';
+    name.append(owner);
+    const status=element('div');
+    const badge=element('span',states[row.state] || row.state,'pill');
+    badge.dataset.state=row.state;
+    status.append(badge,element('div',row.due || '—','muted'));
+    return [name,status];
+  }),'No open tasks.');
+}
+
+function render(data) {
+  const {stats,team,pending,projects} = data;
+  const {budget} = stats;
+  $('mode').hidden = data.mode!=='demo';
+  $('metric-projects').textContent = num(stats.projects);
+  $('metric-open').textContent = num(stats.open);
+  $('metric-budget').textContent = budget.covered ? num(100*budget.spent/budget.approved)+'%' : '—';
+  $('budget-note').textContent = budget.covered
+    ? 'AFN '+num(budget.spent)+' of '+num(budget.approved)+' · '+num(budget.covered)+'/'+num(stats.projects)+' projects covered.'
+    : 'No projects have both approved budget and recorded spending.';
+  $('overview-team').replaceChildren(progressLine('Active experts',team.closed,team.total));
+  $('individual-progress').replaceChildren(...(team.people.length
+    ? team.people.map(person=>progressLine(person.name,person.closed,person.total))
+    : [element('p','No active experts are registered.','muted')]));
+  $('overview-pending').replaceChildren(taskGrid(pending.slice(0,4)));
+  $('all-pending').replaceChildren(taskGrid(pending));
+  $('pending-note').textContent = 'Showing '+num(pending.length)+' of '+num(stats.open)+' open tasks. Dates are Solar Hijri.';
+  $('all-projects').replaceChildren(table(['Project / phase','Reported / due'],projects.map(row=>{
+    const name = element('div',row.name);
+    name.dir='auto';
+    name.append(element('div',phases[row.phase]||'Other','muted'));
+    const result=element('div',row.reported==null?'—':num(row.reported)+'%');
+    const due=element('div',row.due || '—','muted');
+    if (row.pastDue) {
+      const badge=element('div','Date passed','pill');
+      badge.dataset.state='overdue';
+      result.append(badge);
+    }
+    result.append(due);
+    return [name,result];
+  }),'No projects recorded.'));
+  $('project-note').textContent = 'Showing '+num(projects.length)+' of '+num(stats.projects)+' projects. Progress is reported.';
+  $('phase-summary').replaceChildren(...Object.entries(data.phases)
+    .map(([key,count])=>element('li',(phases[key]||'Other')+' '+num(count))));
+  if (chart) { chart.destroy();chart=null; }
+  $('chart-box').hidden=true;
+  drawChart();
+}
+
+// Chart.js is optional for rendering. The phase counts above stay visible.
+function loadChart() {
+  if (!chartLoader) chartLoader = new Promise(resolve=>{
+    const script = element('script');
+    script.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js';
+    script.integrity='sha384-b0GXujLkk9eYYSmcSfoyZbfyElGAQnDyY0skCHSG6w3JgTMFnz11ggrTAr7seu9f';
+    script.crossOrigin='anonymous';
+    script.onload=()=>resolve(window.Chart || null);
+    script.onerror=()=>resolve(null);
+    document.head.append(script);
+  });
+  return chartLoader;
+}
+async function drawChart() {
+  if (active!=='overview' || !snapshot?.stats.projects || chart) return;
+  const Chart = await loadChart();
+  if (!Chart || active!=='overview' || chart || !snapshot?.stats.projects) return;
+  const data = Object.entries(snapshot.phases);
+  $('chart-box').hidden=false;
+  try {
+    chart = new Chart($('phase-chart'),{
+      type:'bar',
+      data:{labels:data.map(([key])=>phases[key]||'Other'),
+        datasets:[{label:'Projects',data:data.map(([,count])=>count),backgroundColor:'#137b70',borderRadius:3}]},
+      options:{animation:false,responsive:true,maintainAspectRatio:false,indexAxis:'y',
+        plugins:{legend:{display:false}},scales:{x:{beginAtZero:true,ticks:{precision:0}},y:{ticks:{font:{size:9}}}}}
+    });
+  } catch (_) { $('chart-box').hidden=true; }
+}
+
+async function refresh() {
+  if (refreshBusy || adviceBusy) return;
+  refreshBusy=true;
+  syncButtons();
+  const status=$('load-status');
+  status.removeAttribute('data-error');
+  status.textContent=snapshot?'Refreshing dashboard data…':'Loading dashboard data…';
+  try {
+    const data=await rpc('getMazarDeskSnapshot');
+    snapshot=data;
+    render(data);
+    $('advice-text').hidden=true;
+    $('advice-status').textContent='';
+    const local = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kabul',hour:'2-digit',minute:'2-digit'}).format(new Date(data.asOf));
+    status.textContent='Updated '+local+' Kabul time';
+  } catch (error) {
+    status.dataset.error='true';
+    status.textContent=(snapshot?'Refresh failed. Still showing the last loaded data. ':'Could not load data. ')+
+      (error?.message || 'Try Refresh data.');
+  } finally {
+    refreshBusy=false;
+    syncButtons();
+  }
+}
+
+$('ask').addEventListener('click',async ()=>{
+  if (adviceBusy || refreshBusy || !snapshot) return;
+  adviceBusy=true;
+  syncButtons();
+  const status=$('advice-status');
+  const box=$('advice-text');
+  const language=$('language').value;
+  box.hidden=true;
+  status.textContent='Preparing suggestions…';
+  try {
+    const result=await rpc('getMazarDeskSuggestions',$('focus').value,language);
+    const list=element('ol');
+    list.append(...result.items.map(item=>element('li',item)));
+    box.lang=language;
+    box.dir=language==='fa'?'rtl':'ltr';
+    box.replaceChildren(list);
+    box.hidden=false;
+    status.textContent=result.source==='ai'?'OpenAI suggestions for manager review':reasons[result.reason];
+  } catch (error) {
+    status.textContent=error?.message || 'Could not load suggestions. Try again.';
+  } finally {
+    adviceBusy=false;
+    syncButtons();
+  }
+});
+$('refresh').addEventListener('click',refresh);
+
+// Give the browser a paint opportunity before starting the initial server read.
+requestAnimationFrame(()=>requestAnimationFrame(refresh));
+</script>
+</body>
+</html>
