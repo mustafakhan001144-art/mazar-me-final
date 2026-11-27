@@ -299,7 +299,7 @@ function workflowHubBootstrap() {
   const authorities = workflowHubRows_(book, 'Authority_Register').sort(function(a, b) { return String(b.Created_At).localeCompare(String(a.Created_At)); }).slice(0, 80);
   const feedback = isManager_(ctx.user) ? workflowHubRows_(book, 'Citizen_Feedback').sort(function(a, b) { return String(b.Timestamp).localeCompare(String(a.Timestamp)); }).slice(0, 80) : [];
   return Object.assign(base, {
-    publicEnabled: publicEnabled,
+    publicEnabled: publicEnabled, inspectionFields: WORKFLOW_HUB_INSPECTION_FIELDS_,
     lists: { nahias: workflowHubActiveList_(book, 'NAHIAS'), services: workflowHubActiveList_(book, 'SERVICE_AREAS') },
     questions: workflowHubQuestions_(book), forms: forms, authorities: authorities, feedback: feedback
   });
@@ -424,10 +424,50 @@ function workflowHubUpdateAuthorityInstruction(input) {
   });
 }
 
+const WORKFLOW_HUB_INSPECTION_FIELDS_ = [
+  ['standard', 'معیار', 1000],
+  ['finding', 'یافته', 1800],
+  ['evidence', 'شواهد', 1000],
+  ['cause', 'علت', 600],
+  ['impact', 'تأثیر', 600],
+  ['response', 'توضیحات مسئول', 1000],
+  ['importance', 'اهمیت', 20],
+  ['recommendation', 'پیشنهاد اصلاحی', 1800],
+  ['implementer', 'مسئول تطبیق', 160],
+  ['due', 'مهلت', 20],
+  ['status', 'وضعیت', 20],
+];
+
+function workflowHubFormTemplate_(form) {
+  try {
+    const saved = JSON.parse(form.Questions_JSON || '[]');
+    if (Array.isArray(saved)) return { questions: saved };
+    if (saved.version === 1 && Array.isArray(saved.questions)) return saved;
+  } catch (_) {}
+  fail_('setup', 'قالب ثبت‌شدۀ فورم قابل خواندن نیست.');
+}
+
+function workflowHubFormSerial_(value) {
+  return ascii_(String(value || '')).trim().toUpperCase();
+}
+
 function workflowHubCanCompleteForm_(ctx, form) {
   if (isManager_(ctx.user)) return true;
   if (String(form.Assigned_To || '') === ctx.user.id) return true;
   return !!ctx.user.unit && String(form.Responsible_Unit || '') === String(ctx.user.unit);
+}
+
+// The form register, audit and canonical records share the same Sheets transaction.
+function workflowHubFormWrite_(book, requests, name, rows, start) {
+  if (!rows.length) return;
+  const sheetId = workflowHubSheet_(book, name).getSheetId();
+  const contents = rows.map(row => ({ values: WORKFLOW_HUB_SHEETS_[name].map(key => {
+    const value = row[key];
+    if (value == null || value === '') return {};
+    return { userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: String(value) } };
+  }) }));
+  if (start == null) requests.push({ appendCells: { sheetId, rows: contents, fields: 'userEnteredValue' } });
+  else requests.push({ updateCells: { start: { sheetId, rowIndex: start, columnIndex: 0 }, rows: contents, fields: 'userEnteredValue' } });
 }
 
 function workflowHubCreateFieldForm(input) {
@@ -441,25 +481,66 @@ function workflowHubCreateFieldForm(input) {
     check_(WORKFLOW_HUB_FORM_TYPES_[category], 'input', 'نوع فورم ساحوی معتبر نیست.');
     const target = workflowHubText_(data.target, 300);
     const unit = workflowHubText_(data.unit, 100);
-    const scheduled = workflowHubText_(data.scheduledDate, 20);
+    const scheduled = data.scheduledDate ? parseDate_(data.scheduledDate) : '';
+    const reference = workflowHubText_(data.reference, 250);
     const location = workflowHubText_(data.location, 300);
     const purpose = workflowHubText_(data.purpose, 1000);
-    check_(target && unit && scheduled && location && purpose, 'required', 'هدف، اداره مسئول، تاریخ، محل و هدف بازدید لازم است.');
+    check_(target && unit && scheduled && location && purpose, 'required', 'موضوع، ادارۀ مسئول، تاریخ، محل و هدف بازدید لازم است.');
+    check_(target.length <= 220 && location.length <= 220 && purpose.length <= 220,
+      'size', 'موضوع، محل و هدف هرکدام حداکثر 220 حرف باشند.');
+    const projectId = workflowHubText_(data.projectId, 100);
+    const districtId = workflowHubText_(data.districtId, 100);
+    const assignedTo = workflowHubText_(data.assignedTo, 100) || ctx.user.id;
+    check_(writable_(ctx.db, ctx.user, 'inspections', null) && getRow_(ctx.db, 'units', unit),
+      'access', 'ادارۀ مسئول یا صلاحیت ثبت بازدید معتبر نیست.');
+    check_(!districtId || getRow_(ctx.db, 'units', districtId)?.type === 'district',
+      'input', 'ناحیۀ مرتبط معتبر نیست.');
+    const project = projectId && getRow_(ctx.db, 'projects', projectId);
+    check_(!projectId || (readable_(ctx.db, ctx.user, 'projects', project) && project.state !== 'draft' &&
+      project.unit === unit && (!districtId || !projectDistrictIds_(project).length || projectDistrictIds_(project).includes(districtId))),
+      'input', 'پروژه، اداره و ناحیۀ مرتبط باید همخوان باشند.');
+    const assignee = getRow_(ctx.db, 'users', assignedTo);
+    check_(assignee?.active === 'yes' && (isManager_(ctx.user) || assignedTo === ctx.user.id),
+      'access', 'مسئول بازدید معتبر نیست.');
+    const requestId = workflowHubText_(data.requestId, 90);
+    check_(!requestId || /^[A-Za-z0-9_-]{16,90}$/.test(requestId), 'input', 'شناسه درخواست معتبر نیست.');
+    const requestHash = requestId ? digest_(JSON.stringify(
+      [category, target, unit, scheduled, reference, location, purpose, projectId, districtId, assignedTo])) : '';
+    if (requestId) {
+      const previous = workflowHubRows_(book, 'Inspection_Forms_Master').find(row =>
+        row.Created_By === ctx.user.id && row.Questions_JSON.includes(requestId) &&
+        workflowHubFormTemplate_(row).requestId === requestId);
+      if (previous) {
+        const saved = workflowHubFormTemplate_(previous);
+        check_(saved.requestHash === requestHash, 'conflict', 'درخواست ثبت‌شده تغییر کرده است. فورم را از فهرست باز کنید.');
+        return { serial: previous.Form_Serial, targetUrl: previous.QR_Target, qr: fieldFormQr_(previous.QR_Target),
+          questions: saved.questions, form: previous, inspectionFields: WORKFLOW_HUB_INSPECTION_FIELDS_, reference: saved.reference };
+      }
+    }
     const questions = workflowHubQuestions_(book).filter(function(row) { return row.Form_Category === category; }).map(function(row) {
       return { id: row.Question_ID, text: row.Question_Text, max: Math.max(1, Number(row.Max_Score) || 5) };
     });
     check_(questions.length, 'setup', 'برای این نوع فورم سوال فعال وجود ندارد.');
     const serial = workflowHubNextId_(book, 'Inspection_Forms_Master', 'Form_Serial', 'FRM', ctx.now.today);
     const targetUrl = workflowHubSafeInternalUrl_('workflow=1&checklist=' + encodeURIComponent(serial));
-    workflowHubAppend_(book, 'Inspection_Forms_Master', {
+    const form = {
       Form_Serial: serial, Form_Category: category, Target_Entity: target, Responsible_Unit: unit,
-      Project_Record_ID: workflowHubText_(data.projectId, 100), District_Unit_ID: workflowHubText_(data.districtId, 100),
-      Assigned_To: workflowHubText_(data.assignedTo, 100) || ctx.user.id, Scheduled_Date: scheduled, Location: location,
-      Purpose: purpose, Questions_JSON: JSON.stringify(questions), Status: 'چاپ شده', QR_Target: targetUrl,
+      Project_Record_ID: projectId, District_Unit_ID: districtId,
+      Assigned_To: assignedTo, Scheduled_Date: scheduled, Location: location,
+      Purpose: purpose, Questions_JSON: JSON.stringify({ version: 1, reference, questions, requestId, requestHash }), Status: 'چاپ شده', QR_Target: targetUrl,
       Inspection_Record_ID: '', Inspection_Serial: '', Created_At: ctx.now.now, Created_By: ctx.user.id, Completed_At: '', Completed_By: ''
-    });
-    workflowHubAudit_(book, ctx, 'createPrintableForm', 'Inspection_Forms_Master', serial, { category: category, target: target });
-    return { serial: serial, targetUrl: targetUrl, qr: fieldFormQr_(targetUrl), questions: questions };
+    };
+    const qr = fieldFormQr_(targetUrl);
+    const requests = [];
+    workflowHubFormWrite_(book, requests, 'Inspection_Forms_Master', [form]);
+    workflowHubFormWrite_(book, requests, 'System_Audit_Log', [{
+      Audit_ID: uuid_('HUBAUD'), Timestamp: ctx.now.now, Actor: ctx.user.id,
+      Action: 'createPrintableForm', Record_Type: 'Inspection_Forms_Master', Record_ID: serial,
+      Details_JSON: JSON.stringify({ category, target })
+    }]);
+    Sheets.Spreadsheets.batchUpdate({ requests }, ctx.config.book);
+    return { serial: serial, targetUrl: targetUrl, qr: qr, questions: questions,
+      form: form, inspectionFields: WORKFLOW_HUB_INSPECTION_FIELDS_, reference: reference };
   });
 }
 
@@ -467,14 +548,35 @@ function workflowHubChecklistDossier(serial) {
   const ctx = workflowHubContext_();
   const book = SpreadsheetApp.openById(ctx.config.book);
   workflowHubAssertReady_(book);
-  const form = workflowHubFind_(book, 'Inspection_Forms_Master', 'Form_Serial', workflowHubText_(serial, 100));
+  const form = workflowHubFind_(book, 'Inspection_Forms_Master', 'Form_Serial', workflowHubFormSerial_(serial));
   check_(form, 'missing', 'فورم ساحوی با این شماره پیدا نشد.');
   check_(workflowHubCanCompleteForm_(ctx, form) || ctx.user.role === 'leadership', 'access', 'این فورم در حوزۀ کاری شما نیست.');
-  let questions = [];
-  try { questions = JSON.parse(form.Questions_JSON || '[]'); } catch (_) { fail_('setup', 'سوالات فورم قابل خواندن نیست.'); }
-  const answers = workflowHubRows_(book, 'Inspection_Answers').filter(function(row) { return row.Form_Serial === form.Form_Serial; });
-  return { form: form, questions: questions, answers: answers, qr: fieldFormQr_(form.QR_Target),
+  const template = workflowHubFormTemplate_(form);
+  const answers = workflowHubRows_(book, 'Inspection_Answers').filter(row => row.Form_Serial === form.Form_Serial);
+  const inspectionFields = template.version ? WORKFLOW_HUB_INSPECTION_FIELDS_ : [];
+  const details = Object.fromEntries(answers.filter(row => row.Question_ID.startsWith('inspection:'))
+    .map(row => [row.Question_ID.slice('inspection:'.length), row.Answer_Text]));
+  return { form: form, questions: template.questions, answers: answers.filter(row => !row.Question_ID.startsWith('inspection:')),
+    qr: fieldFormQr_(form.QR_Target), inspectionFields: inspectionFields, reference: template.reference || '', details: details,
     canComplete: ctx.user.role !== 'leadership' && workflowHubCanCompleteForm_(ctx, form) && form.Status === 'چاپ شده' };
+}
+
+function workflowHubInspectionDetails_(data) {
+  const details = Object.fromEntries(WORKFLOW_HUB_INSPECTION_FIELDS_.map(([key, , limit]) =>
+    [key, workflowHubText_(data.details?.[key], limit)]));
+  check_(details.standard && details.finding, 'required', 'معیار و یافتۀ بازدید را بنویسید.');
+  details.importance = details.importance || 'متوسط';
+  check_(['پایین','متوسط','بلند','عاجل'].includes(details.importance), 'input', 'درجۀ اهمیت معتبر نیست.');
+  details.status = 'باز';
+  details.date = data.visitDate ? parseDate_(data.visitDate) : '';
+  check_(details.date, 'required', 'تاریخ واقعی بازدید لازم است.');
+  if (details.due) details.due = parseDate_(details.due);
+  if (details.recommendation || details.implementer || details.due) {
+    check_(details.recommendation && details.implementer && details.due,
+      'required', 'پیشنهاد اصلاحی، مسئول تطبیق و مهلت را با هم درج کنید.');
+    check_(details.due >= details.date, 'date', 'مهلت پیش از تاریخ بازدید تعیین شده است.');
+  }
+  return details;
 }
 
 function workflowHubSubmitFieldForm(input) {
@@ -484,46 +586,85 @@ function workflowHubSubmitFieldForm(input) {
     const book = SpreadsheetApp.openById(ctx.config.book);
     workflowHubAssertReady_(book);
     const data = input || {};
-    const serial = workflowHubText_(data.serial, 100);
+    const serial = workflowHubFormSerial_(data.serial);
     const form = workflowHubFind_(book, 'Inspection_Forms_Master', 'Form_Serial', serial);
     check_(form, 'missing', 'فورم ساحوی پیدا نشد.');
-    check_(form.Status === 'چاپ شده', 'state', 'این فورم قبلاً تکمیل یا لغو شده است.');
     check_(workflowHubCanCompleteForm_(ctx, form), 'access', 'این فورم در حوزۀ کاری شما نیست.');
-    let questions = [];
-    try { questions = JSON.parse(form.Questions_JSON || '[]'); } catch (_) { fail_('setup', 'سوالات فورم قابل خواندن نیست.'); }
+    if (form.Inspection_Record_ID) {
+      return { serial: serial, inspection: { id: form.Inspection_Record_ID, serial: form.Inspection_Serial }, replayed: true };
+    }
+    check_(form.Status === 'چاپ شده', 'state', 'این فورم قبلاً تکمیل یا لغو شده است.');
+    const template = workflowHubFormTemplate_(form);
+    const details = template.version ? workflowHubInspectionDetails_(data) : null;
+    check_(!details?.recommendation || writable_(ctx.db, ctx.user, 'findings', null),
+      'access', 'صلاحیت ثبت یافتۀ مرتبط را ندارید.');
     const submitted = Array.isArray(data.answers) ? data.answers : [];
-    check_(submitted.length === questions.length, 'required', 'برای تمام سوالات فورم پاسخ ثبت کنید.');
-    const byId = Object.fromEntries(submitted.map(function(answer) { return [String(answer.questionId || ''), answer]; }));
-    const answers = questions.map(function(question) {
-      const answer = byId[question.id];
-      check_(answer, 'required', 'پاسخ یکی از سوالات فورم موجود نیست.');
-      const score = Number(answer.score);
+    const byId = new Map(submitted.map(answer => [String(answer.questionId || ''), answer]));
+    check_(byId.size === submitted.length && submitted.every(answer => template.questions.some(q => q.id === answer.questionId)),
+      'input', 'پاسخ سوال نامعتبر یا تکراری است.');
+    const answers = template.questions.flatMap(function(question) {
+      const answer = byId.get(question.id);
+      if (details && !answer) return [];
+      check_(answer && answer.score != null && String(answer.score).trim() !== '', 'required', 'نمرۀ یکی از سوالات فورم موجود نیست.');
+      const score = Number(ascii_(answer.score));
       check_(Number.isFinite(score) && score >= 0 && score <= Number(question.max || 5), 'input', 'نمرۀ سوال معتبر نیست.');
-      return { question: question, score: score, text: workflowHubText_(answer.text, 2000), evidence: workflowHubText_(answer.evidence, 1200) };
+      return [{ question: question, score: score, text: workflowHubText_(answer.text, 2000), evidence: workflowHubText_(answer.evidence, 1200) }];
     });
-    const observations = workflowHubText_(data.observations, 4000);
+    const observations = details
+      ? WORKFLOW_HUB_INSPECTION_FIELDS_.filter(([key]) => details[key]).map(([key, label]) => label + ' — ' + details[key]).join('\n')
+      : workflowHubText_(data.observations, 4000);
     check_(observations, 'required', 'خلاصۀ مشاهدات ساحوی لازم است.');
-    const scoreSummary = answers.map(function(answer) { return answer.question.text + ': ' + answer.score + '/' + answer.question.max; }).join('\n');
-    const inspection = execute_(ctx.config, {
-      action: 'save', kind: 'inspections', nonce: 'HBF' + Utilities.getUuid().replace(/-/g, ''), intent: 'submit',
+    const scoreSummary = answers.map(answer => answer.question.text + ' — ' + answer.score + '/' + answer.question.max).join('\n');
+    check_(typeof Sheets !== 'undefined', 'setup', 'خدمت Google Sheets برای ثبت یک‌جای فورم فعال نیست.');
+    const changes = [];
+    const inspectionKey = digest_(ctx.config.book + '/' + serial).slice(0, 32).toUpperCase();
+    const inspectionId = 'INSP-' + inspectionKey.replace(/^(........)(....)(....)(....)/, '$1-$2-$3-$4-');
+    const env = {
+      ...ctx.now, mode: ctx.config.mode, domain: ctx.config.domain, digest: digest_,
+      id: tag => tag === 'INSP' ? inspectionId : uuid_(tag),
+      commit: rows => changes.push(...rows),
+      upload: (kind, id, file) => fileUpload_(ctx.config, ctx.db, kind, id, file, true),
+    };
+    const inspection = mutation_(env, ctx.db, ctx.user, {
+      action: 'save', kind: 'inspections', nonce: 'HBF-' + serial, intent: 'submit',
       data: {
         name: form.Target_Entity, unit: form.Responsible_Unit, project: form.Project_Record_ID,
         district: form.District_Unit_ID, owner: ctx.user.id, purpose: form.Purpose,
-        date: ctx.now.today, location: form.Location, checklist: scoreSummary, observations: observations
+        date: details?.date || ctx.now.today, location: form.Location, checklist: (scoreSummary || template.reference || serial).slice(0, 2400),
+        observations: observations.slice(0, 2400)
       }, files: Array.isArray(data.files) ? data.files : []
     }).row;
-    answers.forEach(function(answer) {
-      workflowHubAppend_(book, 'Inspection_Answers', {
-        Answer_ID: uuid_('ANS'), Form_Serial: serial, Question_ID: answer.question.id, Question_Text: answer.question.text,
-        Score: answer.score, Answer_Text: answer.text, Evidence_Note: answer.evidence, Created_At: ctx.now.now, Created_By: ctx.user.id
+    if (details?.recommendation) {
+      const priority = { 'پایین': 'normal', 'متوسط': 'normal', 'بلند': 'high', 'عاجل': 'urgent' }[details.importance];
+      mutation_(env, ctx.db, ctx.user, {
+        action: 'save', kind: 'findings', nonce: 'HBF-FINDING-' + serial, intent: 'submit',
+        data: { inspection: inspection.id, project: form.Project_Record_ID, unit: form.Responsible_Unit,
+          owner: ctx.user.id, name: form.Target_Entity.slice(0, 100), priority: priority, standard: details.standard,
+          observation: details.finding, recommendation: details.recommendation,
+          action: details.recommendation + '\nمسئول تطبیق — ' + details.implementer, due: details.due }
       });
-    });
-    workflowHubUpdate_(book, 'Inspection_Forms_Master', 'Form_Serial', serial, {
-      Status: 'ثبت برای بررسی آمر', Inspection_Record_ID: inspection.id, Inspection_Serial: inspection.serial || '',
-      Completed_At: ctx.now.now, Completed_By: ctx.user.id
-    });
-    workflowHubAudit_(book, ctx, 'submitFieldForm', 'Inspection_Forms_Master', serial, { inspection: inspection.id, scoreCount: answers.length });
-    return { serial: serial, inspection: { id: inspection.id, serial: inspection.serial || '' }, state: inspection.state || 'review' };
+    }
+    const answerRows = answers.map(answer => ({
+      Question_ID: answer.question.id, Question_Text: answer.question.text, Score: answer.score,
+      Answer_Text: answer.text, Evidence_Note: answer.evidence
+    }));
+    if (details) {
+      answerRows.push({ Question_ID: 'inspection:date', Question_Text: 'تاریخ', Answer_Text: details.date });
+      for (const [key, label] of WORKFLOW_HUB_INSPECTION_FIELDS_) {
+        answerRows.push({ Question_ID: 'inspection:' + key, Question_Text: label, Answer_Text: details[key] });
+      }
+    }
+    const requests = batchRequests_(ctx.config, ctx.indexes, changes);
+    workflowHubFormWrite_(book, requests, 'Inspection_Answers', answerRows.map(row => ({ ...row,
+      Answer_ID: uuid_('ANS'), Form_Serial: serial, Created_At: ctx.now.now, Created_By: ctx.user.id
+    })));
+    workflowHubFormWrite_(book, requests, 'Inspection_Forms_Master', [{ ...form, Status: 'نتیجه ثبت شد', Inspection_Record_ID: inspection.id,
+      Inspection_Serial: inspection.serial || '', Completed_At: ctx.now.now, Completed_By: ctx.user.id }], form._row - 1);
+    workflowHubFormWrite_(book, requests, 'System_Audit_Log', [{ Audit_ID: uuid_('HUBAUD'), Timestamp: ctx.now.now, Actor: ctx.user.id,
+      Action: 'submitFieldForm', Record_Type: 'Inspection_Forms_Master', Record_ID: serial,
+      Details_JSON: JSON.stringify({ inspection: inspection.id, scoreCount: answers.length }) }]);
+    Sheets.Spreadsheets.batchUpdate({ requests: requests }, ctx.config.book);
+    return { serial: serial, inspection: { id: inspection.id, serial: inspection.serial || '' }, state: inspection.state };
   });
 }
 

@@ -1193,7 +1193,8 @@ const root=e('div',{},
         button('فورم چاپی پروژه',()=>openPrintableFormWizard('project'),'primary'),
         button('فورم چاپی ساختمان',()=>openPrintableFormWizard('building'),'secondary'),
         button('فورم چاپی ناحیه',()=>openPrintableFormWizard('district'),'secondary'),
-        button('اسکن QR فورم',()=>openQrScanner(),'primary'),button('همه فورم‌های ساحوی',()=>{window.location.assign((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1&tab=field');},'secondary')
+        button('اسکن QR فورم',()=>openQrScanner(),'primary'),e('a',{class:'btn secondary',target:'_top',
+          href:(S.boot.webAppUrl||location.href.split('?')[0])+'?workflow=1&tab=field',text:'باز کردن با شماره فورم'})
       );
       lead.append(actions);
       copy.append(e('p',{class:'sub',text:'ابتدا فورم را با شماره سریال و QR بسازید و چاپ کنید؛ در ساحه دستی یا دیجیتال پر کنید؛ بعداً از «ثبت فورم» وارد سیستم کنید.'}));
@@ -1612,7 +1613,7 @@ const root=e('div',{},
     cats.forEach(([v,t])=>category.append(e('option',{value:v,text:t,selected:v===(defaultCategory||'project')?true:null})));
     grid.append(e('div',{class:'field'},e('label',{text:'نوع فورم / چک‌لیست *'}),category));
     const target=e('input',{type:'text',name:'target',placeholder:'مثال: پروژه سرک ... / تعمیر ... / ناحیه ۳'});
-    grid.append(e('div',{class:'field full'},e('label',{text:'هدف بازدید / عنوان *'}),target));
+    grid.append(e('div',{class:'field full'},e('label',{text:'موضوع *'}),target));
     const unit=e('select',{name:'unit'});
     unit.append(e('option',{value:'',text:'اداره مسئول را انتخاب کنید'}));
     (S.boot.references.units||[]).forEach(x=>unit.append(e('option',{value:x.id,text:x.name})));
@@ -1623,7 +1624,9 @@ const root=e('div',{},
     const location=e('input',{type:'text',name:'location',placeholder:'آدرس یا موقعیت ساحه'});
     grid.append(e('div',{class:'field full'},e('label',{text:'محل بازدید *'}),location));
     const purpose=e('textarea',{name:'purpose',placeholder:'هدف نظارت یا موارد قابل بررسی'});
-    grid.append(e('div',{class:'field full'},e('label',{text:'هدف بازدید *'}),purpose));
+    grid.append(e('div',{class:'field full'},e('label',{text:'هدف *'}),purpose));
+    const reference=e('input',{type:'text',name:'reference',maxlength:250});
+    grid.append(e('div',{class:'field full'},e('label',{text:'مرجع سند یا هدایت (اختیاری)'}),reference));
     const project=e('select',{name:'project'});
     project.append(e('option',{value:'',text:'— اختیاری —'}));
     (S.boot.references.projects||[]).forEach(x=>project.append(e('option',{value:x.id,text:x.name+(x.serial?' · '+x.serial:'')})));
@@ -1631,7 +1634,15 @@ const root=e('div',{},
     const msg=e('div');
     const resultBox=e('div');
     const close=openModal('فورم چاپی جدید (سریال + QR)',e('p',{class:'sub',text:'فورم را همین‌جا بسازید، چاپ کنید و به ساحه ببرید. در صورت نبود اینترنت دستی پر کنید؛ بعداً با همان شماره سریال در سیستم ثبت کنید.'}),form);
-    const save=async()=>{
+    project.addEventListener('change',()=>{
+      const selected=(S.boot.references.projects||[]).find(row=>row.id===project.value);
+      if(selected?.unit)unit.value=selected.unit;
+      if(selected?.name&&!target.value.trim())target.value=selected.name;
+    });
+    const requestId=crypto.randomUUID();
+    const save=async(event)=>{
+      const submit=event.currentTarget;
+      submit.disabled=true;
       try{
         if(!target.value.trim()||!unit.value||!scheduled.value||!location.value.trim()||!purpose.value.trim())
           throw Error('تمام خانه‌های ستاره‌دار را تکمیل کنید.');
@@ -1643,6 +1654,8 @@ const root=e('div',{},
           scheduledDate:scheduled.value,
           location:location.value.trim(),
           purpose:purpose.value.trim(),
+          reference:reference.value.trim(),
+          requestId,
           projectId:project.value||'',
           districtId:'',
           assignedTo:S.boot.user.id
@@ -1654,7 +1667,7 @@ const root=e('div',{},
             e('p',{text:'شماره سریال: '+result.serial}),
             e('p',{class:'sub',text:'این فورم را چاپ کنید. QR برای بازیابی بعدی است.'}),
             e('div',{class:'actions'},
-              button('باز کردن صفحه چاپ / فورم',()=>{window.location.assign(result.targetUrl|| ((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1&checklist='+encodeURIComponent(result.serial)));},'primary'),
+              e('a',{class:'btn primary',target:'_top',href:result.targetUrl,text:'باز کردن صفحه چاپ / فورم'}),
               button('بستن',close,'secondary')
             )
           )
@@ -1664,7 +1677,7 @@ const root=e('div',{},
         if(/setup|آماده|سوال|Workflow|workflowHubAssertReady|sheet/i.test(m))
           msg.replaceChildren(notice(m+' — اگر اولین بار است، مدیر باید setupWorkflowHub() را یک‌بار اجرا کند.','error'));
         else msg.replaceChildren(notice(m,'error'));
-      }
+      }finally{submit.disabled=false;}
     };
     form.append(grid,msg,resultBox,e('div',{class:'form-foot'},button('انصراف',()=>close()),button('ایجاد فورم چاپی + سریال',save,'primary')));
   }

@@ -2021,6 +2021,9 @@ function serializeRow_(kind, row) {
   }) };
 }
 function batch_(config, indexes, changes) {
+  mzSheetBatchUpdate_(config.book, batchRequests_(config, indexes, changes));
+}
+function batchRequests_(config, indexes, changes) {
   const byTable = new Map();
   for (const change of changes) {
     if (!byTable.has(change.kind)) byTable.set(change.kind, new Map());
@@ -2039,7 +2042,7 @@ function batch_(config, indexes, changes) {
     }
     if (append.length) requests.push({ appendCells: { sheetId, rows: append, fields: 'userEnteredValue' } });
   }
-  if (requests.length) mzSheetBatchUpdate_(config.book, requests);
+  return requests;
 }
 function evidenceType_(bytes) {
   const starts = prefix => prefix.every((value, index) => (bytes[index] & 255) === value);
