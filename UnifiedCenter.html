@@ -1177,7 +1177,7 @@ const root=e('div',{},
     });
     panel.append(list);return panel;
   }
-  function quickModules(){const picks=[['command','فرمان / سفارش مرکزی'],['documents','مکتوب یا سند'],['projects','پروژه و بازدید'],['checklists','چک‌لیست و فورم چاپی'],['plans','پلان یا جلسه'],['service','شکایت یا اقدام اصلاحی']];return picks.map(([id,name])=>{const g=groupOf(id);const extra=id==='checklists'?button('فورم چاپی جدید',()=>openPrintableFormWizard('project'),'secondary'):(S.boot.user.role==='ADMIN'&&id==='command'?button('فرمان جدید شیخ صاحب',openDirectiveWizard,'secondary'):null);return e('article',{class:'module'},e('h3',{text:name}),e('p',{text:g?g.label:'ثبت جدید'}),e('div',{class:'actions'},button('باز کردن',()=>{S.view='group';S.group=id;render();},'primary'),extra));});}
+  function quickModules(){const picks=[['command','فرمان / سفارش مرکزی'],['documents','مکتوب یا سند'],['projects','پروژه و بازدید'],['checklists','چک‌لیست و فورم چاپی'],['plans','پلان یا جلسه'],['service','شکایت یا اقدام اصلاحی']];return picks.map(([id,name])=>{const g=groupOf(id);const extra=id==='checklists'?printWizardLink('project','فورم چاپی جدید','secondary'):(S.boot.user.role==='ADMIN'&&id==='command'?button('فرمان جدید شیخ صاحب',openDirectiveWizard,'secondary'):null);return e('article',{class:'module'},e('h3',{text:name}),e('p',{text:g?g.label:'ثبت جدید'}),e('div',{class:'actions'},button('باز کردن',()=>{S.view='group';S.group=id;render();},'primary'),extra));});}
   function groupPanel(){
     const g=groupOf(S.group);
     if(!g)return e('div',{class:'empty',text:'بخش مورد نظر پیدا نشد.'});
@@ -1190,9 +1190,9 @@ const root=e('div',{},
     if(S.group==='checklists'){
       const actions=e('div',{class:'actions',style:'flex-wrap:wrap'});
       actions.append(
-        button('فورم چاپی پروژه',()=>openPrintableFormWizard('project'),'primary'),
-        button('فورم چاپی ساختمان',()=>openPrintableFormWizard('building'),'secondary'),
-        button('فورم چاپی ناحیه',()=>openPrintableFormWizard('district'),'secondary'),
+        printWizardLink('project','فورم چاپی پروژه','primary'),
+        printWizardLink('building','فورم چاپی ساختمان','secondary'),
+        printWizardLink('district','فورم چاپی ناحیه','secondary'),
         button('اسکن QR فورم',()=>openQrScanner(),'primary'),e('a',{class:'btn secondary',target:'_top',
           href:(S.boot.webAppUrl||location.href.split('?')[0])+'?workflow=1&tab=field',text:'باز کردن با شماره فورم'})
       );
@@ -1605,6 +1605,11 @@ const root=e('div',{},
   function modalClose(){ const root=document.getElementById('modalRoot'); if(root) root.replaceChildren(); }
 
 
+  function printWizardLink(category,label,style){
+    if(!S.boot.webAppUrl) return button(label,()=>openPrintableFormWizard(category),style);
+    return e('a',{class:'btn '+style,target:'_top',text:label,
+      href:S.boot.webAppUrl+'?workflow=1&tab=field&prepare='+encodeURIComponent(category)});
+  }
   function openPrintableFormWizard(defaultCategory){
     const cats=[['project','نظارت از پروژه'],['building','کنترول ساختمان'],['district','نظارت از ناحیه'],['employee','ارزیابی کارمند']];
     const form=e('form',{onsubmit:ev=>ev.preventDefault()});

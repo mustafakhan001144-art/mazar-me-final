@@ -504,8 +504,11 @@ function workflowHubCreateFieldForm(input) {
       'access', 'مسئول بازدید معتبر نیست.');
     const requestId = workflowHubText_(data.requestId, 90);
     check_(!requestId || /^[A-Za-z0-9_-]{16,90}$/.test(requestId), 'input', 'شناسه درخواست معتبر نیست.');
+    const ids = data.questionIds;
+    check_(ids === undefined || (Array.isArray(ids) && ids.every(id => typeof id === 'string') &&
+      new Set(ids).size === ids.length), 'input', 'انتخاب سوالات معتبر نیست.');
     const requestHash = requestId ? digest_(JSON.stringify(
-      [category, target, unit, scheduled, reference, location, purpose, projectId, districtId, assignedTo])) : '';
+      [category, target, unit, scheduled, reference, location, purpose, projectId, districtId, assignedTo].concat(ids === undefined ? [] : [ids]))) : '';
     if (requestId) {
       const previous = workflowHubRows_(book, 'Inspection_Forms_Master').find(row =>
         row.Created_By === ctx.user.id && row.Questions_JSON.includes(requestId) &&
@@ -517,10 +520,10 @@ function workflowHubCreateFieldForm(input) {
           questions: saved.questions, form: previous, inspectionFields: WORKFLOW_HUB_INSPECTION_FIELDS_, reference: saved.reference };
       }
     }
-    const questions = workflowHubQuestions_(book).filter(function(row) { return row.Form_Category === category; }).map(function(row) {
+    const questions = workflowHubQuestions_(book).filter(function(row) { return row.Form_Category === category && (ids === undefined || ids.includes(row.Question_ID)); }).map(function(row) {
       return { id: row.Question_ID, text: row.Question_Text, max: Math.max(1, Number(row.Max_Score) || 5) };
     });
-    check_(questions.length, 'setup', 'برای این نوع فورم سوال فعال وجود ندارد.');
+    check_(ids === undefined ? questions.length : questions.length === ids.length, 'input', 'سوال انتخاب‌شده برای این نوع بازدید فعال نیست.');
     const serial = workflowHubNextId_(book, 'Inspection_Forms_Master', 'Form_Serial', 'FRM', ctx.now.today);
     const targetUrl = workflowHubSafeInternalUrl_('workflow=1&checklist=' + encodeURIComponent(serial));
     const form = {

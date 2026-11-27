@@ -86,14 +86,60 @@
     root.append(e('section',{class:'panel'},lookup));
     if(!rows.length){const empty=e('section',{class:'panel'});empty.append(e('div',{class:'empty',text:'هنوز فورم ساحوی چاپ نشده است.'}));root.append(empty);return root;}
     const table=e('table',{class:'data-table'},e('thead',{},e('tr',{},['شماره','نوع','هدف','تاریخ','مسئول','وضعیت',''].map(x=>e('th',{text:x})))),e('tbody',{},rows.map(row=>e('tr',{},e('td',{},serial(row.Form_Serial)),e('td',{text:(state.boot.formTypes[row.Form_Category]||row.Form_Category)}),e('td',{},e('button',{class:'textbtn',text:row.Target_Entity,onclick:()=>showFieldForm(row.Form_Serial)})),e('td',{text:date(row.Scheduled_Date)}),e('td',{text:ownerName(row.Assigned_To)}),e('td',{},statusPill(row.Status)),e('td',{},btn('باز کردن',()=>showFieldForm(row.Form_Serial),'small'))))));root.append(e('section',{class:'panel'},e('h3',{text:'فورم‌های چاپ‌شده و تکمیل‌شده'}),e('div',{class:'table-wrap'},table)));return root;}
-  function openFieldWizard(){const category=select(Object.entries(state.boot.formTypes).map(([id,name])=>({id,name})),'','نوع فورم را انتخاب کنید');const target=e('input',{type:'text'}),unit=select(state.boot.units,'','اداره مسئول را انتخاب کنید'),project=select(state.boot.projects,'','پروژۀ مرتبط (در صورت نیاز)'),district=select(state.boot.units.filter(item=>item.type==='district'),'','ناحیه مرتبط (در صورت نیاز)'),assigned=select(state.boot.owners.filter(item=>state.boot.user.manager || item.id===state.boot.user.id),state.boot.user.id,'مسئول بازدید'),scheduled=e('input',{type:'date'}),location=e('input',{type:'text'}),purpose=e('textarea',{}),reference=e('input',{type:'text',maxlength:250});project.addEventListener('change',()=>{const row=state.boot.projects.find(item=>item.id===project.value);if(row?.unit)unit.value=row.unit;if(row?.name&&!target.value.trim())target.value=row.name;});const requestId=crypto.randomUUID(),msg=e('div',{}),close=openModal('ساخت فورم A4 و QR',notice('این مرحله هنوز بازدید را ثبت نمی‌کند؛ فقط یک فورم شماره‌دار و قابل چاپ می‌سازد.','info'),e('div',{class:'form-grid'},e('div',{class:'field'},e('label',{text:'نوع فورم *'}),category),e('div',{class:'field'},e('label',{text:'موضوع *'}),target),e('div',{class:'field'},e('label',{text:'اداره مسئول *'}),unit),e('div',{class:'field'},e('label',{text:'پروژه مرتبط'}),project),e('div',{class:'field'},e('label',{text:'ناحیه مرتبط'}),district),e('div',{class:'field'},e('label',{text:'مسئول بازدید'}),assigned),e('div',{class:'field'},e('label',{text:'تاریخ برنامه‌ریزی‌شده *'}),scheduled),e('div',{class:'field'},e('label',{text:'محل بازدید *'}),location),e('div',{class:'field full'},e('label',{text:'هدف *'}),purpose),e('div',{class:'field full'},e('label',{text:'مرجع سند یا هدایت (اختیاری)'}),reference)),msg,e('div',{class:'form-foot'},btn('انصراف',()=>close()),btn('پیش‌نمایش قالب',()=>{
-    const questions=state.boot.questions.filter(row=>row.Form_Category===category.value).map(row=>
-      ({id:row.Question_ID,text:row.Question_Text,max:Math.max(1,Number(row.Max_Score)||5)}));
-    const sample={Form_Category:category.value,Target_Entity:target.value,Responsible_Unit:unit.value,
-      Scheduled_Date:scheduled.value,Location:location.value,Purpose:purpose.value};
-    printBlankForm({inspectionFields:state.boot.inspectionFields,questions,reference:reference.value},sample,true);
-  },'secondary'),btn('ساخت و چاپ فورم',async event=>{const button=event.currentTarget;button.disabled=true;try{const result=await call('workflowHubCreateFieldForm',{category:category.value,target:target.value,unit:unit.value,projectId:project.value,districtId:district.value,assignedTo:assigned.value,scheduledDate:scheduled.value,location:location.value,purpose:purpose.value,reference:reference.value,requestId});close();toast('فورم '+result.serial+' آماده شد.');await boot();printBlankForm(result,result.form);}catch(err){msg.replaceChildren(notice(err.message,'error'));}finally{button.disabled=false;}},'primary')));}
-  async function showFieldForm(serialNo){try{const data=await call('workflowHubChecklistDossier',serialNo);const form=data.form;const body=e('div',{},e('p',{class:'muted'},'کد: ',serial(form.Form_Serial),' · وضعیت: ',statusPill(form.Status)),e('p',{text:'موضوع — '+form.Target_Entity}),e('p',{text:'محل: '+form.Location}),e('p',{text:'هدف بازدید: '+form.Purpose}));const actions=e('div',{class:'form-foot'},btn('چاپ فورم',()=>printBlankForm(data,form),'secondary'));if(data.canComplete)actions.append(btn('ثبت نتیجه بازدید',()=>openFieldCompletion(data),'primary'));
+  function openFieldWizard(initialCategory) {
+    const category=select(Object.entries(state.boot.formTypes).map(([id,name])=>({id,name})));
+    const target=e('input',{maxlength:220}), unit=select(state.boot.units);
+    const project=select(state.boot.projects), district=select(state.boot.units.filter(row=>row.type==='district'));
+    const assigned=select(state.boot.owners,state.boot.user.id), scheduled=e('input',{type:'date'});
+    const location=e('input',{maxlength:220}), purpose=e('textarea',{maxlength:220}), reference=e('input',{maxlength:250});
+    function field(label,control) {return e('label',{class:'field'},e('span',{text:label}),control);}
+    const projectField=field('پروژۀ مرتبط',project), districtField=field('ناحیه',district);
+    const choices=e('div',{}), technical=e('details',{},e('summary',{text:'انتخاب سوالات تخنیکی (اختیاری)'}),choices);
+    let selectable=[];
+    function changeCategory() {
+      projectField.style.display=category.value==='project'||category.value==='building'?'':'none';
+      districtField.style.display=category.value&&category.value!=='employee'?'':'none';
+      if(projectField.style.display==='none') project.value='';
+      if(districtField.style.display==='none') district.value='';
+      selectable=state.boot.questions.filter(row=>row.Form_Category===category.value).map(row=>({
+        question:{id:row.Question_ID,text:row.Question_Text,max:Math.max(1,Number(row.Max_Score)||5)},
+        box:e('input',{type:'checkbox'})
+      }));
+      choices.replaceChildren(...selectable.map(({question,box})=>e('label',{class:'field'},box,question.text)));
+      technical.style.display=selectable.length?'':'none';
+    }
+    category.addEventListener('change',changeCategory);
+    if(typeof initialCategory==='string' && Object.hasOwn(state.boot.formTypes,initialCategory)) category.value=initialCategory;
+    changeCategory();
+    let filledTarget='';
+    project.addEventListener('change',()=>{
+      const row=state.boot.projects.find(item=>item.id===project.value);
+      if(row?.unit) unit.value=row.unit;
+      if(!target.value.trim()||target.value===filledTarget) target.value=filledTarget=row?.name||'';
+    });
+    const selected=()=>selectable.filter(item=>item.box.checked).map(item=>item.question);
+    const requestId=crypto.randomUUID(), msg=e('div',{role:'status'});
+    const close=openModal('آماده‌سازی فورم بازدید',e('div',{class:'form-grid'},
+      field('نوع بازدید *',category),projectField,districtField,field('موضوع *',target),
+      field('ادارۀ مسئول *',unit),field('محل بازدید *',location),field('تاریخ برنامه‌ریزی‌شده *',scheduled),
+      field('هدف بازدید *',purpose)),e('details',{},e('summary',{text:'مرجع سند و مشخصات اضافی'}),
+      field('مرجع سند یا هدایت',reference),state.boot.user.manager?field('مسئول بازدید',assigned):null),
+      technical,msg,e('div',{class:'form-foot'},btn('انصراف',()=>close()),btn('پیش‌نمایش قالب',()=>{
+        printBlankForm({inspectionFields:state.boot.inspectionFields,questions:selected(),reference:reference.value},
+          {Form_Category:category.value,Target_Entity:target.value,Responsible_Unit:unit.value,
+          Scheduled_Date:scheduled.value,Location:location.value,Purpose:purpose.value},true);
+      },'secondary'),btn('ساخت و چاپ فورم',async event=>{
+        const button=event.currentTarget;button.disabled=true;
+        try {
+          const result=await call('workflowHubCreateFieldForm',{category:category.value,target:target.value,
+            unit:unit.value,projectId:project.value,districtId:district.value,assignedTo:assigned.value,
+            scheduledDate:scheduled.value,location:location.value,purpose:purpose.value,reference:reference.value,
+            questionIds:selected().map(question=>question.id),requestId});
+          close();await boot();printBlankForm(result,result.form);
+        } catch(err){msg.replaceChildren(notice(err.message,'error'));} finally{button.disabled=false;}
+      },'primary')));
+  }
+  async function showFieldForm(serialNo,fromQr=false){try{const data=await call('workflowHubChecklistDossier',serialNo);if(fromQr&&data.canComplete)return openFieldCompletion(data);const form=data.form;const body=e('div',{},e('p',{class:'muted'},'کد: ',serial(form.Form_Serial),' · وضعیت: ',statusPill(form.Status)),e('p',{text:'موضوع — '+form.Target_Entity}),e('p',{text:'محل: '+form.Location}),e('p',{text:'هدف بازدید: '+form.Purpose}));const actions=e('div',{class:'form-foot'},btn('چاپ فورم',()=>printBlankForm(data,form),'secondary'));if(data.canComplete)actions.append(btn('ثبت نتیجه بازدید',()=>openFieldCompletion(data),'primary'));
     if(form.Inspection_Record_ID && !state.boot.user.readOnly)actions.append(e('a',{class:'btn secondary',href:state.boot.webAppUrl+'?open=inspections&id='+encodeURIComponent(form.Inspection_Record_ID),target:'_top',text:'دوسیه بازدید و ضمایم'}));
     if (data.details?.date) {
       body.append(e('h3',{text:'نتیجۀ ثبت‌شده'}),e('dl',{},e('dt',{text:'تاریخ'}),e('dd',{text:data.details.date}),
@@ -144,9 +190,10 @@
         showFieldForm(result.serial);
       } catch(err) {msg.replaceChildren(notice(err.message,'error'));} finally {button.disabled=false;}
     },'primary');
-    const close=openModal('ثبت نتیجۀ فورم '+form.Form_Serial,grid,
+    const close=openModal('ثبت نتیجۀ فورم '+form.Form_Serial,
+      e('p',{},[state.boot.formTypes[form.Form_Category],form.Target_Entity,form.Location,form.Purpose].filter(Boolean).join(' · ')),grid,
       e('p',{class:'muted',text:'اگر یافته به اصلاح نیاز دارد، پیشنهاد اصلاحی، مسئول تطبیق و مهلت را تکمیل کنید.'}),
-      optional,e('div',{class:'field'},e('label',{for:files.id,text:'عکس یا اسکن فورم امضاشده و شواهد'}),files),
+      questions.length?optional:null,e('div',{class:'field'},e('label',{for:files.id,text:'عکس یا اسکن فورم امضاشده و شواهد'}),files),
       msg,e('div',{class:'form-foot'},btn('انصراف',()=>close()),save));
   }
   function openLegacyFieldCompletion(data){const form=data.form,answers={};const grid=e('div',{});data.questions.forEach(question=>{const score=e('input',{type:'number',min:'0',max:String(question.max||5),step:'1'}),text=e('textarea',{}),evidence=e('input',{type:'text'});answers[question.id]={score,text,evidence};grid.append(e('section',{class:'score-row'},e('div',{},e('strong',{text:question.text}),e('div',{class:'form-grid',style:'margin-top:7px'},e('div',{class:'field full'},e('label',{text:'توضیح یا مشاهده'}),text),e('div',{class:'field full'},e('label',{text:'شاهد / مرجع'}),evidence))),e('div',{class:'field'},e('label',{text:'نمره ۰ تا '+(question.max||5)}),score)));});const observations=e('textarea',{}),files=e('input',{type:'file',multiple:true,accept:'.pdf,.jpg,.jpeg,.png'}),msg=e('div',{}),close=openModal('ثبت نتیجۀ فورم '+form.Form_Serial,e('p',{class:'muted',text:'پس از ثبت، بازدید برای بررسی آمر وارد مسیر موجود سیستم می‌شود.'}),grid,e('div',{class:'field'},e('label',{text:'خلاصۀ مشاهدات *'}),observations),e('div',{class:'field'},e('label',{text:'ضمیمه یا عکس محافظت‌شده'}),files),msg,e('div',{class:'form-foot'},btn('انصراف',()=>close()),btn('ثبت برای بررسی آمر',async()=>{try{const payload=[];for(const question of data.questions){const x=answers[question.id];if(x.score.value==='')throw Error('نمرۀ تمام سوالات را وارد کنید.');payload.push({questionId:question.id,score:x.score.value,text:x.text.value,evidence:x.evidence.value});}const result=await call('workflowHubSubmitFieldForm',{serial:form.Form_Serial,answers:payload,observations:observations.value,files:await filePayload(files)});close();toast('نتیجۀ بازدید برای بررسی آمر ثبت شد.');await boot();showFieldForm(result.serial);}catch(err){msg.replaceChildren(notice(err.message,'error'));}},'primary')));}
@@ -241,14 +288,18 @@
     printArea.append(title,subtitle,meta,disclosure);
     setTimeout(()=>window.print(),80);
   }
-  async function boot(){try{state.boot=await call('workflowHubBootstrap');render();if(deepChecklist&&state.boot.ready){const serial=deepChecklist;deepChecklist='';setTimeout(()=>showFieldForm(serial),80);}}catch(err){app.replaceChildren(e('section',{class:'panel'},notice('باز کردن گردش‌کار ممکن نشد: '+err.message,'error')));}}
+  async function boot(){try{state.boot=await call('workflowHubBootstrap');render();if(deepChecklist&&state.boot.ready){const serial=deepChecklist;deepChecklist='';setTimeout(()=>showFieldForm(serial,true),80);}}catch(err){app.replaceChildren(e('section',{class:'panel'},notice('باز کردن گردش‌کار ممکن نشد: '+err.message,'error')));}}
   google.script.url.getLocation(function (locationInfo) {
     q = new URLSearchParams(locationInfo.parameter || {});
     requestedTab = q.get('tab') || '';
     if (['authority','field','capa','public'].includes(requestedTab)) state.tab = requestedTab;
     deepChecklist = q.get('checklist') || '';
     if (deepChecklist) state.tab = 'field';
-    boot();
+    boot().then(()=>{
+      const category=q.get('prepare');
+      if(!q.get('checklist') && state.boot?.ready && !state.boot.user.readOnly &&
+        Object.hasOwn(state.boot.formTypes,category)) openFieldWizard(category);
+    });
   });
   </script>
 </body>
