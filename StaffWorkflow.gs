@@ -670,7 +670,7 @@ function mazarStaffBootstrap() {
   const units = ctx.db.units.filter(u=>u.active !== 'no').map(u=>({id:u.id,name:u.name,type:u.type || ''}));
   const projects = ctx.db.projects.filter(p=>p.state !== 'draft' && readable_(ctx.db,ctx.user,'projects',p)).map(p=>({id:p.id,name:p.name,unit:p.unit,location:p.location || ''}));
   const employees = ctx.db.users.filter(u=>u.active === 'yes' && u.role !== 'leadership' && (isManager_(ctx.user) || u.unit === ctx.user.unit || u.id === ctx.user.id)).map(u=>({id:u.id,name:u.name,unit:u.unit || ''}));
-  const forms = workflowHubRows_(ctx.book,'Inspection_Forms_Master').filter(f=>ctx.user.role==='leadership'||workflowHubCanCompleteForm_(ctx,f)).sort((a,b)=>String(b.Created_At).localeCompare(String(a.Created_At))).slice(0,100).map(f=>({serial:f.Form_Serial,target:f.Target_Entity,state:f.Status}));
+  const forms = workflowHubRows_(ctx.book,'Inspection_Forms_Master').filter(f=>ctx.user.role!=='leadership'&&workflowHubCanCompleteForm_(ctx,f)).sort((a,b)=>String(b.Created_At).localeCompare(String(a.Created_At))).slice(0,100).map(f=>({serial:f.Form_Serial,target:f.Target_Entity,state:f.Status}));
   const tasks = mzStaffTaskRows_(ctx).map(t=>({id:t.id,rev:t.rev,name:t.name,unit:t.unit,due:t.due,state:taskState_(ctx.db,t,ctx.now.today),closed:terminal_(t)}));
   const templates=mzStaffCatalogue_(ctx.book);
   return {today:ctx.now.today,user:{id:ctx.user.id,manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'},templates,templatesRev:digest_(JSON.stringify(templates)),units,projects,employees,forms,tasks};
@@ -699,7 +699,9 @@ function mazarStaffPrepare(input) {
     const date = parseDate_(data.date || ctx.now.today);
     const period = workflowHubText_(data.period,80);
     const location=workflowHubText_(data.location,220);check_(!(template.locationRequired||(template.id==='services'&&variant==='building'))||location,'required','محل و مشخصات ساختمان را بنویسید.');
-    const hash = digest_(JSON.stringify([template.id,data.entity,unit.id,date,period,ids,variant,location]));
+    const identity=[template.id,data.entity,unit.id,date,period,ids,variant,location];
+    if(data.evaluation)identity.push([data.evaluation.from,data.evaluation.to,data.evaluation.stage]);
+    const hash = digest_(JSON.stringify(identity));
     const prior = workflowHubRows_(ctx.book,'Inspection_Forms_Master').find(f=>f.Created_By === ctx.user.id && workflowHubFormTemplate_(f).requestId === data.requestId);
     if (prior) {
       check_(workflowHubFormTemplate_(prior).requestHash === hash,'conflict','این درخواست قبلاً با معلومات متفاوت ثبت شده است.');
@@ -708,9 +710,10 @@ function mazarStaffPrepare(input) {
     const serial = workflowHubNextId_(ctx.book,'Inspection_Forms_Master','Form_Serial','FRM',ctx.now.today);
     const target = project ? project.name : employee ? employee.name : unit.name;
     const url = workflowHubSafeInternalUrl_('unified=1&staffForm='+encodeURIComponent(serial));
-    const snapshot = {version:1,questions,reference:period,requestId:data.requestId,requestHash:hash,staff:{category:template.id,label:template.name,entity:String(data.entity),period,variant,variantLabel:(template.variants||[]).find(v=>v.id===variant)?.name||'',location}};
-    const form = {Form_Serial:serial,Form_Category:template.legacy,Target_Entity:target,Responsible_Unit:unit.id,Project_Record_ID:project ? project.id : '',District_Unit_ID:unit.type==='district'?unit.id:'',Assigned_To:ctx.user.id,Scheduled_Date:date,Location:location||(project ? project.location : unit.name) || target,Purpose:template.name,Questions_JSON:JSON.stringify(snapshot),Status:'چاپ شده',QR_Target:url,Created_At:ctx.now.now,Created_By:ctx.user.id};
     const requests=[];
+    const evaluation=data.evaluation ? mzEvaluationLink_(ctx,unit,data.evaluation,requests) : null;
+    const snapshot = {version:1,...(evaluation?{evaluation}:{}),questions,reference:period,requestId:data.requestId,requestHash:hash,staff:{category:template.id,label:template.name,entity:String(data.entity),period,variant,variantLabel:(template.variants||[]).find(v=>v.id===variant)?.name||'',location}};
+    const form = {Form_Serial:serial,Form_Category:template.legacy,Target_Entity:target,Responsible_Unit:unit.id,Project_Record_ID:project ? project.id : '',District_Unit_ID:unit.type==='district'?unit.id:'',Assigned_To:ctx.user.id,Scheduled_Date:date,Location:location||(project ? project.location : unit.name) || target,Purpose:template.name,Questions_JSON:JSON.stringify(snapshot),Status:'چاپ شده',QR_Target:url,Created_At:ctx.now.now,Created_By:ctx.user.id};
     workflowHubFormWrite_(ctx.book,requests,'Inspection_Forms_Master',[form]);
     mzStaffAudit_(ctx,requests,'staffPrepare','Inspection_Forms_Master',serial,{category:template.id});
     Sheets.Spreadsheets.batchUpdate({requests},ctx.config.book);
@@ -720,7 +723,7 @@ function mazarStaffPrepare(input) {
 
 function mzStaffForm_(ctx, serial) {
   const form = workflowHubFind_(ctx.book,'Inspection_Forms_Master','Form_Serial',workflowHubFormSerial_(serial));
-  check_(form && (ctx.user.role==='leadership'||workflowHubCanCompleteForm_(ctx,form)),'access','فورم قابل دسترس نیست.');
+  check_(form && (ctx.user.role!=='leadership'&&workflowHubCanCompleteForm_(ctx,form)),'access','فورم قابل دسترس نیست.');
   return form;
 }
 
@@ -780,7 +783,8 @@ function mazarStaffSubmit(input) {
     const changes=[], env=mzStaffEnvironment_(ctx,changes);
     const saved=mutation_(env,ctx.db,ctx.user,{action:'save',kind:'inspections',nonce:'STAFF-FORM-'+digest_(form.Form_Serial).slice(0,32),intent:'open',data:{name:form.Target_Entity,unit:form.Responsible_Unit,project:form.Project_Record_ID,district:form.District_Unit_ID,owner:ctx.user.id,purpose:form.Purpose,date,location:form.Location,checklist:template.questions.map((q,i)=>(i+1)+'. '+q.text).join('\n').slice(0,2400),observations:notes || (analysis.proposals.length ? analysis.proposals.map(p=>p.title+' — '+p.observation).join('\n').slice(0,2400) : 'بازدید ثبت شد؛ نتیجه طبق سوالات قابل بررسی و شواهد ثبت‌شده تفسیر شود.')},files:Array.isArray(data.files)?data.files:[]}).row;
     const row=getRow_(ctx.db,'inspections',saved.id);
-    row.snapshot={...(row.snapshot||{}),staffForm:{serial:form.Form_Serial,date,score:analysis.score,max:analysis.max,assessed:analysis.assessed,unverified:analysis.unverified,percent:analysis.percent,proposals:analysis.proposals,period:template.staff?.period || template.reference || ''}};
+    const evidence=mzStaffEvidenceCoverage_(template.questions,analysis.answers);
+    row.snapshot={...(row.snapshot||{}),staffForm:{serial:form.Form_Serial,date,evidence,score:analysis.score,max:analysis.max,assessed:analysis.assessed,unverified:analysis.unverified,percent:analysis.percent,proposals:analysis.proposals,period:template.staff?.period || template.reference || ''}};
     const requests=batchRequests_(ctx.config,ctx.indexes,changes);
     workflowHubFormWrite_(ctx.book,requests,'Inspection_Answers',analysis.answers.map(a=>({Answer_ID:uuid_('ANS'),Form_Serial:form.Form_Serial,Question_ID:a.id,Question_Text:a.text,Score:a.score===null?'':a.score,Answer_Text:JSON.stringify(a.answer),Created_At:ctx.now.now,Created_By:ctx.user.id})));
     workflowHubFormWrite_(ctx.book,requests,'Inspection_Forms_Master',[{...form,Status:'نتیجه ثبت شد',Inspection_Record_ID:row.id,Inspection_Serial:saved.serial || '',Completed_At:ctx.now.now,Completed_By:ctx.user.id}],form._row-1);
@@ -851,4 +855,68 @@ function mazarStaffClose(input) {
     batch_(ctx.config,ctx.indexes,changes);
     return {ok:true};
   });
+}
+
+/** Read-only dossier. Apply canonical row permissions before projection. */
+function mazarDepartmentDossier(unitId) {
+  const ctx = mzStaffReadContext_();
+  const unit = getRow_(ctx.db, 'units', String(unitId));
+  check_(unit && (ctx.user.role !== 'department' || unit.id === ctx.user.unit), 'access', 'دسترسی به اداره مجاز نیست.');
+  const groups = {};
+  for (const kind of ['plans','activities','projects','contracts','requests','receipts','inspections','findings','tasks','reports']) {
+    groups[kind] = (ctx.db[kind] || []).filter(row =>
+      row.unit === unit.id && readable_(ctx.db, ctx.user, kind, row)
+    ).map(row => ({id: row.id, name: row.name || row.subject || row.number || row.id, state: row.state}));
+  }
+  const forms = workflowHubRows_(ctx.book, 'Inspection_Forms_Master').filter(form =>
+    form.Responsible_Unit === unit.id && (ctx.user.role !== 'leadership' && workflowHubCanCompleteForm_(ctx, form))
+  ).map(form => {
+    const visit=(ctx.db.inspections||[]).find(r=>r.id===form.Inspection_Record_ID);
+    const summary=visit && readable_(ctx.db,ctx.user,'inspections',visit) && visit.snapshot?.staffForm;
+    const evaluation=form.Questions_JSON ? workflowHubFormTemplate_(form).evaluation : null;
+    return {serial:form.Form_Serial,evaluation:evaluation||null,percent:summary?.evidence?.complete ? summary.percent : null, evidence:summary?.evidence || null,
+      unverified:summary?.unverified ?? null,pending:!form.Inspection_Record_ID && form.Status==='چاپ شده'};
+  });
+  return {unit: {id: unit.id, name: unit.name, type: unit.type, duties: unit.duties || ''}, groups, forms};
+}
+
+// One header-only additive migration, invoked by the manager before enabling period work.
+function mazarSetupEvaluationRegister() {
+  return locked_(() => {
+    const ctx = mzStaffContext_();
+    workflowHubManager_(ctx);
+    const name = 'ME_Evaluations';
+    const sheet = ctx.book.getSheetByName(name) || ctx.book.insertSheet(name);
+    const headers = ['Evaluation_ID','Unit_ID','Type_ID','From','To','Created_By','Created_At'];
+    if (!sheet.getLastRow()) sheet.getRange(1,1,1,headers.length).setValues([headers]);
+    check_(JSON.stringify(sheet.getRange(1,1,1,headers.length).getDisplayValues()[0]) === JSON.stringify(headers),'schema','ستون‌های ارزیابی سازگار نیست.');
+    return {ready:true};
+  });
+}
+
+function mzEvaluationLink_(ctx, unit, spec, requests) {
+  check_(spec && ['desk','field'].includes(spec.stage),'input','مرحله ارزیابی نامعتبر است.');
+  const from = parseDate_(spec.from), to = parseDate_(spec.to);
+  check_(from && to && from <= to,'input','دوره ارزیابی معتبر نیست.');
+  const type = 'department-performance';
+  const id = 'EV-' + digest_(JSON.stringify([unit.id,type,from,to]));
+  const sheet = ctx.book.getSheetByName('ME_Evaluations');
+  check_(sheet && sheet.getRange(1,1,1,7).getDisplayValues()[0].join('|')==='Evaluation_ID|Unit_ID|Type_ID|From|To|Created_By|Created_At','setup','آمر باید دفتر ارزیابی را آماده کند.');
+  const existing = sheet.getLastRow()>1 && sheet.getRange(2,1,sheet.getLastRow()-1,1).getDisplayValues().some(r=>r[0]===id);
+  if (!existing) requests.push({appendCells:{sheetId:sheet.getSheetId(),fields:'userEnteredValue',rows:[{values:[id,unit.id,type,from,to,ctx.user.id,ctx.now.now].map(x=>({userEnteredValue:{stringValue:String(x)}}))}]}});
+  return {id,from,to,type,stage:spec.stage};
+}
+
+
+function mzStaffEvidenceCoverage_(questions, answers) {
+  let required=0, supported=0;
+  questions.forEach((q,i)=>{
+    const entry=answers[i], answer=entry.answer;
+    if(q.optional && (answer.skipped || answer.na))return;
+    required++;
+    const unavailable=answer.skipped || answer.unverified || answer.na ||
+      ['missing','requested'].includes(answer.documentStatus);
+    if(!unavailable && answer.reference && !(q.type==='measurement' && answer.planned==null))supported++;
+  });
+  return {required,supported,complete:required>0 && required===supported};
 }

@@ -101,3 +101,38 @@ test('all checklist surfaces share the same implementation',()=>{const h=readFil
 test('both QR query formats enter the unified form lookup',()=>{const u=readFileSync(new URL('../UnifiedCenter.html',import.meta.url),'utf8'),h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8');assert.ok(u.includes('(?:checklist|staffForm)'));assert.ok(u.includes("await window.MZSTAFF.open('entry',parsed.serial)"));assert.ok(h.includes("params.get('staffForm')||params.get('checklist')"));});
 test('paper answers retain reference units copy type and unverified status',()=>{const h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8'),a=h.indexOf('  function answerLine('),b=h.indexOf('\n  async function printForm',a),format=new Function(h.slice(a,b)+';return answerLine;')();assert.match(format({type:'measurement',unit:'mm'},null,null),/مرجع/);assert.match(format({type:'measurement',unit:'mm'},null,null),/قابل تطبیق نیست/);assert.match(format({type:'document'},{documentStatus:'copied',reference:'Permit 12',copies:'paper'},null),/Permit 12.*کاغذی/);assert.match(format({type:'check'},{unverified:true},null),/^امکان بررسی نبود/);});
 test('default visit catalogues cover measurements and procurement evidence',()=>{const t=install().env.mzStaffTemplates_();assert.ok(t.find(t=>t.id==='project').questions.some(q=>q.id==='p-thick'&&q.unit==='mm'));assert.ok(t.find(t=>t.id==='project').questions.some(q=>q.id==='c-wall'));assert.ok(t.find(t=>t.id==='services').questions.some(q=>q.id==='s-setback'));assert.ok(t.find(t=>t.id==='department').variants.some(v=>v.id==='procurement'));});
+
+test('unit dossier lists only linked records and distinguishes outstanding forms',()=>{
+ const {env,db,forms}=install();
+ db.tasks.push({id:'t1',unit:'u1',name:'review'},{id:'t2',unit:'other',name:'review'});
+ forms.push({Responsible_Unit:'u1',Assigned_To:'e1',Status:'چاپ شده',Form_Serial:'F1'},{Responsible_Unit:'other',Assigned_To:'e1',Status:'چاپ شده',Form_Serial:'F2'});
+ const d=env.mazarDepartmentDossier('u1');
+ assert.deepEqual(Array.from(d.groups.tasks,r=>r.id),['t1']);
+ assert.deepEqual(Array.from(d.forms,r=>[r.serial,r.pending]),[['F1',true]]);
+ env.readable_=()=>false;
+ assert.equal(env.mazarDepartmentDossier('u1').groups.tasks.length,0);
+});
+test('department identity cannot retrieve another unit dossier',()=>{
+ const {env,db}=install('department');db.units.push({id:'other'});
+ assert.throws(()=>env.mazarDepartmentDossier('other'));
+});
+
+test('desk and field share an evaluation, and registration participates in form batch',()=>{
+ const {env,ctx}=install(),requests=[],rows=[];
+ const headers='Evaluation_ID|Unit_ID|Type_ID|From|To|Created_By|Created_At'.split('|');
+ ctx.book={getSheetByName:()=>({getSheetId:()=>17,getLastRow:()=>1+rows.length,getRange:r=>({getDisplayValues:()=>r===1?[headers]:rows})})};
+ const u={id:'u1'},spec={stage:'desk',from:'2026-11-01',to:'2026-11-30'};
+ const desk=env.mzEvaluationLink_(ctx,u,spec,requests);assert.equal(requests.length,1);
+ rows.push([desk.id]);const field=env.mzEvaluationLink_(ctx,u,{...spec,stage:'field'},requests);
+ assert.equal(field.id,desk.id);assert.equal(requests.length,1);
+ assert.throws(()=>env.mzEvaluationLink_(ctx,u,{...spec,to:'2026-10-01'},requests));
+});
+
+test('period evidence coverage rejects missing proof, unavailable documents and unverified scoring',()=>{
+ const {env}=install();const q=[{type:'check'},{type:'document'},{type:'measurement'}];
+ const results=[{answer:{reference:'visit'}},{answer:{reference:'request',documentStatus:'missing'}},{answer:{reference:'drawing',planned:null}}];
+ const c=env.mzStaffEvidenceCoverage_(q,results);assert.equal(c.supported,1);assert.equal(c.complete,false);
+ results[1].answer.documentStatus='reviewed';results[2].answer.planned=2;
+ assert.equal(env.mzStaffEvidenceCoverage_(q,results).complete,true);
+ results[0].answer.unverified=true;assert.equal(env.mzStaffEvidenceCoverage_(q,results).complete,false);
+});
