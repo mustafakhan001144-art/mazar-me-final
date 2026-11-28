@@ -174,7 +174,7 @@ function mzStaffAnalyse_(questions, submitted) {
         check_(Number.isFinite(value)&&value>=0&&value<=maximum&&(type!=='yesno'||value===0||value===maximum),'input','جواب یا نمره معتبر نیست.');
       }
       score+=value; max+=maximum;
-      if(value<maximum)proposals.push({questionId:q.id,title:q.text,observation:note || (type==='metric'?'پلان: '+planned+'؛ اجرا: '+actual:'عدم مطابقت گزارش‌شده'),verified:false});
+      if(value<maximum)proposals.push({questionId:q.id,title:q.text,observation:note || (type==='metric'?'پلان: '+planned+'؛ اجرا: '+actual:'عدم مطابقت گزارش‌شده'),recommendation:type==='metric'?'علت تفاوت پلان و اجرا بررسی، فعالیت باقی‌مانده تکمیل و شواهد ارائه شود.':'عدم مطابقت با معیار «'+q.text+'» بررسی و اصلاح شود؛ شواهد اصلاح ارائه گردد.',verified:false});
     }
     return {id:q.id,text:q.text,score:value,answer:{note,na:a.na===true,planned,actual}};
   });
@@ -195,7 +195,7 @@ function mazarStaffSubmit(input) {
     const changes=[], env=mzStaffEnvironment_(ctx,changes);
     const saved=mutation_(env,ctx.db,ctx.user,{action:'save',kind:'inspections',nonce:'STAFF-FORM-'+digest_(form.Form_Serial).slice(0,32),intent:'open',data:{name:form.Target_Entity,unit:form.Responsible_Unit,project:form.Project_Record_ID,district:form.District_Unit_ID,owner:ctx.user.id,purpose:form.Purpose,date,location:form.Location,checklist:template.questions.map((q,i)=>(i+1)+'. '+q.text).join('\n').slice(0,2400),observations:notes || (analysis.proposals.length ? analysis.proposals.map(p=>p.title+' — '+p.observation).join('\n').slice(0,2400) : 'بازدید ثبت شد؛ نقصی در جوابات گزارش نشده است.')},files:Array.isArray(data.files)?data.files:[]}).row;
     const row=getRow_(ctx.db,'inspections',saved.id);
-    row.snapshot={...(row.snapshot||{}),staffForm:{serial:form.Form_Serial,score:analysis.score,max:analysis.max,percent:analysis.percent,proposals:analysis.proposals,period:template.staff?.period || template.reference || ''}};
+    row.snapshot={...(row.snapshot||{}),staffForm:{serial:form.Form_Serial,date,score:analysis.score,max:analysis.max,percent:analysis.percent,proposals:analysis.proposals,period:template.staff?.period || template.reference || ''}};
     const requests=batchRequests_(ctx.config,ctx.indexes,changes);
     workflowHubFormWrite_(ctx.book,requests,'Inspection_Answers',analysis.answers.map(a=>({Answer_ID:uuid_('ANS'),Form_Serial:form.Form_Serial,Question_ID:a.id,Question_Text:a.text,Score:a.score===null?'':a.score,Answer_Text:JSON.stringify(a.answer),Created_At:ctx.now.now,Created_By:ctx.user.id})));
     workflowHubFormWrite_(ctx.book,requests,'Inspection_Forms_Master',[{...form,Status:'نتیجه ثبت شد',Inspection_Record_ID:row.id,Inspection_Serial:saved.serial || '',Completed_At:ctx.now.now,Completed_By:ctx.user.id}],form._row-1);
