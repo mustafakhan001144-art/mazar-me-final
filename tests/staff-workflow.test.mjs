@@ -127,3 +127,12 @@ test('desk and field share an evaluation, and registration participates in form 
  assert.equal(field.id,desk.id);assert.equal(requests.length,1);
  assert.throws(()=>env.mzEvaluationLink_(ctx,u,{...spec,to:'2026-10-01'},requests));
 });
+
+test('period evidence coverage rejects missing proof, unavailable documents and unverified scoring',()=>{
+ const {env}=install();const q=[{type:'check'},{type:'document'},{type:'measurement'}];
+ const results=[{answer:{reference:'visit'}},{answer:{reference:'request',documentStatus:'missing'}},{answer:{reference:'drawing',planned:null}}];
+ const c=env.mzStaffEvidenceCoverage_(q,results);assert.equal(c.supported,1);assert.equal(c.complete,false);
+ results[1].answer.documentStatus='reviewed';results[2].answer.planned=2;
+ assert.equal(env.mzStaffEvidenceCoverage_(q,results).complete,true);
+ results[0].answer.unverified=true;assert.equal(env.mzStaffEvidenceCoverage_(q,results).complete,false);
+});

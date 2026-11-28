@@ -783,7 +783,8 @@ function mazarStaffSubmit(input) {
     const changes=[], env=mzStaffEnvironment_(ctx,changes);
     const saved=mutation_(env,ctx.db,ctx.user,{action:'save',kind:'inspections',nonce:'STAFF-FORM-'+digest_(form.Form_Serial).slice(0,32),intent:'open',data:{name:form.Target_Entity,unit:form.Responsible_Unit,project:form.Project_Record_ID,district:form.District_Unit_ID,owner:ctx.user.id,purpose:form.Purpose,date,location:form.Location,checklist:template.questions.map((q,i)=>(i+1)+'. '+q.text).join('\n').slice(0,2400),observations:notes || (analysis.proposals.length ? analysis.proposals.map(p=>p.title+' — '+p.observation).join('\n').slice(0,2400) : 'بازدید ثبت شد؛ نتیجه طبق سوالات قابل بررسی و شواهد ثبت‌شده تفسیر شود.')},files:Array.isArray(data.files)?data.files:[]}).row;
     const row=getRow_(ctx.db,'inspections',saved.id);
-    row.snapshot={...(row.snapshot||{}),staffForm:{serial:form.Form_Serial,date,score:analysis.score,max:analysis.max,assessed:analysis.assessed,unverified:analysis.unverified,percent:analysis.percent,proposals:analysis.proposals,period:template.staff?.period || template.reference || ''}};
+    const evidence=mzStaffEvidenceCoverage_(template.questions,analysis.answers);
+    row.snapshot={...(row.snapshot||{}),staffForm:{serial:form.Form_Serial,date,evidence,score:analysis.score,max:analysis.max,assessed:analysis.assessed,unverified:analysis.unverified,percent:analysis.percent,proposals:analysis.proposals,period:template.staff?.period || template.reference || ''}};
     const requests=batchRequests_(ctx.config,ctx.indexes,changes);
     workflowHubFormWrite_(ctx.book,requests,'Inspection_Answers',analysis.answers.map(a=>({Answer_ID:uuid_('ANS'),Form_Serial:form.Form_Serial,Question_ID:a.id,Question_Text:a.text,Score:a.score===null?'':a.score,Answer_Text:JSON.stringify(a.answer),Created_At:ctx.now.now,Created_By:ctx.user.id})));
     workflowHubFormWrite_(ctx.book,requests,'Inspection_Forms_Master',[{...form,Status:'نتیجه ثبت شد',Inspection_Record_ID:row.id,Inspection_Serial:saved.serial || '',Completed_At:ctx.now.now,Completed_By:ctx.user.id}],form._row-1);
@@ -873,7 +874,7 @@ function mazarDepartmentDossier(unitId) {
     const visit=(ctx.db.inspections||[]).find(r=>r.id===form.Inspection_Record_ID);
     const summary=visit && readable_(ctx.db,ctx.user,'inspections',visit) && visit.snapshot?.staffForm;
     const evaluation=form.Questions_JSON ? workflowHubFormTemplate_(form).evaluation : null;
-    return {serial:form.Form_Serial,evaluation:evaluation||null,percent:summary?.percent ?? null,
+    return {serial:form.Form_Serial,evaluation:evaluation||null,percent:summary?.evidence?.complete ? summary.percent : null, evidence:summary?.evidence || null,
       unverified:summary?.unverified ?? null,pending:!form.Inspection_Record_ID && form.Status==='چاپ شده'};
   });
   return {unit: {id: unit.id, name: unit.name, type: unit.type, duties: unit.duties || ''}, groups, forms};
@@ -904,4 +905,18 @@ function mzEvaluationLink_(ctx, unit, spec, requests) {
   const existing = sheet.getLastRow()>1 && sheet.getRange(2,1,sheet.getLastRow()-1,1).getDisplayValues().some(r=>r[0]===id);
   if (!existing) requests.push({appendCells:{sheetId:sheet.getSheetId(),fields:'userEnteredValue',rows:[{values:[id,unit.id,type,from,to,ctx.user.id,ctx.now.now].map(x=>({userEnteredValue:{stringValue:String(x)}}))}]}});
   return {id,from,to,type,stage:spec.stage};
+}
+
+
+function mzStaffEvidenceCoverage_(questions, answers) {
+  let required=0, supported=0;
+  questions.forEach((q,i)=>{
+    const entry=answers[i], answer=entry.answer;
+    if(q.optional && (answer.skipped || answer.na))return;
+    required++;
+    const unavailable=answer.skipped || answer.unverified || answer.na ||
+      ['missing','requested'].includes(answer.documentStatus);
+    if(!unavailable && answer.reference && !(q.type==='measurement' && answer.planned==null))supported++;
+  });
+  return {required,supported,complete:required>0 && required===supported};
 }

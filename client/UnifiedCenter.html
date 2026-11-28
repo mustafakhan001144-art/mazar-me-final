@@ -839,7 +839,15 @@
       for(const entries of periods.values()){
         const ev=entries[0].evaluation, panel=e('details',{},e('summary',{text:ev.from+' — '+ev.to+' · '+entries.length+' فورم'}));
         entries.forEach(f=>panel.append(button((f.evaluation.stage==='desk'?'اسنادی':'ساحوی')+' · '+f.serial+' · '+(f.percent==null?'بدون نمره':f.percent+'%')+(f.unverified?' · بررسی‌نشده: '+f.unverified:''),()=>window.MZSTAFF.open('entry',f.serial),'secondary')));
-        content.append(panel);
+        const report=()=>{
+          const sheet=e('section',{});
+          sheet.append(mzExactPdfHeaderV4_(),e('h2',{text:'گزارش دوره ارزیابی · '+unit.name}),e('p',{text:ev.from+' — '+ev.to}));
+          const table=e('table',{class:'data-table'}),body=e('tbody',{});
+          table.append(e('thead',{},e('tr',{},['شماره','نوع بررسی','نمرۀ مستند فورم','پوشش شواهد'].map(text=>e('th',{text})))),body);
+          entries.forEach(f=>body.append(e('tr',{},[f.serial,f.evaluation.stage==='desk'?'اسنادی':'ساحوی',f.percent==null?'شواهد ناکافی':f.percent+'%',f.evidence?f.evidence.supported+' / '+f.evidence.required:'—'].map(text=>e('td',{text})))));
+          sheet.append(table);printRecord.replaceChildren(sheet);window.print();
+        };
+        panel.append(button('چاپ گزارش دوره',report,'secondary'));content.append(panel);
       }
       const forms=e('details',{},e('summary',{text:'ثبت نتایج فورم · '+data.forms.filter(f=>f.pending).length+' در انتظار ثبت'}));
       data.forms.forEach(f=>forms.append(button(f.serial,()=>window.MZSTAFF.open('entry',f.serial),'secondary')));content.append(forms);
