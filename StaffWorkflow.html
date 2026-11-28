@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   if(window.MZSTAFF)return;
-  let boot=null,layer=null;
+  let boot=null,layer=null,bootPromise=null;
   const el=(tag,text,attrs)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;Object.entries(attrs||{}).forEach(([k,v])=>{if(k==='class')n.className=v;else n.setAttribute(k,v);});return n;};
   const add=(n,...children)=>{children.flat().filter(Boolean).forEach(c=>n.append(c));return n;};
   const row=(...nodes)=>add(el('div',null,{class:'mz-staff-actions'}),...nodes);
@@ -16,7 +16,7 @@
   const select=(items,placeholder)=>{const n=el('select');if(placeholder)n.append(el('option',placeholder,{value:''}));items.forEach(x=>n.append(el('option',x.name,{value:x.id})));return n;};
   const requestId=()=> 'MZSTAFF-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
   const rpc=(name,arg)=>new Promise((resolve,reject)=>{if(!(window.google&&google.script&&google.script.run)){reject(Error('این بخش به اتصال با برنامۀ اصلی نیاز دارد.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(err=>reject(Error(err&&err.message||String(err))))[name](arg);});
-  const reload=async()=>{boot=await rpc('mazarStaffBootstrap');return boot;};
+  const reload=async()=>{if(bootPromise)return bootPromise;bootPromise=rpc('mazarStaffBootstrap').then(data=>(boot=data));try{return await bootPromise;}finally{bootPromise=null;}};
   function dialog(title){if(layer)layer.remove();layer=el('div',null,{class:'mz-staff-layer'});const content=el('section',null,{class:'mz-staff-dialog',role:'dialog','aria-modal':'true','aria-label':title}),body=el('div'),message=el('p',null,{class:'mz-staff-error',role:'status'});add(content,row(el('h2',title),button('بستن',()=>layer.remove())),body,message);add(layer,content);document.body.append(layer);return {body,message};}
   function saveButton(text,dialog,fn){const b=button(text,async()=>{if(b.disabled)return;b.disabled=true;dialog.message.textContent='در حال ثبت…';try{await fn();dialog.message.textContent='';}catch(err){dialog.message.textContent=err.message;}finally{b.disabled=false;}});return b;}
   function grid(...children){return add(el('div',null,{class:'mz-staff-grid'}),...children);}
