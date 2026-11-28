@@ -116,3 +116,14 @@ test('department identity cannot retrieve another unit dossier',()=>{
  const {env,db}=install('department');db.units.push({id:'other'});
  assert.throws(()=>env.mazarDepartmentDossier('other'));
 });
+
+test('desk and field share an evaluation, and registration participates in form batch',()=>{
+ const {env,ctx}=install(),requests=[],rows=[];
+ const headers='Evaluation_ID|Unit_ID|Type_ID|From|To|Created_By|Created_At'.split('|');
+ ctx.book={getSheetByName:()=>({getSheetId:()=>17,getLastRow:()=>1+rows.length,getRange:r=>({getDisplayValues:()=>r===1?[headers]:rows})})};
+ const u={id:'u1'},spec={stage:'desk',from:'2026-11-01',to:'2026-11-30'};
+ const desk=env.mzEvaluationLink_(ctx,u,spec,requests);assert.equal(requests.length,1);
+ rows.push([desk.id]);const field=env.mzEvaluationLink_(ctx,u,{...spec,stage:'field'},requests);
+ assert.equal(field.id,desk.id);assert.equal(requests.length,1);
+ assert.throws(()=>env.mzEvaluationLink_(ctx,u,{...spec,to:'2026-10-01'},requests));
+});

@@ -826,7 +826,21 @@
       const data=await call('mazarDepartmentDossier',id),unit=data.unit;
       const content=e('div',{class:'grid'});
       if(unit.duties)content.append(e('p',{text:unit.duties}));
-      if(S.boot.user.role!=='MAYOR')content.append(button('چاپ فورم نظارت',()=>window.MZSTAFF.open('print',null,{category:unit.type==='district'?'district':'department',entity:id}),'primary'));
+      if(S.boot.user.role!=='MAYOR'){
+        const from=e('input',{type:'date'}),to=e('input',{type:'date'});
+        const launch=stage=>{
+          if(!from.value||!to.value||from.value>to.value){toast('آغاز و پایان دوره را انتخاب کنید.','error');return;}
+          window.MZSTAFF.open('print',null,{category:unit.type==='district'?'district':'department',entity:id,evaluation:{from:from.value,to:to.value,stage}});
+        };
+        content.append(e('div',{class:'actions'},e('label',{},'از ',from),e('label',{},'تا ',to),button('بررسی اسنادی',()=>launch('desk')),button('چاپ فورم نظارت',()=>launch('field'),'primary')));
+      }
+      const periods=new Map();
+      data.forms.forEach(f=>{if(f.evaluation){const key=f.evaluation.id;if(!periods.has(key))periods.set(key,[]);periods.get(key).push(f);}});
+      for(const entries of periods.values()){
+        const ev=entries[0].evaluation, panel=e('details',{},e('summary',{text:ev.from+' — '+ev.to+' · '+entries.length+' فورم'}));
+        entries.forEach(f=>panel.append(button((f.evaluation.stage==='desk'?'اسنادی':'ساحوی')+' · '+f.serial+' · '+(f.percent==null?'بدون نمره':f.percent+'%')+(f.unverified?' · بررسی‌نشده: '+f.unverified:''),()=>window.MZSTAFF.open('entry',f.serial),'secondary')));
+        content.append(panel);
+      }
       const forms=e('details',{},e('summary',{text:'ثبت نتایج فورم · '+data.forms.filter(f=>f.pending).length+' در انتظار ثبت'}));
       data.forms.forEach(f=>forms.append(button(f.serial,()=>window.MZSTAFF.open('entry',f.serial),'secondary')));content.append(forms);
       const labels={plans:'پلان‌ها',activities:'فعالیت‌ها',projects:'پروژه‌ها',contracts:'قراردادها',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',inspections:'بازدیدها',findings:'یافته‌ها',tasks:'پیگیری‌ها',reports:'گزارش‌ها'};
@@ -2106,8 +2120,8 @@ var MZCAL = (function () {
     category.onchange=()=>{nonce=requestId();const t=boot.templates.find(t=>t.id===category.value);entity.replaceChildren(el('option','مرجع تحت نظارت',{value:''}));variant.replaceChildren(el('option','نوع بازدید',{value:''}));if(!t){sections.replaceChildren();return;}const kind=t.entityType||t.id,items=kind==='project'?boot.projects:kind==='employee'?boot.employees:boot.units.filter(u=>kind!=='district'||u.type==='district');items.forEach(x=>entity.append(el('option',x.name,{value:x.id})));uf.hidden=kind!=='employee';pf.hidden=kind==='project'||t.id==='services';vf.hidden=!(t.variants||[]).length;(t.variants||[]).forEach(v=>variant.append(el('option',v.name,{value:v.id})));if(t.variants?.length===1)variant.value=t.variants[0].id;render();};
     variant.onchange=()=>{nonce=requestId();render();};
     entity.onchange=()=>{const t=boot.templates.find(t=>t.id===category.value),kind=t?.entityType||t?.id;if(kind==='employee'){const e=boot.employees.find(e=>e.id===entity.value);if(e?.unit)unit.value=e.unit;}if(kind==='project'&&!variant.value){const p=boot.projects.find(p=>p.id===entity.value),name=p?.name||'',guess=/سرک|اسفالت|road/i.test(name)?'road':/کانال|آبرو|canal/i.test(name)?'canal':/تعمیر|ساختمان|building/i.test(name)?'building':'other';if(t.variants?.some(v=>v.id===guess)){variant.value=guess;render();}}};
-    d.body.append(grid(field('نوع نظارت و ارزیابی *',category),vf,field('مرجع تحت نظارت *',entity),uf,pf,field('تاریخ',date)),lf,el('h3','بخش مورد نظارت'),sections,saveButton('چاپ فورم',d,async()=>{const t=boot.templates.find(t=>t.id===category.value);if(!t||!entity.value)throw Error('نوع نظارت و مرجع را انتخاب کنید.');if(t.variants?.length&&!variant.value)throw Error('نوع بازدید را انتخاب کنید.');const result=await rpc('mazarStaffPrepare',{category:t.id,variant:variant.value,entity:entity.value,unit:(t.entityType||t.id)==='employee'?unit.value:undefined,date:date.value,period:period.value,location:location.value,questionIds:t.questions.filter(q=>(!q.variants?.length||q.variants.includes(variant.value))&&checks.some(c=>c.c.checked&&c.section===q.section)).map(q=>q.id),requestId:nonce});const data=await showForm(result.serial);await printForm(data,false);}));
-    if(preset.category){category.value=preset.category==='building'?'services':preset.category;category.onchange();if(preset.entity){entity.value=preset.entity;entity.onchange();}if(preset.category==='building')variant.value='building';else if(preset.variant)variant.value=preset.variant;render();}
+    d.body.append(grid(field('نوع نظارت و ارزیابی *',category),vf,field('مرجع تحت نظارت *',entity),uf,pf,field('تاریخ',date)),lf,el('h3','بخش مورد نظارت'),sections,saveButton('چاپ فورم',d,async()=>{const t=boot.templates.find(t=>t.id===category.value);if(!t||!entity.value)throw Error('نوع نظارت و مرجع را انتخاب کنید.');if(t.variants?.length&&!variant.value)throw Error('نوع بازدید را انتخاب کنید.');const result=await rpc('mazarStaffPrepare',{category:t.id,variant:variant.value,entity:entity.value,unit:(t.entityType||t.id)==='employee'?unit.value:undefined,date:date.value,period:period.value,location:location.value,questionIds:t.questions.filter(q=>(!q.variants?.length||q.variants.includes(variant.value))&&checks.some(c=>c.c.checked&&c.section===q.section)).map(q=>q.id),requestId:nonce,evaluation:preset.evaluation});const data=await showForm(result.serial);await printForm(data,false);}));
+    if(preset.category){category.value=preset.category==='building'?'services':preset.category;category.onchange();if(preset.entity){entity.value=preset.entity;entity.onchange();}if(preset.evaluation){category.disabled=true;entity.disabled=true;period.value=preset.evaluation.from+' — '+preset.evaluation.to;period.readOnly=true;}if(preset.category==='building')variant.value='building';else if(preset.variant)variant.value=preset.variant;render();}
   }
   function panel(){
     const root=el('section',null,{class:'mz-staff-bar'}),list=el('div'),search=input('search');
