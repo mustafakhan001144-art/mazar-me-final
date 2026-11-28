@@ -14,9 +14,9 @@ function install(role='expert'){
 test('five categories, section selection and immutable question order',()=>{
  const {env,forms}=install();assert.equal(env.mzStaffTemplates_().length,5);
  const t=env.mzStaffTemplates_().find(t=>t.id==='services');
- const ids=t.questions.filter(q=>q.section==='کنترول ساختمان‌ها').map(q=>q.id);
- const result=env.mazarStaffPrepare({category:'services',entity:'u1',questionIds:ids,requestId:'request-1234567890',date:'2026-11-28'});
- const saved=JSON.parse(forms[0].Questions_JSON);assert.deepEqual(saved.questions.map(q=>q.id),Array.from(ids));assert.equal(saved.questions.length,3);assert.equal(result.serial,forms[0].Form_Serial);assert.match(forms[0].QR_Target,/staffForm=/);
+ const ids=t.questions.filter(q=>q.variants&&q.variants.includes('building')).map(q=>q.id);
+ const result=env.mazarStaffPrepare({category:'services',variant:'building',location:'District 4 building',entity:'u1',questionIds:ids,requestId:'request-1234567890',date:'2026-11-28'});
+ const saved=JSON.parse(forms[0].Questions_JSON);assert.deepEqual(saved.questions.map(q=>q.id),Array.from(ids));assert.equal(saved.questions.length,5);assert.equal(result.serial,forms[0].Form_Serial);assert.match(forms[0].QR_Target,/staffForm=/);
 });
 test('prepare retries return the same serial and reject changed request payload',()=>{
  const {env,forms}=install();const input={category:'district',entity:'u1',questionIds:['d-plan'],requestId:'request-1234567890',date:'2026-11-28'};
@@ -51,3 +51,53 @@ test('all modified browser scripts and server parse',()=>{
  new vm.Script(source);
  for(const name of ['StaffWorkflow.html','UnifiedCenter.html','Workflow.html']){const html=readFileSync(new URL('../'+name,import.meta.url),'utf8');for(const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){if(!match[1].includes('<?'))new vm.Script(match[1]);}}
 });
+
+
+test('cross-subtype questions are rejected',()=>{const {env}=install();assert.throws(()=>env.mazarStaffPrepare({category:'services',variant:'building',entity:'u1',location:'Building',questionIds:['s-clean'],requestId:'request-1234567890',date:'2026-11-28'}));});
+test('measurements record source and difference without performance scoring',()=>{const {env}=install(),r=env.mzStaffAnalyse_([{id:'m',text:'Width',max:5,type:'measurement',unit:'m'}],[{questionId:'m',planned:5,actual:4.8,reference:'Drawing 4'}]);assert.equal(r.percent,null);assert.equal(r.max,0);assert.equal(r.answers[0].answer.difference,-0.2);assert.equal(r.proposals[0].verified,false);});
+test('physical document copies retain reference and format',()=>{const {env}=install(),q=[{id:'d',text:'Permit',type:'document',max:5}],r=env.mzStaffAnalyse_(q,[{questionId:'d',documentStatus:'copied',reference:'Permit 12',copies:'paper'}]);assert.equal(r.percent,null);assert.equal(r.answers[0].answer.copies,'paper');assert.throws(()=>env.mzStaffAnalyse_(q,[{questionId:'d',documentStatus:'copied',copies:'paper'}]));});
+test('unverified answers do not count as failed compliance',()=>{const {env}=install(),r=env.mzStaffAnalyse_([{id:'c',type:'check',max:5,text:'Quality'},{id:'m',type:'metric',max:5,text:'Progress'}],[{questionId:'c',unverified:true},{questionId:'m',planned:10,actual:8}]);assert.equal(r.percent,80);assert.equal(r.unverified,1);assert.equal(r.proposals[0].type,'verificationGap');});
+test('manager can add custom form types and remove defaults',()=>{const {env}=install(),c=env.mzStaffValidateTemplates_([{id:'custom',name:'Custom',entityType:'unit',variants:[],questions:[{id:'x',section:'A',text:'Question',type:'check',max:10}]}]);assert.equal(c.length,1);assert.equal(c[0].id,'custom');});
+test('question edits ordering and deletion never rewrite printed snapshots',()=>{const {env,forms}=install();env.mazarStaffPrepare({category:'district',entity:'u1',questionIds:['d-plan','d-doc'],requestId:'request-1234567890',date:'2026-11-28'});const before=forms[0].Questions_JSON,t=env.mzStaffTemplates_();t[1].questions.reverse();t[1].questions.splice(1,1);t[1].questions.push({id:'new',section:'New',text:'New question',type:'number',max:5});env.mzStaffValidateTemplates_(t);assert.equal(forms[0].Questions_JSON,before);});
+test('template writes require current catalogue revision',()=>{const {env,requests}=install('admin');assert.throws(()=>env.mazarStaffSaveTemplates({templates:env.mzStaffTemplates_(),rev:'stale'}));assert.equal(requests.length,0);const rev=env.digest_(JSON.stringify(env.mzStaffCatalogue_({})));env.mazarStaffSaveTemplates({templates:env.mzStaffTemplates_(),rev});assert.equal(requests.length,1);assert.equal(JSON.parse(requests[0].find(r=>r.k==='System_Settings').rows[0].Setting_Value).version,2);});
+test('measured reference values and custom quantity units require evidence',()=>{const {env}=install();assert.throws(()=>env.mzStaffAnalyse_([{id:'m',type:'measurement',max:5}],[{questionId:'m',planned:2,actual:2}]));assert.throws(()=>env.mzStaffAnalyse_([{id:'m',type:'metric',max:5,unit:'واحد کار'}],[{questionId:'m',planned:2,actual:2}]));});
+test('partial compliance is weighted and pure figures are excluded',()=>{const {env}=install(),r=env.mzStaffAnalyse_([{id:'c',type:'check',max:10},{id:'n',type:'number',max:5}],[{questionId:'c',value:5},{questionId:'n',value:0}]);assert.equal(r.percent,50);assert.equal(r.max,10);assert.equal(r.answers[1].answer.value,0);assert.equal(r.answers[1].score,null);});
+test('legacy catalogue custom wording survives read-only migration',()=>{const {env}=install(),old=[{id:'project',questions:[{id:'p-quality',text:'Manager custom quality question',section:'کیفیت',type:'yesno',max:5}]}];env.workflowHubSettings_=()=>({Staff_Workflow_Templates:JSON.stringify(old)});const catalogue=env.mzStaffCatalogue_({});assert.equal(catalogue.find(t=>t.id==='project').questions.find(q=>q.id==='p-quality').text,'Manager custom quality question');});
+
+
+const CLIENT_HTML=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8');
+const CLIENT_SCRIPT=[...CLIENT_HTML.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)][0][1];
+const CLIENT_CATALOGUE=install().env.mzStaffTemplates_();
+function installClient(manager=true){
+ class Node{
+  constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.attrs={};this.value='';this.textContent='';this.checked=false;this.hidden=false;this.files=[];}
+  append(...nodes){for(const n of nodes){if(n.parent)n.remove();this.children.push(n);n.parent=this;}}
+  replaceChildren(...nodes){for(const n of this.children)n.parent=null;this.children=[];this.append(...nodes);}
+  setAttribute(k,v){this.attrs[k]=String(v);if(k==='class')this.className=v;}
+  remove(){if(this.parent){const p=this.parent;p.children=p.children.filter(n=>n!==this);this.parent=null;}}
+  get firstChild(){return this.children[0]||null;}
+  querySelector(s){return this.walk().find(n=>s==='[data-mz-settings]'&&n.attrs['data-mz-settings']!=null)||null;}
+  walk(){return this.children.flatMap(n=>[n,...n.walk()]);}
+ }
+ const body=new Node('body'),document={body,readyState:'loading',createElement:tag=>new Node(tag),addEventListener(){},getElementById(){return null;}},calls=[],window={addEventListener(){},crypto:null};
+ const catalogue=JSON.parse(JSON.stringify(CLIENT_CATALOGUE));let revision='rev1';
+ const bootstrap=()=>({user:{id:'e1',manager},templates:catalogue,templatesRev:revision,units:[{id:'u1',name:'District 4',type:'district'}],projects:[],employees:[],forms:[],tasks:[],today:'2026-11-29'});
+ const proxy=()=>{let success,chain;const target={withSuccessHandler(fn){success=fn;return chain;},withFailureHandler(){return chain;}};chain=new Proxy(target,{get(obj,key){if(key in obj)return typeof obj[key]==='function'?obj[key].bind(obj):obj[key];return arg=>{calls.push({name:key,arg:arg==null?arg:JSON.parse(JSON.stringify(arg))});if(key==='mazarStaffSaveTemplates'){revision='rev2';success({ok:true});}else success(bootstrap());};}});return chain;};
+ const google={script:{run:proxy()}};window.google=google;
+ new Function('window','document','google','location','confirm',CLIENT_SCRIPT)(window,document,google,{search:''},()=>true);
+ return {api:window.MZSTAFF,body,calls,buttons:label=>body.walk().filter(n=>n.tagName==='BUTTON'&&n.textContent===label)};
+}
+test('manager editor can create add copy reorder delete and save',async()=>{
+ const x=installClient(true);await x.api.open('settings');assert.equal(x.buttons('ساخت فورم جدید').length,1);
+ x.buttons('ساخت فورم جدید')[0].onclick();x.buttons('افزودن سوال')[0].onclick();
+ const text=x.body.walk().find(n=>n.tagName==='INPUT'&&n.value==='سوال جدید');assert.ok(text);text.value='Updated field question';text.oninput();
+ x.buttons('پایین')[0].onclick();x.buttons('کاپی سوال')[0].onclick();x.buttons('حذف سوال')[0].onclick();
+ await x.buttons('ذخیره تمام تنظیمات')[0].onclick();const saved=x.calls.find(c=>c.name==='mazarStaffSaveTemplates');assert.ok(saved);assert.equal(saved.arg.rev,'rev1');assert.ok(saved.arg.templates.some(t=>t.name==='فورم جدید'));assert.ok(saved.arg.templates.some(t=>t.questions.some(q=>q.text==='Updated field question')));
+});
+test('staff cannot open template authoring controls',async()=>{const x=installClient(false);await x.api.open('settings');assert.equal(x.buttons('ساخت فورم جدید').length,0);assert.equal(x.calls.some(c=>c.name==='mazarStaffSaveTemplates'),false);});
+
+
+test('all checklist surfaces share the same implementation',()=>{const h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8'),u=readFileSync(new URL('../UnifiedCenter.html',import.meta.url),'utf8'),w=readFileSync(new URL('../Workflow.html',import.meta.url),'utf8');assert.ok(u.includes(h));assert.ok(w.includes(h));assert.ok(u.includes("if(S.group==='checklists')return window.MZSTAFF?window.MZSTAFF.panel()"));assert.ok(w.includes("function fieldView(){return e('main',{},window.MZSTAFF?window.MZSTAFF.panel()"));assert.ok(!w.includes('questions:extra.value.split'));});
+test('both QR query formats enter the unified form lookup',()=>{const u=readFileSync(new URL('../UnifiedCenter.html',import.meta.url),'utf8'),h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8');assert.ok(u.includes('(?:checklist|staffForm)'));assert.ok(u.includes("await window.MZSTAFF.open('entry',parsed.serial)"));assert.ok(h.includes("params.get('staffForm')||params.get('checklist')"));});
+test('paper answers retain reference units copy type and unverified status',()=>{const h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8'),a=h.indexOf('  function answerLine('),b=h.indexOf('\n  async function printForm',a),format=new Function(h.slice(a,b)+';return answerLine;')();assert.match(format({type:'measurement',unit:'mm'},null,null),/مرجع/);assert.match(format({type:'measurement',unit:'mm'},null,null),/قابل تطبیق نیست/);assert.match(format({type:'document'},{documentStatus:'copied',reference:'Permit 12',copies:'paper'},null),/Permit 12.*کاغذی/);assert.match(format({type:'check'},{unverified:true},null),/^امکان بررسی نبود/);});
+test('default visit catalogues cover measurements and procurement evidence',()=>{const t=install().env.mzStaffTemplates_();assert.ok(t.find(t=>t.id==='project').questions.some(q=>q.id==='p-thick'&&q.unit==='mm'));assert.ok(t.find(t=>t.id==='project').questions.some(q=>q.id==='c-wall'));assert.ok(t.find(t=>t.id==='services').questions.some(q=>q.id==='s-setback'));assert.ok(t.find(t=>t.id==='department').variants.some(v=>v.id==='procurement'));});

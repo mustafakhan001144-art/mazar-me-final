@@ -119,7 +119,7 @@ test("both print surfaces declare A4 and do not hide the sheet header", () => {
     assert.match(html, /#printArea \.print-head, #printRecord \.print-head/);
   }
   assert.match(workflow, /print-kicker/);
-  assert.match(workflow, /فورم نظارت ساحوی/);
+  assert.match(workflow, /چک‌لیست‌ها و فورم‌ها/);
   assert.match(workflow, /نظارت مردمی · ناحیه /);
 });
 

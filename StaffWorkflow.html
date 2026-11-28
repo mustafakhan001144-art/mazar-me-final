@@ -22,7 +22,7 @@
   function grid(...children){return add(el('div',null,{class:'mz-staff-grid'}),...children);}
   function fmtDate(value){try{return window.MZCAL?MZCAL.formatTriple(value):value;}catch(_){return value;}}
   async function files(n){const list=Array.from(n.files||[]);if(list.length>2||list.some(f=>f.size>3*1024*1024))throw Error('حداکثر دو فایل، هر یک تا 3 MB مجاز است.');return Promise.all(list.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));r.onload=()=>resolve({name:f.name,mime:f.type,base64:String(r.result).split(',')[1]});r.readAsDataURL(f);})) );}
-  async function open(mode,serial,preset){try{if(!boot)await reload();if(mode==='print')prepare(preset);else if(mode==='follow')followList();else if(mode==='settings')settings();else if(mode==='hub'){const d=dialog('چک‌لیست‌ها و فورم‌ها');d.body.append(panel());}else if(serial)await showForm(serial);else lookup();}catch(err){dialog('گردش‌کار روزانه').message.textContent=err.message;}}
+  async function open(mode,serial,preset){try{if(!boot)await reload();if(boot.user.readOnly&&mode==='print')throw Error('این حساب فقط صلاحیت مشاهده دارد.');if(mode==='print')prepare(preset);else if(mode==='follow')followList();else if(mode==='settings')settings();else if(mode==='hub'){const d=dialog('چک‌لیست‌ها و فورم‌ها');d.body.append(panel());}else if(serial)await showForm(serial);else lookup();}catch(err){dialog('گردش‌کار روزانه').message.textContent=err.message;}}
   window.MZSTAFF={open,panel,print:async serial=>{try{if(!boot)await reload();await printForm(await rpc('mazarStaffForm',serial),false);}catch(err){dialog('چاپ فورم').message.textContent=err.message;}}};
   function prepare(preset){
     preset=preset||{};const d=dialog('چاپ فورم'),category=select(boot.templates,'نوع نظارت و ارزیابی'),variant=select([],'نوع بازدید'),entity=select([],'مرجع تحت نظارت'),unit=select(boot.units,'اداره مربوط'),period=input('text'),date=input('date',boot.today),location=input('text'),sections=el('div');
@@ -44,7 +44,7 @@
   async function showForm(serial){
     const data=await rpc('mazarStaffForm',serial),f=data.form,d=dialog('فورم '+f.Form_Serial);
     d.body.append(el('p',f.Target_Entity+' · '+data.unit),el('p',fmtDate(f.Scheduled_Date)+' · '+f.Status),row(button('چاپ فورم',()=>printForm(data,false)),(data.summary||data.answers.length)?button('چاپ نتیجه و پیگیری',()=>printForm(data,true)):null));
-    if(f.Status==='چاپ شده')entry(data,d);
+    if(f.Status==='چاپ شده'&&!data.readOnly)entry(data,d);
     else if(data.summary){d.body.append(el('h3','نتیجه ارزیابی: '+(data.summary.percent===null?'قابل محاسبه نیست':data.summary.percent+'%')),el('p','یافته‌های پیشنهادی؛ تشخیص تخلف و هدایت اصلاحی با آمر است.',{class:'mz-staff-muted'}));(data.summary.proposals||[]).forEach(p=>d.body.append(add(el('section',null,{class:'mz-staff-q'}),el('strong',p.title),el('p',p.observation),data.manager?button('تعیین اقدام اصلاحی',()=>issue(f.Form_Serial,p)):null)));}
     if(f.Status!=='چاپ شده'&&data.answers?.length){const body=el('tbody'),table=el('table',null,{class:'mz-staff-table'});table.append(add(el('thead'),add(el('tr'),el('th','سوال'),el('th','جواب ثبت‌شده'))),body);data.answers.forEach(a=>{const q=data.template.questions.find(q=>q.id===a.Question_ID);let text=a.Answer_Text||a.Score||'';if(q)try{text=answerLine(q,JSON.parse(a.Answer_Text),a.Score);}catch(_){}body.append(add(el('tr'),el('td',a.Question_Text),el('td',String(text))));});d.body.append(add(el('div',null,{class:'mz-staff-scroll'}),table));}
     return data;
@@ -73,7 +73,7 @@
     d.body.append(button('تازه‌سازی',async()=>{await reload();followList();}),field('جست‌وجو',search),field('نمایش ختم‌شده‌ها',closed),add(el('div',null,{class:'mz-staff-scroll'}),table));refresh();
   }
   async function taskDetail(id){try{const data=await rpc('mazarStaffTask',id),t=data.task,d=dialog(t.name);d.body.append(el('p',taskState(t.state)+' · '+fmtDate(t.due||'')));data.history.forEach(h=>d.body.append(el('p',fmtDate(h.date)+' · '+h.summary)));
-    if(data.closed)return;
+    if(data.closed||data.readOnly)return;
     if(t.state==='review'){d.body.append(el('p','شواهد برای بررسی ختم ثبت شده است.'));if(data.manager){const note=el('textarea');d.body.append(field('نتیجه بررسی آمر *',note),saveButton('ختم نهایی',d,async()=>{await rpc('mazarStaffClose',{id:t.id,rev:t.rev,note:note.value,requestId:requestId()});await reload();followList();}));}return;}
     const notes=el('textarea'),result=el('textarea'),proof=input('file'),closure=input('checkbox'),nonce=requestId();proof.multiple=true;proof.accept='.pdf,.jpg,.jpeg,.png';
     d.body.append(field('اجراآت انجام‌شده',notes),field('نتیجه بررسی مجدد / ملاحظات',result),field('شواهد جدید',proof),field('ارسال شواهد برای ختم آمر',closure),saveButton('ثبت اجراآت پیگیری',d,async()=>{await rpc('mazarStaffFollow',{id:t.id,rev:t.rev,notes:notes.value,result:result.value,files:await files(proof),requestClosure:closure.checked,requestId:nonce});await reload();await taskDetail(id);}));

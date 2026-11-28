@@ -1,12 +1,12 @@
 /** Daily staff workflow. Reuses existing form, answer, audit and canonical registers. */
-function mzStaffContext_() {
-  const ctx = workflowHubContext_();
-  workflowHubStaff_(ctx);
-  ctx.book = SpreadsheetApp.openById(ctx.config.book);
-  workflowHubAssertReady_(ctx.book);
-  return ctx;
+function mzStaffReadContext_() {
+  const ctx=workflowHubContext_();
+  check_(ctx.user&&(isManager_(ctx.user)||['expert','department','leadership'].includes(ctx.user.role)),'access','دسترسی به سیستم مجاز نیست.');
+  ctx.book=SpreadsheetApp.openById(ctx.config.book);workflowHubAssertReady_(ctx.book);return ctx;
 }
-
+function mzStaffContext_() {
+  const ctx=mzStaffReadContext_();workflowHubStaff_(ctx);return ctx;
+}
 function mzStaffTemplates_() {
 return [
   {
@@ -666,14 +666,14 @@ function mzStaffTaskRows_(ctx) {
 }
 
 function mazarStaffBootstrap() {
-  const ctx = mzStaffContext_();
+  const ctx = mzStaffReadContext_();
   const units = ctx.db.units.filter(u=>u.active !== 'no').map(u=>({id:u.id,name:u.name,type:u.type || ''}));
   const projects = ctx.db.projects.filter(p=>p.state !== 'draft' && readable_(ctx.db,ctx.user,'projects',p)).map(p=>({id:p.id,name:p.name,unit:p.unit,location:p.location || ''}));
   const employees = ctx.db.users.filter(u=>u.active === 'yes' && u.role !== 'leadership' && (isManager_(ctx.user) || u.unit === ctx.user.unit || u.id === ctx.user.id)).map(u=>({id:u.id,name:u.name,unit:u.unit || ''}));
-  const forms = workflowHubRows_(ctx.book,'Inspection_Forms_Master').filter(f=>workflowHubCanCompleteForm_(ctx,f)).sort((a,b)=>String(b.Created_At).localeCompare(String(a.Created_At))).slice(0,100).map(f=>({serial:f.Form_Serial,target:f.Target_Entity,state:f.Status}));
+  const forms = workflowHubRows_(ctx.book,'Inspection_Forms_Master').filter(f=>ctx.user.role==='leadership'||workflowHubCanCompleteForm_(ctx,f)).sort((a,b)=>String(b.Created_At).localeCompare(String(a.Created_At))).slice(0,100).map(f=>({serial:f.Form_Serial,target:f.Target_Entity,state:f.Status}));
   const tasks = mzStaffTaskRows_(ctx).map(t=>({id:t.id,rev:t.rev,name:t.name,unit:t.unit,due:t.due,state:taskState_(ctx.db,t,ctx.now.today),closed:terminal_(t)}));
   const templates=mzStaffCatalogue_(ctx.book);
-  return {today:ctx.now.today,user:{id:ctx.user.id,manager:isManager_(ctx.user)},templates,templatesRev:digest_(JSON.stringify(templates)),units,projects,employees,forms,tasks};
+  return {today:ctx.now.today,user:{id:ctx.user.id,manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'},templates,templatesRev:digest_(JSON.stringify(templates)),units,projects,employees,forms,tasks};
 }
 
 function mazarStaffPrepare(input) {
@@ -720,16 +720,16 @@ function mazarStaffPrepare(input) {
 
 function mzStaffForm_(ctx, serial) {
   const form = workflowHubFind_(ctx.book,'Inspection_Forms_Master','Form_Serial',workflowHubFormSerial_(serial));
-  check_(form && workflowHubCanCompleteForm_(ctx,form),'access','فورم قابل دسترس نیست.');
+  check_(form && (ctx.user.role==='leadership'||workflowHubCanCompleteForm_(ctx,form)),'access','فورم قابل دسترس نیست.');
   return form;
 }
 
 function mazarStaffForm(serial) {
-  const ctx=mzStaffContext_(), form=mzStaffForm_(ctx,serial), template=workflowHubFormTemplate_(form);
+  const ctx=mzStaffReadContext_(), form=mzStaffForm_(ctx,serial), template=workflowHubFormTemplate_(form);
   const visit=form.Inspection_Record_ID && getRow_(ctx.db,'inspections',form.Inspection_Record_ID);
   const findingIds = new Set(ctx.db.findings.filter(f=>f.snapshot?.staffForm===form.Form_Serial).map(f=>f.id));
   const followups = mzStaffTaskRows_(ctx).filter(t=>t.sourceKind==='findings'&&findingIds.has(t.sourceId)).map(t=>({name:t.name,due:t.due,state:taskState_(ctx.db,t,ctx.now.today)}));
-  return {form,template,visitDate:visit?.date||'',qr:fieldFormQr_(form.QR_Target),unit: getRow_(ctx.db,'units',form.Responsible_Unit)?.name || '',summary:visit?.snapshot?.staffForm || null,answers:workflowHubRows_(ctx.book,'Inspection_Answers').filter(a=>a.Form_Serial===form.Form_Serial),followups,manager:isManager_(ctx.user)};
+  return {form,template,visitDate:visit?.date||'',qr:fieldFormQr_(form.QR_Target),unit: getRow_(ctx.db,'units',form.Responsible_Unit)?.name || '',summary:visit?.snapshot?.staffForm || null,answers:workflowHubRows_(ctx.book,'Inspection_Answers').filter(a=>a.Form_Serial===form.Form_Serial),followups,manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'};
 }
 
 function mzStaffAnalyse_(questions, submitted) {
@@ -810,9 +810,9 @@ function mazarStaffIssue(input) {
 }
 
 function mazarStaffTask(id) {
-  const ctx=mzStaffContext_(),task=getRow_(ctx.db,'tasks',String(id));
+  const ctx=mzStaffReadContext_(),task=getRow_(ctx.db,'tasks',String(id));
   check_(task&&readable_(ctx.db,ctx.user,'tasks',task),'access','پیگیری قابل دسترس نیست.');
-  return {task,manager:isManager_(ctx.user),history:ctx.db.checks.filter(c=>c.task===task.id&&readable_(ctx.db,ctx.user,'checks',c)).map(c=>({id:c.id,date:c.date,summary:c.summary,state:c.stage})),closed:terminal_(task)};
+  return {task,manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership',history:ctx.db.checks.filter(c=>c.task===task.id&&readable_(ctx.db,ctx.user,'checks',c)).map(c=>({id:c.id,date:c.date,summary:c.summary,state:c.stage})),closed:terminal_(task)};
 }
 
 function mazarStaffFollow(input) {
