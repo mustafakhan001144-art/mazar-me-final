@@ -1,6 +1,6 @@
 # Daily staff workflow
 
-Released as version 68 on 2026-11-28, on the existing deployment. The main implementation was read back from the editor and matched the local source checksums. Version 68 adds a persistent toolbar and explicit retry when initial loading fails.
+Released as version 69 on 2026-11-28, on the existing deployment. The main implementation was read back from the editor and matched the local source checksums. The final release includes a persistent toolbar with retry and reuses the current official-static-mast header for printing.
 
 This extends the existing application. No replacement database, schema reset, new Sheet tabs, open registration or paid AI dependency is introduced.
 
@@ -26,7 +26,7 @@ The manual GitHub workflow pulls the complete live project first, overlays the a
 
 `node --test tests/*.mjs`: 33 tests passed, including existing regression checks and new workflow tests. These exercise question ordering, selected sections, server scoring, NA exclusion, zero denominators, duplicate prevention, atomic write construction, source-based task folding, role denial, and append-only follow-up writes.
 
-The read-only mazarStaffBootstrap function completed successfully in the live Apps Script editor. The development page was checked using the signed-in manager account. The original dashboard and navigation loaded with the daily actions, all five categories, existing calendar controls, the form-number entry screen and the unified follow-up table. Production-data save and physical printing must be checked with the first genuine visit; no artificial inspection or finding was inserted into the operational database for testing. A second signed-in staff account was not available for live role testing; server permission denials were tested locally.
+The read-only mazarStaffBootstrap function completed successfully in the live Apps Script editor. The development page was checked using the signed-in manager account. The original dashboard and navigation loaded with the daily actions, all five categories, existing calendar controls, the form-number entry screen and the unified follow-up table. An existing form was retrieved in the published app and its ordered questions were displayed. Generated print content was checked with that same form in development: both official logos, the four saved questions, two QR canvases and the detachable receipt were present. Production-data save and physical printer output must be checked with the first genuine visit; no artificial inspection or finding was inserted into the operational database for testing. A second signed-in staff account was not available for live role testing; server permission denials were tested locally.
 
 ## Maintenance
 
