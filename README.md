@@ -1,5 +1,7 @@
 # Mazar-ME-Final
 
+Current staff workflow release: see [STAFF_WORKFLOW_RELEASE.md](STAFF_WORKFLOW_RELEASE.md). It adds StaffWorkflow.gs and embeds the three daily actions in the existing pages.
+
 These files are the final client and office layer for the existing Mazar Municipality M&E web app.
 They are not a new application. Logos, letterhead, and the existing screens are unchanged.
 The operational spreadsheet is:
@@ -10,10 +12,10 @@ https://docs.google.com/spreadsheets/d/1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_
 That confirms the sheets, creates `inbox` and `form_questions` if they are missing, and installs the 08:00 notice.
 Do not replace `Code.gs`. Do not create a second web app.
 
-## Auto-deploy
+## Manual deployment
 
-A push to `main` that changes `UnifiedCenter.html`, `Workflow.html`, `OfficeOps.gs`, or `Cipher.gs` runs `.github/workflows/deploy-apps-script.yml`.
-The action pulls the live project, replaces only those four files, and updates deployment `AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA`.
+Deployment is manual through `.github/workflows/deploy-apps-script.yml` (workflow_dispatch). A push to main alone does not deploy.
+The action pulls the live project, overlays those four files plus StaffWorkflow.gs, and updates deployment `AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA`.
 The staff link stays:
 
 https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec
@@ -28,7 +30,7 @@ clasp login
 gh secret set CLASPRC_JSON < ~/.clasprc.json --repo mustafakhan001144-art/mazar-me-final
 ```
 
-Then re-run the failed workflow from the Actions tab. Later pushes deploy by themselves.
+Then re-run the failed workflow from the Actions tab. Run the manual workflow for later releases.
 
 Paste `UnifiedCenter.html`, `Workflow.html`, `server/OfficeOps.gs` as `OfficeOps`, and `server/Cipher.gs` as `Cipher` only if the action cannot log in.
 Do not replace `Code.gs`. Run `finalizeMazarOffice` once. That also installs the 08:00 Kabul digest.
@@ -60,3 +62,4 @@ this browser and does not write the operational spreadsheet.
 - An authority bundle keeps each clause, opens a linked follow-up task, and only closes when the manager records a closure note.
 - A citizen message converted to a corrective action keeps the link back to that message.
 - Map dossier text is escaped, the map button opens the dossier, search keeps its query, QR accepts either result shape, and A4 print no longer hides the official header.
+
