@@ -31,7 +31,7 @@ jobs:
           fi
           umask 077
           printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
-      - name: Pull live project, overlay the four files, update the same web app
+      - name: Pull live project, overlay staff workflow, update the same web app
         run: |
           set -euo pipefail
           WORK="$(mktemp -d)"
@@ -50,8 +50,10 @@ jobs:
           cp "$GITHUB_WORKSPACE/Workflow.html" ./Workflow.html
           cp "$GITHUB_WORKSPACE/OfficeOps.gs" ./OfficeOps.gs
           cp "$GITHUB_WORKSPACE/Cipher.gs" ./Cipher.gs
-          for f in UnifiedCenter.html Workflow.html OfficeOps.gs Cipher.gs appsscript.json; do
+          cp "$GITHUB_WORKSPACE/StaffWorkflow.gs" ./StaffWorkflow.gs
+          for f in UnifiedCenter.html Workflow.html OfficeOps.gs Cipher.gs StaffWorkflow.gs appsscript.json; do
             test -s "$f"
           done
-          clasp push --force
+          clasp push
           clasp create-deployment --json -i "$DEPLOYMENT_ID" -d "GitHub ${GITHUB_SHA}"
+
