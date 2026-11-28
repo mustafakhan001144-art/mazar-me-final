@@ -101,3 +101,18 @@ test('all checklist surfaces share the same implementation',()=>{const h=readFil
 test('both QR query formats enter the unified form lookup',()=>{const u=readFileSync(new URL('../UnifiedCenter.html',import.meta.url),'utf8'),h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8');assert.ok(u.includes('(?:checklist|staffForm)'));assert.ok(u.includes("await window.MZSTAFF.open('entry',parsed.serial)"));assert.ok(h.includes("params.get('staffForm')||params.get('checklist')"));});
 test('paper answers retain reference units copy type and unverified status',()=>{const h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8'),a=h.indexOf('  function answerLine('),b=h.indexOf('\n  async function printForm',a),format=new Function(h.slice(a,b)+';return answerLine;')();assert.match(format({type:'measurement',unit:'mm'},null,null),/مرجع/);assert.match(format({type:'measurement',unit:'mm'},null,null),/قابل تطبیق نیست/);assert.match(format({type:'document'},{documentStatus:'copied',reference:'Permit 12',copies:'paper'},null),/Permit 12.*کاغذی/);assert.match(format({type:'check'},{unverified:true},null),/^امکان بررسی نبود/);});
 test('default visit catalogues cover measurements and procurement evidence',()=>{const t=install().env.mzStaffTemplates_();assert.ok(t.find(t=>t.id==='project').questions.some(q=>q.id==='p-thick'&&q.unit==='mm'));assert.ok(t.find(t=>t.id==='project').questions.some(q=>q.id==='c-wall'));assert.ok(t.find(t=>t.id==='services').questions.some(q=>q.id==='s-setback'));assert.ok(t.find(t=>t.id==='department').variants.some(v=>v.id==='procurement'));});
+
+test('unit dossier lists only linked records and distinguishes outstanding forms',()=>{
+ const {env,db,forms}=install();
+ db.tasks.push({id:'t1',unit:'u1',name:'review'},{id:'t2',unit:'other',name:'review'});
+ forms.push({Responsible_Unit:'u1',Assigned_To:'e1',Status:'چاپ شده',Form_Serial:'F1'},{Responsible_Unit:'other',Assigned_To:'e1',Status:'چاپ شده',Form_Serial:'F2'});
+ const d=env.mazarDepartmentDossier('u1');
+ assert.deepEqual(Array.from(d.groups.tasks,r=>r.id),['t1']);
+ assert.deepEqual(Array.from(d.forms,r=>[r.serial,r.pending]),[['F1',true]]);
+ env.readable_=()=>false;
+ assert.equal(env.mazarDepartmentDossier('u1').groups.tasks.length,0);
+});
+test('department identity cannot retrieve another unit dossier',()=>{
+ const {env,db}=install('department');db.units.push({id:'other'});
+ assert.throws(()=>env.mazarDepartmentDossier('other'));
+});

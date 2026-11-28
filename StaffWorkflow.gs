@@ -852,3 +852,20 @@ function mazarStaffClose(input) {
     return {ok:true};
   });
 }
+
+/** Read-only dossier. Apply canonical row permissions before projection. */
+function mazarDepartmentDossier(unitId) {
+  const ctx = mzStaffReadContext_();
+  const unit = getRow_(ctx.db, 'units', String(unitId));
+  check_(unit && (ctx.user.role !== 'department' || unit.id === ctx.user.unit), 'access', 'دسترسی به اداره مجاز نیست.');
+  const groups = {};
+  for (const kind of ['plans','activities','projects','contracts','requests','receipts','inspections','findings','tasks','reports']) {
+    groups[kind] = (ctx.db[kind] || []).filter(row =>
+      row.unit === unit.id && readable_(ctx.db, ctx.user, kind, row)
+    ).map(row => ({id: row.id, name: row.name || row.subject || row.number || row.id, state: row.state}));
+  }
+  const forms = workflowHubRows_(ctx.book, 'Inspection_Forms_Master').filter(form =>
+    form.Responsible_Unit === unit.id && (ctx.user.role === 'leadership' || workflowHubCanCompleteForm_(ctx, form))
+  ).map(form => ({serial: form.Form_Serial, pending: !form.Inspection_Record_ID && form.Status === 'چاپ شده'}));
+  return {unit: {id: unit.id, name: unit.name, type: unit.type, duties: unit.duties || ''}, groups, forms};
+}

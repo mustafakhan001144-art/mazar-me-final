@@ -436,6 +436,7 @@ function mazarRecordIncoming(text) {
 }
 
 function mazarAskOfficeAgent(question) {
+  mazarRequireAdmin_();
   var q = String(question || '').trim();
   if (q.length < 4) throw new Error('سوال را کمی واضح‌تر بنویسید.');
   var key = PropertiesService.getScriptProperties().getProperty('mazarOpenAiKey');
