@@ -19,6 +19,7 @@
 (function(){
   'use strict';
   if(window.google&&google.script&&google.script.run)return;
+  if(/(^|\.)(googleusercontent|google)\.com$/.test(window.location?.hostname||''))return;
   var KEY='mz-preview-office-v1';
 
   function isoShift(days){
@@ -1161,6 +1162,12 @@ var MZCAL = (function () {
 <script>
 (function(){
   'use strict';
+  if(typeof Element!=='undefined'&&!Element.prototype.replaceChildren){
+    Object.defineProperty(Element.prototype,'replaceChildren',{configurable:true,writable:true,value:function(...children){
+      while(this.firstChild)this.removeChild(this.firstChild);
+      this.append(...children);
+    }});
+  }
   if(window.MZSTAFF)return;
   let boot=null,layer=null,bootPromise=null;
   const el=(tag,text,attrs)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;Object.entries(attrs||{}).forEach(([k,v])=>{if(k==='class')n.className=v;else n.setAttribute(k,v);});return n;};
@@ -1183,12 +1190,21 @@ var MZCAL = (function () {
   function prepare(preset){
     preset=preset||{};const d=dialog('چاپ فورم'),category=select(boot.templates,'نوع نظارت و ارزیابی'),variant=select([],'نوع بازدید'),entity=select([],'مرجع تحت نظارت'),unit=select(boot.units,'اداره مربوط'),period=input('text'),date=input('date',boot.today),location=input('text'),sections=el('div');
     const uf=field('اداره مربوط *',unit),vf=field('نوع بازدید *',variant),pf=field('دوره ارزیابی (اختیاری)',period),lf=field('محل / مشخصات دقیق بازدید',location);uf.hidden=true;vf.hidden=true;let checks=[],nonce=requestId();
-    const render=()=>{const t=boot.templates.find(t=>t.id===category.value);sections.replaceChildren();checks=[];if(!t)return;const qs=t.questions.filter(q=>!q.variants?.length||q.variants.includes(variant.value));Array.from(new Set(qs.map(q=>q.section))).forEach(section=>{const c=input('checkbox');c.checked=true;checks.push({section,c});sections.append(field(section,c));});lf.firstChild.textContent=t.locationRequired||(t.id==='services'&&variant.value==='building')?'محل / مشخصات ساختمان *':'محل / مشخصات دقیق بازدید (اختیاری)';};
+    const applies=q=>(!q.variants?.length||q.variants.includes(variant.value))&&(!preset.evaluation||!q.stage||q.stage===preset.evaluation.stage);
+    const render=()=>{const t=boot.templates.find(t=>t.id===category.value);sections.replaceChildren();checks=[];if(!t)return;const qs=t.questions.filter(applies);Array.from(new Set(qs.map(q=>q.section))).forEach(section=>{const c=input('checkbox');c.checked=true;checks.push({section,c});sections.append(field(section,c));});lf.firstChild.textContent=t.locationRequired||(t.id==='services'&&variant.value==='building')?'محل / مشخصات ساختمان *':'محل / مشخصات دقیق بازدید (اختیاری)';};
     category.onchange=()=>{nonce=requestId();const t=boot.templates.find(t=>t.id===category.value);entity.replaceChildren(el('option','مرجع تحت نظارت',{value:''}));variant.replaceChildren(el('option','نوع بازدید',{value:''}));if(!t){sections.replaceChildren();return;}const kind=t.entityType||t.id,items=kind==='project'?boot.projects:kind==='employee'?boot.employees:boot.units.filter(u=>kind!=='district'||u.type==='district');items.forEach(x=>entity.append(el('option',x.name,{value:x.id})));uf.hidden=kind!=='employee';pf.hidden=kind==='project'||t.id==='services';vf.hidden=!(t.variants||[]).length;(t.variants||[]).forEach(v=>variant.append(el('option',v.name,{value:v.id})));if(t.variants?.length===1)variant.value=t.variants[0].id;render();};
     variant.onchange=()=>{nonce=requestId();render();};
     entity.onchange=()=>{const t=boot.templates.find(t=>t.id===category.value),kind=t?.entityType||t?.id;if(kind==='employee'){const e=boot.employees.find(e=>e.id===entity.value);if(e?.unit)unit.value=e.unit;}if(kind==='project'&&!variant.value){const p=boot.projects.find(p=>p.id===entity.value),name=p?.name||'',guess=/سرک|اسفالت|road/i.test(name)?'road':/کانال|آبرو|canal/i.test(name)?'canal':/تعمیر|ساختمان|building/i.test(name)?'building':'other';if(t.variants?.some(v=>v.id===guess)){variant.value=guess;render();}}};
-    d.body.append(grid(field('نوع نظارت و ارزیابی *',category),vf,field('مرجع تحت نظارت *',entity),uf,pf,field('تاریخ',date)),lf,el('h3','بخش مورد نظارت'),sections,saveButton('چاپ فورم',d,async()=>{const t=boot.templates.find(t=>t.id===category.value);if(!t||!entity.value)throw Error('نوع نظارت و مرجع را انتخاب کنید.');if(t.variants?.length&&!variant.value)throw Error('نوع بازدید را انتخاب کنید.');const result=await rpc('mazarStaffPrepare',{category:t.id,variant:variant.value,entity:entity.value,unit:(t.entityType||t.id)==='employee'?unit.value:undefined,date:date.value,period:period.value,location:location.value,questionIds:t.questions.filter(q=>(!q.variants?.length||q.variants.includes(variant.value))&&checks.some(c=>c.c.checked&&c.section===q.section)).map(q=>q.id),requestId:nonce,evaluation:preset.evaluation});const data=await showForm(result.serial);await printForm(data,false);}));
-    if(preset.category){category.value=preset.category==='building'?'services':preset.category;category.onchange();if(preset.entity){entity.value=preset.entity;entity.onchange();}if(preset.evaluation){category.disabled=true;entity.disabled=true;period.value=preset.evaluation.from+' — '+preset.evaluation.to;period.readOnly=true;}if(preset.category==='building')variant.value='building';else if(preset.variant)variant.value=preset.variant;render();}
+    d.body.append(grid(field('نوع نظارت و ارزیابی *',category),vf,field('مرجع تحت نظارت *',entity),uf,pf,field('تاریخ',date)),lf,el('h3','بخش مورد نظارت'),sections,saveButton('چاپ فورم',d,async()=>{const t=boot.templates.find(t=>t.id===category.value);if(!t||!entity.value)throw Error('نوع نظارت و مرجع را انتخاب کنید.');if(t.variants?.length&&!variant.value)throw Error('نوع بازدید را انتخاب کنید.');const result=await rpc('mazarStaffPrepare',{category:t.id,variant:variant.value,entity:entity.value,unit:(t.entityType||t.id)==='employee'?unit.value:undefined,date:date.value,period:period.value,location:location.value,questionIds:t.questions.filter(q=>applies(q)&&checks.some(c=>c.c.checked&&c.section===q.section)).map(q=>q.id),requestId:nonce,evaluation:preset.evaluation});const data=await showForm(result.serial);await printForm(data,false);}));
+    if(preset.category){
+      let target=preset.category==='building'?'services':preset.category;
+      if(preset.evaluation){
+        const kind=preset.category==='district'?'district':'unit';
+        const eligible=boot.templates.filter(t=>(t.entityType||t.id)===kind);
+        if(!eligible.length){d.message.textContent='برای این نوع اداره یک قالب ارزیابی در تنظیم سوالات بسازید.';return;}
+        if(!eligible.some(t=>t.id===target))target=eligible[0].id;
+      }
+      category.value=target;category.onchange();if(preset.entity){entity.value=preset.entity;entity.onchange();}if(preset.evaluation){category.disabled=true;entity.disabled=true;period.value=preset.evaluation.from+' — '+preset.evaluation.to;period.readOnly=true;}if(preset.category==='building')variant.value='building';else if(preset.variant)variant.value=preset.variant;render();}
   }
   function panel(){
     const root=el('section',null,{class:'mz-staff-bar'}),list=el('div'),search=input('search');
@@ -1201,7 +1217,7 @@ var MZCAL = (function () {
     const data=await rpc('mazarStaffForm',serial),f=data.form,d=dialog('فورم '+f.Form_Serial);
     d.body.append(el('p',f.Target_Entity+' · '+data.unit),el('p',fmtDate(f.Scheduled_Date)+' · '+f.Status),row(button('چاپ فورم',()=>printForm(data,false)),(data.summary||data.answers.length)?button('چاپ نتیجه و پیگیری',()=>printForm(data,true)):null));
     if(f.Status==='چاپ شده'&&!data.readOnly)entry(data,d);
-    else if(data.summary){d.body.append(el('h3','نتیجه ارزیابی: '+(data.summary.percent===null?'قابل محاسبه نیست':data.summary.percent+'%')),el('p','یافته‌های پیشنهادی؛ تشخیص تخلف و هدایت اصلاحی با آمر است.',{class:'mz-staff-muted'}));(data.summary.proposals||[]).forEach(p=>d.body.append(add(el('section',null,{class:'mz-staff-q'}),el('strong',p.title),el('p',p.observation),data.manager?button('تعیین اقدام اصلاحی',()=>issue(f.Form_Serial,p)):null)));}
+    else if(data.summary){d.body.append(el('h3','نتیجه ارزیابی: '+(data.summary.percent==null||(data.template.evaluation&&!data.summary.evidence?.complete)?'قابل محاسبه نیست':data.summary.percent+'%')),el('p','یافته‌های پیشنهادی؛ تشخیص تخلف و هدایت اصلاحی با آمر است.',{class:'mz-staff-muted'}));(data.summary.proposals||[]).forEach(p=>d.body.append(add(el('section',null,{class:'mz-staff-q'}),el('strong',p.title),el('p',p.observation),data.manager?button('تعیین اقدام اصلاحی',()=>issue(f.Form_Serial,p,data.relatedFindings)):null)));}
     if(f.Status!=='چاپ شده'&&data.answers?.length){const body=el('tbody'),table=el('table',null,{class:'mz-staff-table'});table.append(add(el('thead'),add(el('tr'),el('th','سوال'),el('th','جواب ثبت‌شده'))),body);data.answers.forEach(a=>{const q=data.template.questions.find(q=>q.id===a.Question_ID);let text=a.Answer_Text||a.Score||'';if(q)try{text=answerLine(q,JSON.parse(a.Answer_Text),a.Score);}catch(_){}body.append(add(el('tr'),el('td',a.Question_Text),el('td',String(text))));});d.body.append(add(el('div',null,{class:'mz-staff-scroll'}),table));}
     return data;
   }
@@ -1221,7 +1237,7 @@ var MZCAL = (function () {
     });
     d.body.append(field('ملاحظات عمومی (اختیاری)',notes),field('عکس یا اسکن اسناد (اختیاری؛ مرجع کاپی کاغذی در سوال ثبت شود)',proof),saveButton('ثبت نهایی',d,async()=>{const answers=controls.map(x=>({questionId:x.q.id,na:x.na.checked,unverified:x.unverified.checked,note:x.note.value,reference:x.reference.value,unit:x.unit.value,value:x.value?.value,planned:x.planned?.value,actual:x.actual?.value,documentStatus:x.doc?.value,copies:x.copies?.value,skipped:x.q.optional&&!x.na.checked&&!x.unverified.checked&&!(x.value?.value||x.planned?.value||x.actual?.value||x.doc?.value||x.note.value||x.reference.value)}));await rpc('mazarStaffSubmit',{serial:data.form.Form_Serial,date:date.value,answers,notes:notes.value,files:await files(proof)});await reload();await showForm(data.form.Form_Serial);}));
   }
-  function issue(serial,proposal){const d=dialog('هدایت اصلاحی آمر'),action=el('textarea'),due=input('date'),owner=select(boot.employees,'مسئول تعقیب');owner.value=boot.user.id;action.value=proposal.recommendation||'';d.body.append(el('p',proposal.title),el('p',proposal.observation),field('هدایت اصلاحی *',action),grid(field('مهلت *',due),field('مسئول تعقیب',owner)),saveButton('ثبت هدایت و پیگیری',d,async()=>{await rpc('mazarStaffIssue',{serial,questionId:proposal.questionId,action:action.value,due:due.value,owner:owner.value});await reload();followList();}));}
+  function issue(serial,proposal,existing=[]){const d=dialog('هدایت اصلاحی آمر'),action=el('textarea'),due=input('date'),owner=select(boot.employees,'مسئول تعقیب');const link=select(existing,'یافتۀ جدید');owner.value=boot.user.id;action.value=proposal.recommendation||'';d.body.append(el('p',proposal.title),el('p',proposal.observation),field('ارتباط با یافتۀ باز همین اداره',link),field('هدایت اصلاحی *',action),grid(field('مهلت *',due),field('مسئول تعقیب',owner)),saveButton('ثبت هدایت و پیگیری',d,async()=>{await rpc('mazarStaffIssue',{serial,questionId:proposal.questionId,relatedFinding:link.value,action:action.value,due:due.value,owner:owner.value});await reload();followList();}));}
   function taskState(state){return ({open:'باز',progress:'تحت اجرا',waiting:'در انتظار پاسخ',overdue:'مهلت گذشته',review:'در انتظار ختم آمر',verified:'ختم شده',archived:'آرشیف',followup:'نیازمند پیگیری'})[state]||state;}
   function followList(){const d=dialog('تعقیب و پیگیری'),search=input('search'),table=el('table',null,{class:'mz-staff-table'}),tbody=el('tbody'),closed=input('checkbox');
     add(table,add(el('thead'),add(el('tr'),...['شماره','مرجع','موضوع','مهلت','وضعیت',''].map(t=>el('th',t)))),tbody);
@@ -1238,11 +1254,35 @@ var MZCAL = (function () {
     if(!boot.user.manager)return;
     const d=dialog('تنظیم سوالات فورم‌ها'),templates=JSON.parse(JSON.stringify(boot.templates)),picker=select([]),editor=el('div'),questions=el('div'),saved=el('p',null,{class:'mz-staff-muted'});let current=templates[0];
     const types=[['check','بررسی مطابقت'],['document','بررسی و اخذ سند'],['measurement','اندازه نقشه و واقعی'],['reconcile','تطبیق دو رقم مستند'],['metric','پلان و اجرا با نمره اتوماتیک'],['number','رقم / تعداد بدون نمره'],['text','توضیح / مشاهده'],['score','نمره مستقیم'],['yesno','بلی / نخیر']],uid=p=>p+'-'+requestId().replace(/[^A-Za-z0-9]/g,'').slice(-30);
+    const weight=input('number',boot.deskWeight||'');weight.min='1';weight.max='99';
+    d.body.append(field('وزن بررسی اسنادی (%) · باقی برای بررسی ساحوی',weight),saveButton('ذخیره وزن دوره‌های جدید',d,async()=>{
+      await rpc('mazarSetEvaluationWeight',{weight:Number(weight.value),previous:boot.deskWeight});await reload();
+    }));
+    if(boot.officePolicy){
+      const p=boot.officePolicy,options=el('details'),repeat=input('number',p.repeatThreshold),units=input('number',p.unitThreshold),title=input('text',p.title),risks=input('checkbox'),themes=input('checkbox');
+      risks.checked=p.includeRisks;themes.checked=p.includeImprovements;
+      options.append(el('summary','تنظیم اولویت‌ها و گزارش مدیریتی'),grid(field('حداقل مشاهدات مرتبط برای هشدار',repeat),field('حداقل ادارات برای پیشنهاد مشترک',units)),field('عنوان گزارش',title),row(field('چاپ اولویت‌ها',risks),field('چاپ موضوعات مشترک',themes)),saveButton('ذخیره تنظیم گزارش',d,async()=>{
+        await rpc('mazarSaveOfficePolicy',{previous:boot.officePolicy,policy:{repeatThreshold:Number(repeat.value),unitThreshold:Number(units.value),title:title.value,includeRisks:risks.checked,includeImprovements:themes.checked}});await reload();
+      }));d.body.append(options);
+    }
+    const history=el('details'),versions=select([],'نسخه پیشین');
+    history.append(el('summary','بازگردانی نسخه پیشین سوالات'),versions,saveButton('نمایش نسخه‌های ذخیره‌شده',d,async()=>{
+      const saved=await rpc('mazarTemplateHistory');versions.replaceChildren(...saved.map(v=>el('option',v.name,{value:v.id})));
+    }),saveButton('باز کردن نسخه در ویرایشگر',d,async()=>{
+      if(!versions.value)throw Error('نسخه را انتخاب کنید.');
+      const prior=await rpc('mazarTemplateHistory',versions.value);
+      templates.splice(0,templates.length,...prior);current=templates[0];refresh();render();
+    }));d.body.append(history);
     function refresh(){picker.replaceChildren();templates.forEach(t=>picker.append(el('option',t.name,{value:t.id})));picker.value=current.id;}
     function renderQuestions(){questions.replaceChildren();current.questions.forEach((q,i)=>{
       const box=el('section',null,{class:'mz-staff-q'}),text=input('text',q.text),section=input('text',q.section),type=select(types.map(([id,name])=>({id,name}))),weight=input('number',String(q.max||5)),unit=input('text',q.unit||''),hint=el('textarea'),optional=input('checkbox'),required=input('checkbox');type.value=q.type;weight.min='0.1';weight.max='100';weight.step='any';hint.value=q.hint||'';optional.checked=q.optional===true;required.checked=q.evidenceRequired===true;
       text.oninput=()=>q.text=text.value;section.oninput=()=>q.section=section.value;type.onchange=()=>q.type=type.value;weight.oninput=()=>q.max=Number(weight.value);unit.oninput=()=>q.unit=unit.value;hint.oninput=()=>q.hint=hint.value;optional.onchange=()=>q.optional=optional.checked;required.onchange=()=>q.evidenceRequired=required.checked;
       const details=el('details');details.append(el('summary','اسناد، واحد و تنظیمات سوال'),grid(field('واحد (m، mm، AFN، عدد...)',unit),field('وزن در محاسبه عملکرد',weight)),field('شواهد / اسناد و راهنمای بررسی',hint),row(field('جواب اختیاری',optional),field('ثبت مرجع شاهد الزامی',required)),el('p','اسناد، اندازه‌گیری و تطبیق ارقام نمره عملکرد ندارند.',{class:'mz-staff-muted'}));
+      if(['unit','district'].includes(current.entityType||current.id)){
+        const stage=select([{id:'',name:'هر دو مرحله'},{id:'desk',name:'بررسی اسنادی'},{id:'field',name:'بررسی ساحوی'}]);
+        stage.value=q.stage||'';stage.onchange=()=>q.stage=stage.value;
+        details.append(field('مرحله ارزیابی دوره‌ای',stage));
+      }
       if(current.variants?.length){details.append(el('p','مربوط به کدام نوع بازدید؟ بدون انتخاب = همه'));current.variants.forEach(v=>{const c=input('checkbox');c.checked=(q.variants||[]).includes(v.id);c.onchange=()=>q.variants=c.checked?Array.from(new Set([...(q.variants||[]),v.id])):(q.variants||[]).filter(id=>id!==v.id);details.append(field(v.name,c));});}
       const actions=row(button('بالا',()=>{if(i>0){[current.questions[i-1],current.questions[i]]=[q,current.questions[i-1]];renderQuestions();}}),button('پایین',()=>{if(i<current.questions.length-1){[current.questions[i+1],current.questions[i]]=[q,current.questions[i+1]];renderQuestions();}}),button('کاپی سوال',()=>{current.questions.splice(i+1,0,{...JSON.parse(JSON.stringify(q)),id:uid('q')});renderQuestions();}),button('حذف سوال',()=>{if(current.questions.length===1){d.message.textContent='حداقل یک سوال لازم است.';return;}if(confirm('سوال از قالب جدید حذف شود؟ فورم‌های چاپ‌شده تغییر نمی‌کند.')){current.questions.splice(i,1);renderQuestions();}}));
       box.append(el('strong','سوال '+(i+1)),field('متن سوال',text),grid(field('بخش',section),field('نوع جواب',type)),details,actions);questions.append(box);
@@ -1275,10 +1315,10 @@ var MZCAL = (function () {
       const f=data.form;area.append(el('h2',data.template.staff?.label||f.Purpose),el('p','شماره: '+f.Form_Serial+' | تاریخ: '+fmtDate(completed?(data.summary?.date||data.visitDate||f.Scheduled_Date):f.Scheduled_Date)),el('p','مرجع: '+f.Target_Entity+' | اداره: '+data.unit));if(data.template.staff?.variantLabel)area.append(el('p','نوع بازدید: '+data.template.staff.variantLabel));if(f.Location)area.append(el('p','محل بازدید: '+f.Location));if(data.template.reference)area.append(el('p','دوره / مرجع: '+data.template.reference));
       area.append(paint(data.qr));const table=el('table'),body=el('tbody');add(table,add(el('thead'),add(el('tr'),el('th','شماره'),el('th','سوال'),el('th',completed?'جواب ثبت‌شده':'جواب / ارقام'))),body);
       data.template.questions.forEach((q,i)=>{const a=data.answers.find(a=>a.Question_ID===q.id);let answer=answerLine(q,null,null);if(completed&&a)try{answer=answerLine(q,JSON.parse(a.Answer_Text),a.Score);}catch(_){answer=a.Answer_Text||a.Score;}const text=el('td',q.text+(q.hint?'\n'+q.hint:''));text.style.whiteSpace='pre-line';add(body,add(el('tr'),el('td',String(i+1)),text,el('td',answer)));});area.append(table);if(completed)(data.answers||[]).filter(a=>String(a.Question_ID).startsWith('inspection:')).forEach(a=>area.append(el('p',a.Question_Text+': '+(a.Answer_Text||''))));
-      if(completed&&data.summary){area.append(el('h3','نتیجه: '+(data.summary.percent===null?'قابل محاسبه نیست':data.summary.percent+'%')),el('p','یافته‌های پیشنهادی برای بررسی آمر'));data.summary.proposals.forEach(p=>area.append(el('p',p.title+' — '+p.observation)));(data.followups||[]).forEach(t=>area.append(el('p','پیگیری: '+t.name+' | مهلت: '+fmtDate(t.due)+' | '+taskState(t.state))));}
+      if(completed&&data.summary){area.append(el('h3','نتیجه: '+(data.summary.percent==null||(data.template.evaluation&&!data.summary.evidence?.complete)?'قابل محاسبه نیست':data.summary.percent+'%')),el('p','یافته‌های پیشنهادی برای بررسی آمر'));data.summary.proposals.forEach(p=>area.append(el('p',p.title+' — '+p.observation)));(data.followups||[]).forEach(t=>area.append(el('p','پیگیری: '+t.name+' | مهلت: '+fmtDate(t.due)+' | '+taskState(t.state))));}
       else area.append(el('p','ملاحظه / شواهد: __________________________________________________'),el('p','__________________________________________________________________'),el('p','توضیح مسئول (در صورت نیاز): ________________________________________'),el('p','امضای کارشناس اول: __________ کارشناس دوم: __________ آمر: __________'));
       const receipt=el('div',null,{class:'mz-staff-receipt'});add(receipt,add(el('div'),el('strong','رسید بازدید — آمریت نظارت و ارزیابی'),el('p','شاروالی مزارشریف | شماره فورم: '+f.Form_Serial),el('p','مرجع: '+f.Target_Entity),el('p','تاریخ بازدید: '+(completed?fmtDate(data.summary?.date||data.visitDate||f.Completed_At.slice(0,10)): '________________')),el('p','تاریخ برنامه: '+fmtDate(f.Scheduled_Date)),el('p','نام و امضای گیرنده: __________________')),paint(data.qr));area.append(receipt);
-      await Promise.all(Array.from(head.querySelectorAll('img')).map(img=>img.decode?img.decode().catch(()=>{}):Promise.resolve()));document.body.setAttribute('data-mz-staff-print','1');window.print();
+      await Promise.all(Array.from(head.querySelectorAll('img')).map(img=>img.complete&&img.naturalWidth?Promise.resolve():img.decode?img.decode().catch(()=>{}):Promise.resolve()));document.body.setAttribute('data-mz-staff-print','1');window.print();
     }catch(err){dialog('چاپ فورم').message.textContent=err.message;}
   }
   window.addEventListener('afterprint',()=>document.body.removeAttribute('data-mz-staff-print'));

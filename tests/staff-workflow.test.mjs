@@ -136,3 +136,93 @@ test('period evidence coverage rejects missing proof, unavailable documents and 
  assert.equal(env.mzStaffEvidenceCoverage_(q,results).complete,true);
  results[0].answer.unverified=true;assert.equal(env.mzStaffEvidenceCoverage_(q,results).complete,false);
 });
+
+test('combined performance uses the frozen weights and identifiable comparable evidence',()=>{
+  const {env}=install();
+  const row=(stage,percent)=>({serial:stage,evaluation:{id:'E',stage,scope:'S',deskWeight:40,fullScope:true},evidence:{complete:true},percent});
+  const desk=row('desk',0),field=row('field',82.51);
+  const score=rows=>env.mzPeriodPerformance_(rows)[0].percent;
+  assert.equal(score([desk,field]),49.51);
+  assert.equal(score([desk]),null);
+  for(const patch of [{scope:'other'},{fullScope:false},{deskWeight:30}])
+    assert.equal(score([desk,{...field,evaluation:{...field.evaluation,...patch}}]),null);
+  assert.equal(score([desk,{...field,evidence:{complete:false}}]),null);
+  assert.equal(score([desk,field,field]),null);
+});
+test('policy updates reject stale writes, invalid weights and staff',()=>{
+  const {env,requests}=install('admin');
+  for(const weight of [0,100,'50',25.5])assert.throws(()=>env.mazarSetEvaluationWeight({weight}));
+  assert.throws(()=>env.mazarSetEvaluationWeight({weight:40,previous:'20'}));
+  env.mazarSetEvaluationWeight({weight:40});assert.equal(requests.length,1);
+  assert.throws(()=>install().env.mazarSetEvaluationWeight({weight:40}));
+});
+test('submit replay detects changes to an already submitted answer',()=>{
+  const {env,requests}=install();
+  const {serial}=env.mazarStaffPrepare({category:'district',entity:'u1',questionIds:['d-plan'],requestId:'test-submit-retry-1'});
+  const input={serial,answers:[{questionId:'d-plan',planned:2,actual:1}]};
+  env.mazarStaffSubmit(input);assert.equal(env.mazarStaffSubmit(input).replayed,true);
+  assert.throws(()=>env.mazarStaffSubmit({...input,notes:'changed'}));assert.equal(requests.length,2);
+});
+test('manager links repeated field observations only to open findings of the same unit',()=>{
+  const {env,db,forms,requests}=install('admin');
+  forms.push({Form_Serial:'FRM-1',Inspection_Record_ID:'v',Responsible_Unit:'u1'});
+  db.inspections.push({id:'v',snapshot:{staffForm:{proposals:[{questionId:'q'}]}}});
+  db.findings.push({id:'f',unit:'u2',state:'open',rev:1});
+  const input={serial:'FRM-1',questionId:'q',relatedFinding:'f'};
+  assert.throws(()=>env.mazarStaffIssue(input));db.findings[0].unit='u1';db.findings[0].state='archived';
+  assert.throws(()=>env.mazarStaffIssue(input));db.findings[0].state='open';
+  assert.equal(env.mazarStaffIssue(input).id,'f');db.findings[0]=requests[0][0].changes[0].row;
+  assert.equal(env.mazarStaffIssue(input).replayed,true);assert.equal(requests.length,1);assert.equal(db.tasks.length,0);
+});
+test('risk queue excludes closed issues and exposes the reasons for its ordering',()=>{
+  const {env,db}=install('admin');
+  db.findings.push({id:'a',unit:'u1',name:'repeat',state:'open',snapshot:{relatedObservationKeys:['x','x']}},
+    {id:'b',unit:'u1',state:'open',due:'2026-10-28'},{id:'c',unit:'u1',state:'open',priority:'urgent'},
+    {id:'d',unit:'u1',state:'verified',priority:'urgent'});
+  const risks=env.mazarMunicipalEvaluationSummary().risks;
+  assert.deepEqual(Array.from(risks,r=>r.id),['c','b','a']);assert.equal(risks[2].repeats,1);
+  assert.throws(()=>install().env.mazarMunicipalEvaluationSummary());
+});
+test('an audited selection can resolve repeated visits and expires when another form is issued',()=>{
+  const {env}=install('admin');
+  const row=(serial,stage,percent)=>({serial,percent,evidence:{complete:true},evaluation:{id:'E',stage,scope:'S',deskWeight:50,fullScope:true}});
+  const rows=[row('d','desk',70),row('f1','field',80),row('f2','field',90)];
+  const initial=env.mzPeriodPerformance_(rows)[0];assert.equal(initial.percent,null);
+  const config={Evaluation_Sources_E:JSON.stringify({revision:initial.revision,desk:'d',field:'f1'})};
+  assert.equal(env.mzPeriodPerformance_(rows,config)[0].percent,75);
+  assert.equal(env.mzPeriodPerformance_([...rows,row('f3','field',90)],config)[0].percent,null);
+  assert.equal(env.mzPeriodPerformance_([...rows,{...row('f3','field',90),cancelled:true}],config)[0].percent,75);
+});
+test('a missing required document can be reported without inventing a document reference',()=>{
+  const {env}=install();
+  const qs=[{id:'doc',type:'document',text:'Receipt',max:5,evidenceRequired:true}];
+  const r=env.mzStaffAnalyse_(qs,[{questionId:'doc',documentStatus:'missing'}]);
+  assert.equal(r.proposals[0].type,'documentGap');
+  assert.equal(env.mzStaffEvidenceCoverage_(qs,r.answers).complete,false);
+});
+test('stage-specific questions and weights freeze at issuance',()=>{
+  const {env,ctx,forms}=install('admin'),headers='Evaluation_ID|Unit_ID|Type_ID|From|To|Created_By|Created_At'.split('|');
+  const book={getSheetByName:()=>({getSheetId:()=>17,getLastRow:()=>1,getRange:()=>({getDisplayValues:()=>[headers]})})};
+  env.SpreadsheetApp.openById=()=>book;
+  const t={id:'custom',name:'Custom',entityType:'district',questions:[
+    {id:'a',stage:'desk',type:'check',section:'A',text:'Desk',max:5},
+    {id:'b',stage:'field',type:'check',section:'B',text:'Field',max:5}]};
+  let weight=30;
+  env.workflowHubSettings_=()=>({Staff_Workflow_Templates:JSON.stringify({version:2,templates:[t]}),Evaluation_Desk_Weight:weight});
+  const input={category:t.id,entity:'u1',questionIds:['a'],requestId:'runtime-stage-desk',evaluation:{stage:'desk',from:'2026-11-01',to:'2026-11-30'}};
+  env.mazarStaffPrepare(input);weight=70;
+  assert.throws(()=>env.mazarStaffPrepare({...input,questionIds:['b'],requestId:'invalid-stage-check'}));
+  env.mazarStaffPrepare({...input,questionIds:['b'],requestId:'runtime-stage-field',evaluation:{...input.evaluation,stage:'field'}});
+  const results=forms.map(r=>JSON.parse(r.Questions_JSON));
+  assert.equal(results[0].evaluation.scope,results[1].evaluation.scope);
+  assert.ok(results.every(r=>r.evaluation.deskWeight===30&&r.evaluation.fullScope));
+});
+test('city improvement themes count distinct departments with verified open findings',()=>{
+  const {env,db,forms}=install('admin');db.units.push({id:'u2',name:'Unit 2'});
+  for(const [serial,unit] of [['A','u1'],['B','u2']]){
+    forms.push({Form_Serial:serial,Questions_JSON:JSON.stringify({staff:{category:'department'},questions:[{id:'q',text:'Supporting record',type:'document'}]})});
+    db.findings.push({id:'f'+serial,unit,state:'open',snapshot:{staffForm:serial,staffInstructionKey:serial+'/q',managerVerifiedBy:'boss'}});
+  }
+  assert.equal(env.mazarMunicipalEvaluationSummary().improvements[0].departments,2);
+  db.findings[1].state='verified';assert.equal(env.mazarMunicipalEvaluationSummary().improvements.length,0);
+});
