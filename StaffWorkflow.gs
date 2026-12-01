@@ -857,10 +857,13 @@ function mazarStaffAddTask(input) {
     if (prior) return {id: prior.id, replayed: true};
     const due = data.due ? parseDate_(data.due) : '';
     if (due) check_(due >= ctx.now.today, 'input', 'مهلت نمی‌تواند گذشته باشد.');
-    const unit = getRow_(ctx.db, 'units', String(data.unit || ctx.user.unit || ''));
+    const ownerId = (isManager_(ctx.user) && data.owner) ? String(data.owner) : ctx.user.id;
+    const owner = getRow_(ctx.db, 'users', ownerId);
+    check_(owner && owner.active === 'yes', 'access', 'مسئول وظیفه معتبر نیست.');
+    const unit = getRow_(ctx.db, 'units', String(data.unit || owner.unit || ctx.user.unit || ''));
     check_(unit && unit.active !== 'no' && writable_(ctx.db, ctx.user, 'tasks', null) && (ctx.user.role !== 'department' || unit.id === ctx.user.unit), 'access', 'اداره مسئول معتبر نیست.');
     const changes = [], env = mzStaffEnvironment_(ctx, changes);
-    const saved = mutation_(env, ctx.db, ctx.user, {action:'save', kind:'tasks', nonce:key, intent:'open', data:{name, unit:unit.id, owner:ctx.user.id, due, details:workflowHubText_(data.details, 1200)}}).row;
+    const saved = mutation_(env, ctx.db, ctx.user, {action:'save', kind:'tasks', nonce:key, intent:'open', data:{name, unit:unit.id, owner:owner.id, due, details:workflowHubText_(data.details, 1200)}}).row;
     const row = getRow_(ctx.db, 'tasks', saved.id);
     row.snapshot = {...(row.snapshot || {}), staffTodoKey:key};
     batch_(ctx.config, ctx.indexes, changes);

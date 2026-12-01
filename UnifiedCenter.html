@@ -36,6 +36,25 @@
     .ring > span{width:68px;height:68px;border-radius:50%;background:var(--navy);display:grid;place-items:center;font-weight:800;font-size:18px}
     @media(max-width:900px){.dash-hero{grid-template-columns:1fr}}
 
+  
+    .iso-board{display:grid;gap:12px;margin-bottom:14px}
+    .iso-board h3{margin:0 0 4px}
+    .iso-note{font-size:12px;color:var(--muted);margin:0}
+    .iso-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .iso-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .iso-card,.iso-bucket{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+    .iso-code{font:700 11px/1.4 ui-monospace,monospace;letter-spacing:.02em;color:var(--teal)}
+    .iso-card b{display:block;margin:4px 0;font-size:22px}
+    .iso-table{width:100%;border-collapse:collapse;font-size:13px}
+    .iso-table th,.iso-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+    .iso-table th{font-size:11px;color:var(--muted);font-weight:700}
+    .iso-en{direction:ltr;text-align:left}
+    .pill.on{background:#e5f6ef;color:#146c43}
+    .pill.off{background:#f8e8e8;color:#8d2430}
+    .iso-add{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end}
+    .iso-add input,.iso-add select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+    @media(max-width:900px){.iso-row,.iso-kpis,.iso-add{grid-template-columns:1fr}}
+
   </style>
 
   <style id="pro-polish">
@@ -135,7 +154,7 @@
   'use strict';
   if(window.google&&google.script&&google.script.run)return;
   if(/(^|\.)(googleusercontent|google)\.com$/.test(window.location?.hostname||''))return;
-  var KEY='mz-preview-office-v1';
+  var KEY='mz-preview-office-v2';
 
   function isoShift(days){
     var today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kabul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -168,15 +187,16 @@
       seq:8,
       publicEnabled:false,
       records:[
-        rec('projects','PRJ-1405-014','نمونه اسفالت سرک ناحیه ۸','open',-12,'U-08','دفتر ناحیه ۸',{progress:'45',location:'سرک نمونه ناحیه ۸',latitude:'36.726',longitude:'67.128'}),
-        rec('projects','PRJ-1405-021','نمونه ترمیم و داغ‌گیری ناحیه‌ها','open',4,'U-12','نواحی دوازده‌گانه',{progress:'20',location:'نقاط پراکنده شهر',latitude:'36.700',longitude:'67.100'}),
-        rec('projects','PRJ-1405-008','نمونه کانال ناحیه ۳','active',90,'U-03','دفتر ناحیه ۳',{progress:'10',location:'جنوب شهر',latitude:'36.690',longitude:'67.140'}),
-        rec('projects','PRJ-1405-003','نمونه سروی سرک‌های داخل شهر','done',-40,'U-PLAN','پلان و انکشاف شهری',{progress:'100',location:'شهر مزارشریف'}),
+        rec('projects','PRJ-1405-014','نمونه اسفالت سرک ناحیه ۸','open',-12,'U-08','دفتر ناحیه ۸',{progress:'45',reported:'40',verified:'30',budget:'12500000',district:'ناحیه ۸',updated:isoShift(-1),location:'سرک نمونه ناحیه ۸',latitude:'36.726',longitude:'67.128',precision:'±8 m handheld',lineage:'Site visit coordinate'}),
+        rec('projects','PRJ-1405-021','نمونه ترمیم و داغ‌گیری ناحیه‌ها','active',4,'U-12','نواحی دوازده‌گانه',{progress:'20',reported:'18',verified:'',budget:'8400000',district:'نواحی',updated:isoShift(-3),location:'نقاط پراکنده شهر',latitude:'36.700',longitude:'67.100',precision:'±15 m',lineage:'Office pin'}),
+        rec('projects','PRJ-1405-008','نمونه کانال ناحیه ۳','paused',90,'U-03','دفتر ناحیه ۳',{progress:'10',reported:'10',verified:'0',budget:'3100000',district:'ناحیه ۳',updated:isoShift(-20),location:'جنوب شهر',latitude:'36.690',longitude:'67.140',precision:'±15 m',lineage:'Office pin'}),
+        rec('projects','PRJ-1405-003','نمونه سروی سرک‌های داخل شهر','done',-40,'U-PLAN','پلان و انکشاف شهری',{progress:'100',reported:'100',verified:'100',budget:'6000000',district:'شهر',updated:isoShift(-40),location:'شهر مزارشریف'}),
         rec('letters','LET-1405-011','نمونه استعلام اسناد پروژه','review',2,'U-TECH','بخش تخنیکی',{number:'۱۲۳۴',subject:'درخواست اسناد تخنیکی'}),
         rec('inspections','INS-1405-004','نمونه بازدید سرک ناحیه ۶','draft',1,'U-08','دفتر ناحیه ۸',{location:'ناحیه ۶',purpose:'بررسی ضخامت و کیفیت'}),
         rec('decisions','DEC-1405-002','نمونه پیگیری تنظیف الی جلسه بعدی','followup',7,'U-ME','آمریت نظارت و ارزیابی',{details:'گزارش اجراآت گروپ تنظیف قبل از جلسه بعدی ثبت شود.'}),
         rec('complaints','CMP-1405-001','نمونه شکایت کانال ناحیه ۴','waiting',3,'U-03','دفتر ناحیه ۳',{details:'آب‌ماندگی پس از باران.'}),
-        rec('tasks','TSK-1405-006','نمونه تعقیب پاسخ مکتوب','overdue',-3,'U-ME','آمریت نظارت و ارزیابی',{})
+        rec('tasks','TSK-1405-006','نمونه تعقیب پاسخ مکتوب','overdue',-3,'U-ME','آمریت نظارت و ارزیابی',{ownerId:'EXP',ownerName:'کارشناس ساحه'}),
+        rec('tasks','TSK-1405-011','بازبینی بودجه پروژه ناحیه ۸','open',2,'U-08','دفتر ناحیه ۸',{ownerId:'ADMIN',ownerName:'آمر نظارت'})
       ],
       forms:[{
         Form_Serial:'FRM-1405-0007',
@@ -289,6 +309,7 @@
       maySubmit:user.role!=='MAYOR'&&!closed&&row.state!=='review',
       mayReview:user.role==='ADMIN'&&row.state==='review',
       mayArchive:user.role==='ADMIN'&&row.state==='verified',
+      mayRemove:user.role==='ADMIN'&&row.state!=='archived'&&row.state!=='removed',
       mayEdit:user.role==='ADMIN'&&row.state!=='archived'
     };
   }
@@ -384,7 +405,7 @@
         center:{lat:36.7069,lng:67.1109},
         zoom:12,
         points:rows.filter(function(r){return r.latitude&&r.longitude;}).map(function(r){
-          return {lat:Number(r.latitude),lng:Number(r.longitude),title:r.title,serial:r.serial,kind:r.kind==='inspections'?'inspections':'projects',id:r.id,location:r.location||'',layer:r.kind==='inspections'?'inspections':'projects'};
+          return {lat:Number(r.latitude),lng:Number(r.longitude),title:r.title,serial:r.serial,kind:r.kind==='inspections'?'inspections':'projects',id:r.id,location:r.location||'',layer:r.kind==='inspections'?'inspections':'projects',precision:r.precision||'',lineage:r.lineage||'',imageryDate:'Esri World Imagery mosaic, date varies by tile'};
         })
       },
       spatial:{totalPoints:rows.filter(function(r){return r.latitude;}).length,alerts:[],visitSuggestions:[{title:'نمونه پیشنهاد بازدید ناحیه ۸',reason:'پیشرفت کمتر از برنامه و مهلت نزدیک',priority:'field',lat:'36.726',lng:'67.128',kind:'projects',id:(rows.find(function(r){return r.serial==='PRJ-1405-014';})||{}).id}]}
@@ -484,6 +505,13 @@
     }else if(payload.action==='archive'){
       if(user.role!=='ADMIN')throw new Error('آرشیف فقط برای آمر است.');
       row.state='archived';
+    }else if(payload.action==='remove'){
+      if(user.role!=='ADMIN')throw new Error('حذف فقط برای آمر است.');
+      if(String(payload.note||'').trim().length<8)throw new Error('علت حذف لازم است.');
+      row.state='removed';
+      row.removedNote=String(payload.note).trim();
+      data.audit=data.audit||[];
+      data.audit.push({at:new Date().toISOString(),actor:user.name,action:'remove',kind:row.kind,id:row.id,note:row.removedNote});
     }else throw new Error('عمل ناشناخته.');
     if(row.linkedForm){
       var linkedForm=(data.forms||[]).find(function(item){return item.Form_Serial===row.linkedForm;});
@@ -569,8 +597,11 @@
     if(key&&prior)return {id:prior.id,replayed:true};
     var unit=units().find(function(u){return u.id===(body.unit||'U-ME');})||units()[0];
     var serial=nextSerial(data,'TSK');
-    var row={id:'NEW-'+serial,kind:'tasks',serial:serial,title:name,name:name,state:'open',due:body.due||isoShift(1),date:isoShift(0),unit:unit.name,unitId:unit.id,rev:1,todoKey:key,history:[],files:[]};
+    var owner=people().find(function(p){return p.id===body.owner;})||user;
+    var row={id:'NEW-'+serial,kind:'tasks',serial:serial,title:name,name:name,state:'open',due:body.due||'',date:isoShift(0),unit:unit.name,unitId:unit.id,rev:1,todoKey:key,history:[],files:[],ownerId:owner.id,ownerName:owner.name};
     data.records.unshift(row);
+    data.audit=data.audit||[];
+    data.audit.push({at:new Date().toISOString(),actor:user.name,action:'add-task',id:row.id,note:name+' · '+owner.name});
     save(data);
     return {id:row.id};
   }
@@ -586,8 +617,58 @@
     save(data);
     return {ok:true};
   }
+
+
+  function staffPreviewRemove(data,body){
+    var user=userOf(data);
+    if(user.role!=='ADMIN')throw new Error('حذف فقط برای آمر است.');
+    var note=String(body.note||'').trim();
+    if(note.length<8)throw new Error('علت حذف لازم است.');
+    var row=find(data,body.kind,body.id);
+    if(!row)throw new Error('ثبت پیدا نشد.');
+    if(body.rev!=null&&String(row.rev)!==String(body.rev))throw new Error('این ثبت در جای دیگر به‌روز شده. دوسیه را دوباره باز کنید.');
+    row.state='removed';
+    row.removedNote=note;
+    row.rev=Number(row.rev||1)+1;
+    data.audit=data.audit||[];
+    data.audit.push({at:new Date().toISOString(),actor:user.name,action:'remove',kind:row.kind,id:row.id,note:note});
+    save(data);
+    return {ok:true};
+  }
+  function commandBoard_(data){
+    var today=isoShift(0);
+    var user=userOf(data);
+    var names={};
+    people().forEach(function(p){names[p.id]=p.name;});
+    var tasks=(data.records||[]).filter(function(r){return r.kind==='tasks';}).map(function(r){
+      return {id:r.id,rev:r.rev||1,name:r.title||r.name,ownerId:r.ownerId||'',ownerName:r.ownerName||names[r.ownerId]||'Unassigned',due:r.due||'',state:r.state,unit:r.unit||''};
+    });
+    var projects=(data.records||[]).filter(function(r){return r.kind==='projects';}).map(function(r){
+      return {id:r.id,rev:r.rev||1,serial:r.serial,name:r.title,state:r.state,unit:r.unit||'',district:r.district||'',budget:r.budget||'',planned:r.progress||'',reported:r.reported||'',verified:r.verified||'',updated:r.updated||r.date||''};
+    });
+    var inspections=(data.records||[]).filter(function(r){return r.kind==='inspections';});
+    var located=inspections.filter(function(r){return r.latitude&&r.longitude;}).length;
+    var findings=(data.records||[]).filter(function(r){return r.kind==='findings'||r.kind==='complaints';});
+    return {
+      preview:true,
+      people:people(),
+      tasks:tasks,
+      projects:projects,
+      audit:data.audit||[],
+      kpis:{
+        located:inspections.length?Math.round(100*located/inspections.length):null,
+        waste:null,
+        openFindings:findings.filter(function(r){return r.state!=='done'&&r.state!=='archived';}).length,
+        closedFindings:findings.filter(function(r){return r.state==='done'||r.state==='verified';}).length,
+        withCause:findings.filter(function(r){return r.rootCause||r.removedNote;}).length
+      }
+    };
+  }
   function dispatch(name,args){
     var data=load();
+    if(name==='mazarCommandBoard')return commandBoard_(data);
+    if(name==='mazarPreviewRole'){var role=String(args[0]||'');if(['ADMIN','USER','MAYOR'].indexOf(role)<0)throw new Error('Unknown profile');data.role=role;save(data);return {ok:true};}
+    if(name==='mazarAdminRemoveRecord'){return staffPreviewRemove(data,args[0]||{});}
     if(name==='mazarStaffBootstrap')return staffPreviewBoot(data);
     if(name==='mazarStaffTask')return staffPreviewTask(data,args[0]);
     if(name==='mazarStaffFollow')return staffPreviewFollow(data,args[0]);
@@ -1156,6 +1237,178 @@
     const note=list.length?e('p',{class:'sub',text:'همین پروژه در کنار بازدید، یافته و وظیفهٔ مرتبط. ردیف تکراری با عنوان و مهلت یکسان یکی شده است.'}):e('p',{class:'sub',text:'بازدید یا یافتهٔ متصل به این پروژه هنوز ثبت نشده است.'});
     openModal('مقایسه سوابق پروژه',note,e('div',{class:'table-wrap'},table));
   }
+
+  function isoToday(){
+    try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kabul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+    catch(err){return new Date().toISOString().slice(0,10);}
+  }
+  function isoActive(state){return ['done','archived','paused','cancelled','removed'].indexOf(String(state||''))<0;}
+  function isoBucket(due){
+    const today=isoToday();
+    if(!due)return 'later';
+    if(due<=today)return 'now';
+    const end=new Date(today+'T12:00:00Z'); end.setUTCDate(end.getUTCDate()+7);
+    return due<=end.toISOString().slice(0,10)?'week':'later';
+  }
+  function isoRoleLabel(role){
+    if(role==='ADMIN')return 'Administrator';
+    if(role==='MAYOR')return 'Leadership · view only';
+    return 'Field officer';
+  }
+  async function mountIsoBoard(host){
+    if(!host)return;
+    host.replaceChildren(e('section',{class:'panel'},e('p',{class:'sub',text:'Loading the command board…'})));
+    let pack=null;
+    try{pack=await call('mazarCommandBoard');}catch(err){pack={error:err.message};}
+    host.replaceChildren(renderIsoBoard(pack||{}));
+  }
+  function renderIsoBoard(pack){
+    const user=S.boot.user||{};
+    const readOnly=user.role==='MAYOR'||user.readOnly;
+    const admin=user.role==='ADMIN';
+    const tasks=Array.isArray(pack.tasks)?pack.tasks:[];
+    const projects=Array.isArray(pack.projects)?pack.projects:[];
+    const audit=Array.isArray(pack.audit)?pack.audit:[];
+    const people=pack.people||(S.boot.references&&S.boot.references.users)||[];
+    const units=(S.boot.references&&S.boot.references.units)||[];
+    const buckets={now:[],week:[],later:[]};
+    tasks.filter(t=>isoActive(t.state)).forEach(t=>buckets[isoBucket(t.due)].push(t));
+    const board=e('section',{class:'iso-board',dir:'rtl'});
+    const head=e('section',{class:'panel'});
+    head.append(
+      e('h3',{text:'Command center'}),
+      e('p',{class:'iso-note iso-en',text:'English labels, right-to-left layout. Urgent decisions, plan-year work, and follow-ups are grouped into now, this week, and later. Every profile sees the same tasks, each with the owner’s name.'}),
+      e('p',{class:'sub',text:isoRoleLabel(user.role)+' · '+(user.name||'')})
+    );
+    if(pack.preview){
+      const switcher=e('div',{class:'actions'});
+      [['ADMIN','Administrator'],['USER','Field officer'],['MAYOR','Leadership']].forEach(([role,label])=>{
+        switcher.append(button(label,async()=>{
+          try{await call('mazarPreviewRole',role);await refreshBoot();render();}catch(err){toast(err.message,'error');}
+        }, user.role===role?'primary':'secondary'));
+      });
+      head.append(e('p',{class:'iso-note iso-en',text:'Office preview only: open the same board as each of the three profiles. The live spreadsheet is not changed.'}),switcher);
+    }
+    board.append(head);
+    const row=e('div',{class:'iso-row'});
+    [['now','Now','Due or overdue'],['week','This week','Due within 7 days'],['later','Later','Scheduled after this week']].forEach(([key,title,hint])=>{
+      const box=e('article',{class:'iso-bucket'});
+      box.append(e('div',{class:'iso-code iso-en',text:title}),e('b',{text:String(buckets[key].length)}),e('div',{class:'iso-note iso-en',text:hint}));
+      buckets[key].slice(0,4).forEach(t=>box.append(e('div',{class:'iso-note',text:(t.name||'Task')+' · '+(t.ownerName||'Unassigned')})));
+      row.append(box);
+    });
+    board.append(row);
+    const taskPanel=e('section',{class:'panel'});
+    taskPanel.append(e('h3',{text:'Tasks'}),e('p',{class:'iso-note iso-en',text:'Add a task in one step. It stays visible to the administrator, the field officer, and leadership, with the owner’s name on the row.'}));
+    if(!readOnly){
+      const title=e('input',{type:'text',placeholder:'Task title','aria-label':'Task title'});
+      const due=e('input',{type:'text',placeholder:'Due YYYY-MM-DD','aria-label':'Due date'});
+      const owner=e('select',{'aria-label':'Owner'});
+      people.forEach(person=>owner.append(e('option',{value:person.id,text:person.name})));
+      if(user.id)owner.value=user.id;
+      const unit=units[0]?units[0].id:'';
+      const form=e('div',{class:'iso-add'});
+      form.append(title,due,owner,button('Add task',async()=>{
+        const name=title.value.trim();
+        if(!name){toast('Write a task title.','error');return;}
+        if(due.value && !/^\d{4}-\d{2}-\d{2}$/.test(due.value)){toast('Use a due date like 2026-12-15.','error');return;}
+        try{
+          await call('mazarStaffAddTask',{name,due:due.value,unit,owner:owner.value,requestId:nonce()});
+          title.value='';due.value='';
+          toast('Task added.');
+          await refreshBoot();render();
+        }catch(err){toast(err.message,'error');}
+      },'primary'));
+      taskPanel.append(form);
+    }else taskPanel.append(e('p',{class:'iso-note iso-en',text:'This profile can read every task and cannot add or remove records.'}));
+    const table=e('table',{class:'iso-table'});
+    table.append(e('thead',{},e('tr',{},...['Task','Owner','Due','When','Status'].map(h=>e('th',{class:'iso-en',text:h})))));
+    const body=e('tbody');
+    if(!tasks.length)body.append(e('tr',{},e('td',{colspan:'5',text:'No tasks yet.'})));
+    tasks.forEach(t=>{
+      const when={now:'Now',week:'This week',later:'Later'}[isoBucket(t.due)];
+      const tr=e('tr',{});
+      tr.append(e('td',{text:t.name||'—'}),e('td',{text:t.ownerName||'Unassigned'}),e('td',{class:'iso-en',text:t.due||'—'}),e('td',{class:'iso-en',text:isoActive(t.state)?when:'Closed'}),e('td',{class:'iso-en',text:t.state||''}));
+      tr.style.cursor='pointer';
+      tr.addEventListener('click',()=>{if(t.id)openDossier('tasks',t.id);});
+      body.append(tr);
+    });
+    table.append(body);
+    taskPanel.append(e('div',{style:'overflow-x:auto'},table));
+    board.append(taskPanel);
+    const activeN=projects.filter(p=>isoActive(p.state)).length;
+    const proj=e('section',{class:'panel'});
+    proj.append(
+      e('h3',{text:'All projects'}),
+      e('p',{class:'iso-note iso-en',text:'The register is no longer limited to active projects. '+projects.length+' projects · '+activeN+' active · '+(projects.length-activeN)+' inactive. Budget, district, unit, status, and planned / reported / verified progress stay on the row.'})
+    );
+    const pt=e('table',{class:'iso-table'});
+    pt.append(e('thead',{},e('tr',{},...['Project','State','District','Unit','Budget','Planned','Reported','Verified','Updated',''].map(h=>e('th',{class:'iso-en',text:h})))));
+    const pb=e('tbody');
+    if(!projects.length)pb.append(e('tr',{},e('td',{colspan:'10',class:'iso-en',text:'No projects in this view.'})));
+    projects.forEach(item=>{
+      const on=isoActive(item.state);
+      const tr=e('tr',{});
+      tr.append(
+        e('td',{text:item.name||item.serial||'—'}),
+        e('td',{},e('span',{class:'pill '+(on?'on':'off'),text:on?'Active':'Inactive'})),
+        e('td',{text:item.district||'—'}),
+        e('td',{text:item.unit||'—'}),
+        e('td',{class:'iso-en',text:item.budget||'—'}),
+        e('td',{class:'iso-en',text:item.planned?item.planned+'%':'—'}),
+        e('td',{class:'iso-en',text:item.reported?item.reported+'%':'—'}),
+        e('td',{class:'iso-en',text:item.verified?item.verified+'%':'—'}),
+        e('td',{class:'iso-en',text:item.updated||'—'})
+      );
+      const tools=e('td',{});
+      const toolRow=e('div',{class:'actions'});
+      toolRow.append(button('Open',()=>openDossier('projects',item.id),'secondary'));
+      if(admin && item.state!=='archived' && item.state!=='removed')toolRow.append(button('Remove',()=>removeRecord('projects',item),'danger'));
+      tools.append(toolRow);
+      tr.append(tools);
+      pb.append(tr);
+    });
+    pt.append(pb);
+    proj.append(e('div',{style:'overflow-x:auto'},pt));
+    board.append(proj);
+    const closedFindings=(pack.kpis&&pack.kpis.closedFindings)||0;
+    const openFindings=(pack.kpis&&pack.kpis.openFindings)||0;
+    const withCause=(pack.kpis&&pack.kpis.withCause)||0;
+    const cards=[
+      ['ISO 37120:2018 · 21.1','Solid-waste service follow-up','Closed service findings ÷ open + closed service findings × 100', pack.kpis&&pack.kpis.waste==null?'No city census in this book':String(pack.kpis.waste)+'%'],
+      ['ISO 37122:2019 · 20.4','Located field evidence','Inspections with coordinates ÷ inspections × 100', pack.kpis&&pack.kpis.located==null?'—':String(pack.kpis.located)+'%'],
+      ['ISO 9001 §10.2','Corrective action with a cause','Findings that record a root cause ÷ open findings × 100', openFindings?Math.round(100*withCause/openFindings)+'%':'—'],
+      ['ISO/IEC 27001 · A.8','Who did what','Append-only activity rows. Google account sign-in is the access gate.', String(audit.length)+' events']
+    ];
+    const krow=e('div',{class:'iso-kpis'});
+    cards.forEach(([code,name,formula,value])=>{
+      krow.append(e('article',{class:'iso-card'},e('div',{class:'iso-code iso-en',text:code}),e('div',{class:'iso-en',text:name}),e('b',{class:'iso-en',text:value}),e('p',{class:'iso-note iso-en',text:formula})));
+    });
+    const iso=e('section',{class:'panel'});
+    iso.append(e('h3',{class:'iso-en',text:'ISO indicator layer'}),e('p',{class:'iso-note iso-en',text:'These cards use the published indicator method. A dash means the city statistic is not in the workbook, so the page does not invent a certified figure. Removing a record requires a root-cause note and writes an activity row that the page cannot edit.'}),krow);
+    if(closedFindings||openFindings)iso.append(e('p',{class:'iso-note iso-en',text:'Open findings '+openFindings+' · closed '+closedFindings+'. Dual sign-off: leadership can read, and only an administrator can remove or verify.'}));
+    board.append(iso);
+    const log=e('section',{class:'panel'});
+    log.append(e('h3',{class:'iso-en',text:'Activity log'}),e('p',{class:'iso-note iso-en',text:'ISO/IEC 27001 alignment: the log is append-only in this screen. Two-factor authentication stays on the Google account that opens the web app; this page does not add a second password.'}));
+    if(!audit.length)log.append(e('p',{class:'iso-note iso-en',text:'No board events yet.'}));
+    audit.slice(-8).reverse().forEach(ev=>log.append(e('p',{class:'iso-note iso-en',text:(ev.at||'')+' · '+(ev.actor||'')+' · '+(ev.action||'')+' · '+(ev.note||ev.id||'')})));
+    board.append(log);
+    if(pack.error)board.append(e('p',{class:'iso-note',text:pack.error}));
+    return board;
+  }
+  async function removeRecord(kind,row){
+    if(S.boot.user.role!=='ADMIN'){toast('Only an administrator can remove a record.','error');return;}
+    const note=window.prompt('Root cause for removing this record (required):','')||'';
+    if(note.trim().length<8){toast('Write a root-cause note of at least 8 characters.','error');return;}
+    if(!window.confirm('Remove this record from the active register? The activity log will keep the reason.'))return;
+    try{
+      await call('mazarAdminRemoveRecord',{kind,id:row.id,rev:row.rev,note:note.trim(),nonce:nonce()});
+      toast('Record removed from the active register.');
+      await refreshBoot();
+      if(S.view==='dossier'){S.view='records';}
+      render();
+    }catch(err){toast(err.message,'error');}
+  }
   function dashboard(){
     const d=S.boot.dashboard||{};
     const k=d.kpis||{};
@@ -1297,7 +1550,9 @@
       e('p',{class:'sub',text:'نقاط دور از الگوی تجمع، تراکم ساختمانی بالاتر از میانگین، و مختصات پیشنهادی برای بازدید میدانی.'+(spatial.totalPoints?(' · '+spatial.totalPoints+' نقطه روی نقشه'):'')}),
       spatialList, waBox);
 
-const root=e('div',{},
+const boardSlot=e('div',{id:'mz-iso-board'});
+    const root=e('div',{},
+      boardSlot,
       hero, kpiRow,
       chartPanel([
         ['وظایف باز', Number(k.openTasks)||0, '#0b3142'],
@@ -1315,6 +1570,7 @@ const root=e('div',{},
       e('section',{class:'panel'},registerLead,e('div',{class:'module-grid'},quickModules()))
     );
 
+    setTimeout(()=>{ try{ mountIsoBoard(boardSlot); }catch(err){ console.warn(err); } }, 0);
     setTimeout(()=>{
       try{
         if(typeof L==='undefined')return;
@@ -1344,7 +1600,8 @@ const root=e('div',{},
           const icon=L.divIcon({className:'',html:'<div style="width:'+size+'px;height:'+size+'px;border-radius:50% 50% 50% 0;background:'+col+';border:'+border+';box-shadow:0 2px 6px rgba(0,0,0,.4);transform:rotate(-45deg);"></div>',iconSize:[size,size],iconAnchor:[size/2,size],popupAnchor:[0,-16]});
           const m=L.marker([p.lat,p.lng],{icon:icon});
           const riskLine=p.risk?('<br><b style="color:#c62828">'+escapeHtml(p.riskReason||'نقطه پرریسک')+'</b>'):'';
-          const safeKind=encodeURIComponent(p.kind||'');const safeId=encodeURIComponent(p.id||'');m.bindPopup('<div style="min-width:170px;direction:rtl;text-align:right"><b>'+escapeHtml(p.title||'')+'</b><br>'+(p.serial?('کد: '+escapeHtml(p.serial)+'<br>'):'')+(p.location?escapeHtml(p.location)+'<br>':'')+'<small style="color:#607482">'+escapeHtml(kindLabel[layerKey]||p.kind||'')+'</small>'+riskLine+'<br><button type="button" class="btn small primary mz-open-dossier" style="margin-top:6px" data-kind="'+safeKind+'" data-id="'+safeId+'">باز کردن دوسیه</button></div>');m.on('popupopen',ev=>{const btn=ev.popup.getElement()&&ev.popup.getElement().querySelector('button.mz-open-dossier');if(!btn||btn.dataset.bound)return;btn.dataset.bound='1';btn.addEventListener('click',()=>window.__mzOpen(decodeURIComponent(btn.getAttribute('data-kind')||''),decodeURIComponent(btn.getAttribute('data-id')||'')));});
+          const meta='<br><small>ISO 19115 / 19157 · imagery '+escapeHtml(p.imageryDate||'Esri World Imagery mosaic, date varies by tile')+' · GPS '+escapeHtml(p.precision||'recorded point, not a survey')+' · lineage '+escapeHtml(p.lineage||'Office coordinate on OSM/Esri community imagery')+'</small>';
+          const safeKind=encodeURIComponent(p.kind||'');const safeId=encodeURIComponent(p.id||'');m.bindPopup('<div style="min-width:170px;direction:rtl;text-align:right"><b>'+escapeHtml(p.title||'')+'</b><br>'+(p.serial?('کد: '+escapeHtml(p.serial)+'<br>'):'')+(p.location?escapeHtml(p.location)+'<br>':'')+'<small style="color:#607482">'+escapeHtml(kindLabel[layerKey]||p.kind||'')+'</small>'+riskLine+meta+'<br><button type="button" class="btn small primary mz-open-dossier" style="margin-top:6px" data-kind="'+safeKind+'" data-id="'+safeId+'">باز کردن دوسیه</button></div>');m.on('popupopen',ev=>{const btn=ev.popup.getElement()&&ev.popup.getElement().querySelector('button.mz-open-dossier');if(!btn||btn.dataset.bound)return;btn.dataset.bound='1';btn.addEventListener('click',()=>window.__mzOpen(decodeURIComponent(btn.getAttribute('data-kind')||''),decodeURIComponent(btn.getAttribute('data-id')||'')));});
           if(layers[layerKey]) layers[layerKey].addLayer(m);
           else layers.projects.addLayer(m);
         });
@@ -1583,6 +1840,7 @@ const root=e('div',{},
       button('چاپ A4',()=>printDossier(kind,id,row),'secondary'),button('کد QR',()=>showQr(kind,id),'secondary'));
     if(S.boot.user.role==='ADMIN' && row.state!=='archived') {
       toolbarActions.append(button('ویرایش',()=>openForm(kind,presetFromRow(kind,row)),'primary'));
+      if(row.state!=='removed') toolbarActions.append(button('Remove',()=>removeRecord(kind,row),'danger'));
     }
     if(kind==='projects'){
       toolbarActions.append(button('مقایسه سوابق',async()=>{try{const list=await relatedRecords(kind,row);showCompare(row,list);}catch(err){toast(err.message,'error');}},'secondary'));

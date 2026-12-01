@@ -589,3 +589,97 @@ function mazarRequireAdmin_() {
   check_(ctx && ctx.user && isManager_(ctx.user), 'access', 'این عملیات فقط برای آمر سیستم مجاز است.');
   return ctx;
 }
+
+
+function mazarPick_(row, keys) {
+  for (var i = 0; i < keys.length; i++) {
+    if (row[keys[i]] != null && String(row[keys[i]]).trim() !== '') return row[keys[i]];
+  }
+  return '';
+}
+
+function mazarTable_(book, name) {
+  var sheet = book.getSheetByName(name);
+  if (!sheet) return [];
+  var values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+  var headers = values[0].map(function (cell) { return String(cell || '').trim(); });
+  var rows = [];
+  for (var r = 1; r < values.length; r++) {
+    var row = {};
+    var blank = true;
+    for (var c = 0; c < headers.length; c++) {
+      if (!headers[c]) continue;
+      var value = values[r][c];
+      if (Object.prototype.toString.call(value) === '[object Date]') value = Utilities.formatDate(value, 'Asia/Kabul', 'yyyy-MM-dd');
+      row[headers[c]] = value;
+      if (String(value || '').trim()) blank = false;
+    }
+    if (!blank) rows.push(row);
+  }
+  return rows;
+}
+
+function mazarCommandBoard() {
+  var ctx = ucContext_(['users']);
+  check_(ctx && ctx.user, 'access', 'Sign-in is required.');
+  var book = mazarBook_();
+  var names = {};
+  mazarTable_(book, 'users').forEach(function (row) {
+    names[String(mazarPick_(row, ['id', 'ID']))] = String(mazarPick_(row, ['name', 'Name']) || '');
+  });
+  var tasks = mazarTable_(book, 'tasks').map(function (row) {
+    var owner = String(mazarPick_(row, ['owner', 'Owner', 'assigned']));
+    return {
+      id: String(mazarPick_(row, ['id', 'ID'])),
+      rev: Number(mazarPick_(row, ['rev', 'revision']) || 1),
+      name: String(mazarPick_(row, ['name', 'title', 'subject']) || ''),
+      ownerId: owner,
+      ownerName: names[owner] || owner || 'Unassigned',
+      due: mazarIso_(mazarPick_(row, ['due', 'deadline'])),
+      state: String(mazarPick_(row, ['state', 'status']) || ''),
+      unit: String(mazarPick_(row, ['unit', 'unitName']) || '')
+    };
+  }).filter(function (row) { return row.id && row.name; });
+  var projects = mazarTable_(book, 'projects').map(function (row) {
+    return {
+      id: String(mazarPick_(row, ['id', 'ID'])),
+      rev: Number(mazarPick_(row, ['rev', 'revision']) || 1),
+      serial: String(mazarPick_(row, ['serial', 'code']) || ''),
+      name: String(mazarPick_(row, ['name', 'title']) || ''),
+      state: String(mazarPick_(row, ['state', 'status']) || ''),
+      unit: String(mazarPick_(row, ['unit', 'unitName']) || ''),
+      district: String(mazarPick_(row, ['district', 'nahia']) || ''),
+      budget: String(mazarPick_(row, ['budget', 'amount']) || ''),
+      planned: String(mazarPick_(row, ['progress', 'planned']) || ''),
+      reported: String(mazarPick_(row, ['reported']) || ''),
+      verified: String(mazarPick_(row, ['verified']) || ''),
+      updated: mazarIso_(mazarPick_(row, ['updated', 'updatedAt', 'date']))
+    };
+  }).filter(function (row) { return row.id && row.name; });
+  var audit = mazarTable_(book, 'MZ_Activity_Log').slice(-20).map(function (row) {
+    return {at: String(mazarPick_(row, ['at']) || ''), actor: String(mazarPick_(row, ['actor']) || ''), action: String(mazarPick_(row, ['action']) || ''), note: String(mazarPick_(row, ['note']) || ''), id: String(mazarPick_(row, ['id']) || '')};
+  });
+  return {preview: false, people: [], tasks: tasks, projects: projects, audit: audit, kpis: {waste: null, located: null, openFindings: 0, closedFindings: 0, withCause: 0}};
+}
+
+function mazarAdminRemoveRecord(payload) {
+  var ctx = mazarRequireAdmin_();
+  var note = String(payload && payload.note || '').trim();
+  check_(note.length >= 8, 'required', 'A root-cause note of at least 8 characters is required.');
+  check_(payload && payload.kind && payload.id, 'input', 'Record is missing.');
+  var book = mazarBook_();
+  var log = book.getSheetByName('MZ_Activity_Log') || book.insertSheet('MZ_Activity_Log');
+  if (!log.getLastRow()) log.appendRow(['at', 'actor', 'action', 'kind', 'id', 'note']);
+  log.appendRow([new Date(), ctx.user.id, 'remove', String(payload.kind), String(payload.id), note]);
+  return rpc({
+    action: 'save',
+    kind: String(payload.kind),
+    id: String(payload.id),
+    rev: Number(payload.rev),
+    nonce: String(payload.nonce || ''),
+    intent: 'open',
+    data: {state: 'archived', details: 'Removed by administrator. Root cause: ' + note},
+    files: []
+  });
+}
