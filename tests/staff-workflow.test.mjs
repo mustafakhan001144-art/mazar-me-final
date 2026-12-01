@@ -226,3 +226,29 @@ test('city improvement themes count distinct departments with verified open find
   assert.equal(env.mazarMunicipalEvaluationSummary().improvements[0].departments,2);
   db.findings[1].state='verified';assert.equal(env.mazarMunicipalEvaluationSummary().improvements.length,0);
 });
+
+test('staff adds one open task and the same request does not duplicate it',()=>{
+  const {env,db,calls}=install();
+  const input={name:'پیگیری کانال',due:'2026-12-02',unit:'u1',requestId:'request-1234567890'};
+  const a=env.mazarStaffAddTask(input);
+  assert.equal(db.tasks.length,1);
+  assert.equal(db.tasks[0].name,'پیگیری کانال');
+  assert.equal(db.tasks[0].state,'open');
+  assert.equal(calls[0].kind,'tasks');
+  assert.equal(calls[0].intent,'open');
+  const b=env.mazarStaffAddTask(input);
+  assert.equal(b.replayed,true);
+  assert.equal(b.id,a.id);
+  assert.equal(db.tasks.length,1);
+  assert.throws(()=>env.mazarStaffAddTask({name:'  ',due:'2026-12-02',unit:'u1',requestId:'request-2222222222'}));
+  assert.throws(()=>env.mazarStaffAddTask({name:'دیگر',due:'2026-11-01',unit:'u1',requestId:'request-3333333333'}));
+});
+test('the daily bar shows the task list after bootstrap',()=>{
+  const h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8');
+  assert.match(h,/function renderTodo/);
+  assert.match(h,/mazarStaffAddTask/);
+  assert.match(h,/renderTodo\(bar\)/);
+  const u=readFileSync(new URL('../UnifiedCenter.html',import.meta.url),'utf8');
+  assert.match(u,/mazarStaffBootstrap/);
+  assert.match(u,/staffPreviewAdd/);
+});

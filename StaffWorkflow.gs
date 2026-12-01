@@ -675,7 +675,7 @@ function mazarStaffBootstrap() {
   const forms = workflowHubRows_(ctx.book,'Inspection_Forms_Master').filter(f=>ctx.user.role!=='leadership'&&workflowHubCanCompleteForm_(ctx,f)).sort((a,b)=>String(b.Created_At).localeCompare(String(a.Created_At))).slice(0,100).map(f=>({serial:f.Form_Serial,target:f.Target_Entity,state:f.Status}));
   const tasks = mzStaffTaskRows_(ctx).map(t=>({id:t.id,rev:t.rev,name:t.name,unit:t.unit,due:t.due,state:taskState_(ctx.db,t,ctx.now.today),closed:terminal_(t)}));
   const templates=mzStaffCatalogue_(ctx.book);
-  return {today:ctx.now.today,user:{id:ctx.user.id,manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'},deskWeight:workflowHubSettings_(ctx.book).Evaluation_Desk_Weight||'',officePolicy:isManager_(ctx.user)?mzOfficePolicy_(workflowHubSettings_(ctx.book)):null,templates,templatesRev:digest_(JSON.stringify(templates)),units,projects,employees,forms,tasks};
+  return {today:ctx.now.today,user:{id:ctx.user.id,unit:ctx.user.unit||'',manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'},deskWeight:workflowHubSettings_(ctx.book).Evaluation_Desk_Weight||'',officePolicy:isManager_(ctx.user)?mzOfficePolicy_(workflowHubSettings_(ctx.book)):null,templates,templatesRev:digest_(JSON.stringify(templates)),units,projects,employees,forms,tasks};
 }
 
 function mazarStaffPrepare(input) {
@@ -844,6 +844,28 @@ function mazarStaffTask(id) {
   const ctx=mzStaffReadContext_(),task=getRow_(ctx.db,'tasks',String(id));
   check_(task&&readable_(ctx.db,ctx.user,'tasks',task),'access','پیگیری قابل دسترس نیست.');
   return {task,manager:isManager_(ctx.user),readOnly:!isManager_(ctx.user) && !(ctx.user.role!=='leadership' && (task.owner===ctx.user.id || task.createdBy===ctx.user.id || (ctx.user.role==='department' && task.unit===ctx.user.unit))),history:ctx.db.checks.filter(c=>c.task===task.id&&readable_(ctx.db,ctx.user,'checks',c)).map(c=>({id:c.id,date:c.date,summary:c.summary,state:c.stage})),closed:terminal_(task)};
+}
+
+function mazarStaffAddTask(input) {
+  return locked_(() => {
+    const ctx = mzStaffContext_(), data = input || {};
+    const name = workflowHubText_(data.name, 180);
+    check_(name, 'required', 'عنوان کار را بنویسید.');
+    const key = String(data.requestId || '');
+    check_(/^[A-Za-z0-9_-]{8,90}$/.test(key), 'input', 'شناسه درخواست معتبر نیست.');
+    const prior = (ctx.db.tasks || []).find(t => t.snapshot && t.snapshot.staffTodoKey === key);
+    if (prior) return {id: prior.id, replayed: true};
+    const due = data.due ? parseDate_(data.due) : '';
+    if (due) check_(due >= ctx.now.today, 'input', 'مهلت نمی‌تواند گذشته باشد.');
+    const unit = getRow_(ctx.db, 'units', String(data.unit || ctx.user.unit || ''));
+    check_(unit && unit.active !== 'no' && writable_(ctx.db, ctx.user, 'tasks', null) && (ctx.user.role !== 'department' || unit.id === ctx.user.unit), 'access', 'اداره مسئول معتبر نیست.');
+    const changes = [], env = mzStaffEnvironment_(ctx, changes);
+    const saved = mutation_(env, ctx.db, ctx.user, {action:'save', kind:'tasks', nonce:key, intent:'open', data:{name, unit:unit.id, owner:ctx.user.id, due, details:workflowHubText_(data.details, 1200)}}).row;
+    const row = getRow_(ctx.db, 'tasks', saved.id);
+    row.snapshot = {...(row.snapshot || {}), staffTodoKey:key};
+    batch_(ctx.config, ctx.indexes, changes);
+    return {id: row.id};
+  });
 }
 
 function mazarStaffFollow(input) {
