@@ -1269,7 +1269,7 @@
     const tasks=Array.isArray(pack.tasks)?pack.tasks:[];
     const projects=Array.isArray(pack.projects)?pack.projects:[];
     const audit=Array.isArray(pack.audit)?pack.audit:[];
-    const people=pack.people||(S.boot.references&&S.boot.references.users)||[];
+    const people=(pack.people&&pack.people.length)?pack.people:((S.boot.references&&S.boot.references.users)||[]);
     const units=(S.boot.references&&S.boot.references.units)||[];
     const buckets={now:[],week:[],later:[]};
     tasks.filter(t=>isoActive(t.state)).forEach(t=>buckets[isoBucket(t.due)].push(t));

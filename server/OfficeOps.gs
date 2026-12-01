@@ -660,7 +660,12 @@ function mazarCommandBoard() {
   var audit = mazarTable_(book, 'MZ_Activity_Log').slice(-20).map(function (row) {
     return {at: String(mazarPick_(row, ['at']) || ''), actor: String(mazarPick_(row, ['actor']) || ''), action: String(mazarPick_(row, ['action']) || ''), note: String(mazarPick_(row, ['note']) || ''), id: String(mazarPick_(row, ['id']) || '')};
   });
-  return {preview: false, people: [], tasks: tasks, projects: projects, audit: audit, kpis: {waste: null, located: null, openFindings: 0, closedFindings: 0, withCause: 0}};
+  var people = mazarTable_(book, 'users').map(function (row) {
+    var id = String(mazarPick_(row, ['id', 'ID']) || '');
+    var name = String(mazarPick_(row, ['name', 'Name']) || '');
+    return id && name ? {id: id, name: name} : null;
+  }).filter(Boolean);
+  return {preview: false, people: people, tasks: tasks, projects: projects, audit: audit, kpis: {waste: null, located: null, openFindings: 0, closedFindings: 0, withCause: 0}};
 }
 
 function mazarAdminRemoveRecord(payload) {
