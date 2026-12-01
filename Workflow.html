@@ -1423,9 +1423,9 @@ var MZCAL = (function () {
     });
     const nodes=[el('strong','فهرست کار'),el('p','کارهای باز همین حساب.',{class:'mz-staff-muted'}),list];
     if(!boot.user.readOnly){
-      const name=input('text'), due=input('date',boot.today||'');
+      const name=input('text'), due=input('text','');
       name.setAttribute('aria-label','عنوان کار');
-      name.placeholder='عنوان کار';
+      name.placeholder='عنوان کار';due.placeholder='مهلت 2026-12-15';
       const add=button('افزودن به فهرست کار',async()=>{
         if(add.disabled)return;
         add.disabled=true; msg.textContent='';
