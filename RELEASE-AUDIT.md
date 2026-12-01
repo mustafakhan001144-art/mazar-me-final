@@ -1,0 +1,40 @@
+# Municipal M&E release evidence
+
+## Source and data reconciliation
+
+The release descends from merged main 9ea192a864664b6e09b777eeb1d7915b73625f5d. The recovered archive SHA-256 is 054b9ccbd5f6a6085cf04d4077ea62cbfd536a42334695d147687485308b3843. Its 39 runtime files matched between exported HEAD and Version 69. The release builder starts from all 39 files. It overlays eight runtime files, preserves the manifest, and excludes local clasp bindings.
+
+The workbook identified by OfficeOps was read through Google Sheets. It contained 43 tabs. All 26 canonical table headers and all 12 registered workflow headers matched the source column order. The five other tabs are Form Responses 1, inbox, form_questions, MZ_FieldForms and MZ_FieldFormEvents. ME_Evaluations was absent at inspection. The supplied manager-only setup adds that register and checks its seven headers. No operational sheet or row was changed during verification.
+
+A bounded read of the primary-key columns for all 38 registered tables found no duplicate populated keys. Checks of project/unit/owner, activity/plan/unit, inspection/unit/project, finding/unit/inspection/project, check/task, decision/meeting, receipt/request, issued form/unit/inspection, answer/serial, instruction/authority/decision/task and CAPA/finding found no dangling nonblank references among columns present. Blank identifiers, embedded historical JSON and legacy nonregistered tabs require other checks. No production record contents are included here.
+
+## Implementation and verification
+
+| Operation | Implemented behavior | Evidence |
+| --- | --- | --- |
+| Staff print and entry | One shared checklist interface in both shells. Ordered, issued questions and serial preserved. Missing required documents may be recorded without a fictitious document reference. Changed submission retries return a conflict. | Form-generation, browser-script, replay and canonical writer tests |
+| Department and period | Unique parent by department, type and exact dates. Manager selects desk/field applicability and weights. Issuance freezes criteria and the period weight. Stage-specific questions stay in their original order. | Stage isolation and historical weight tests |
+| Combined performance | Full eligible question set and complete evidence required for each scored stage. Score uses the manager's desk weight, field complement and two-decimal rounding. Legacy records without evidence or a policy show no composite. | Zero, missing proof, incompatible scope, repeated visits, policy conflict and rounding tests |
+| Repeated visits | A manager can select the two source forms used for a score. Issuing another active form invalidates that selection. The individual visits remain visible and printable. | Source-selection expiry and cancelled-visit tests |
+| Findings and corrective work | A repeated observation can link to one existing, open finding in the same unit. The canonical writer creates the task. The expert appends a recheck and the manager closes the source and task. Both linked form histories resolve the task. | Full program exercised from issue through manager closure with simulated Sheets, Drive and identities |
+| Department trends | Show the previous eligible period under the same criteria, duration and weight. City comparison groups units by exact period, criterion fingerprint and weight. | Comparison rules inspected, source score tests passed. Browser acceptance of the city report remains open |
+| Risk and improvement | Prioritize urgent, overdue and repeated open findings. Display the reasons. Suggest joint review only when multiple departments have open, manager-verified findings against the same issued question. | Queue ordering, closed-case exclusion and distinct-unit tests |
+| Executive reports | Printable department reports show individual serials, evidence coverage, scoring sources and combined score. Executive report includes the selected comparison group, priority findings and recurring issues. | Official shared header retained. One field-form specimen rendered and decoded |
+| Authorization | Restricted legacy instruction/CAPA mutations and cancellations, authority dossier and list scope, map lookups, WhatsApp setup information and daily worker entry. Manager-only analytics avoid treating partial staff visibility as complete. | Canonical role checks, role-denial tests and trigger-authentication tests. Real Google sessions outstanding |
+| Atomic writes | Authority registration stages the parent letter, clauses, decisions, tasks, audit and source fingerprint in one Sheets batch. Identical retries resolve the original bundle. | Assembled writer test for success, replay and conflict |
+| Diagnostics and recovery | Manager integrity screen counts broken canonical and supplemental links. Daily trigger installer reuses its existing trigger. Delivery records ambiguous mail attempts. Review restore preserves supplemental values and copies evidence. | Fault fixture, checksum rejection, evidence byte/type readback, supplemental-sheet restore and demo notification suppression |
+| Packaging | CI runs repository tests. Complete release assembled from the verified baseline. Source comparison fails on a changed runtime file. | Rebuild, comparison, regression transcript and per-file manifest in package |
+
+The 62 repository tests include historical regressions, synthetic browser interaction and new policy cases. The additional assembled-runtime harness loads all 26 server files together and runs the actual account, mutation, analytical and restore routines with service adapters. Its public-function inventory identifies the file defining each callable name. A function inventory alone does not establish the authorization of every call path.
+
+The field-form print test used a local Qt WebEngine renderer with a synthetic municipal test record and a reserved example.com target. It called the real staff print entry, loaded both official logo images, rendered a single A4 page and decoded the main and receipt QR independently from the rasterized PDF. This exercises the code and print layout for one question. Handset authentication, physical printer margins, long forms, production fonts and all report variants remain to be checked.
+
+## Remaining release gates and limitations
+
+- The supplied Version 69 baseline was verified locally. The active deployment/version mapping, script properties, current HEAD, installed triggers owned by each Google account and past delivery outcomes require owner access. The Apps Script manifest permits public citizen routes and executes as deployer. Verify invited and anonymous identities in separate Google sessions.
+- Live Google service atomicity, concurrency under load, quota use, a genuine backup restore, preservation of account access and real handset scanning need an isolated Google deployment and test accounts. Use the ordered rehearsal in RELEASE.md. No real notifications were sent.
+- Physical judgments, violations, weights and corrective decisions require municipal authority. The code does not assign a default desk weight. Historical forms without frozen criteria cannot contribute a comparable composite.
+- Template administration covers questions, stages, criteria weights, document requirements, hints and forms. A generalized editor for arbitrary risk formulas, report layouts and organization-wide schedules is outside the implemented controls. Managers can set the repeat-observation and multi-department thresholds, choose report sections and title, and recover earlier question sets from the audit history beginning with their first catalogue save on this release.
+- A complete manual walkthrough of every historical wizard and button, every legacy writer's interruption behavior and the complete permission matrix across Google accounts remains outstanding. The package is suitable for isolated acceptance testing. Production certification remains open.
+
+See RELEASE.md for staging, cutover, trigger reconciliation and rollback of both the staff version and project HEAD.

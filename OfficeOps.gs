@@ -8,7 +8,7 @@ var MAZAR_BOOK_ID_ = '1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI';
 
 function mazarBook_() {
   var config = config_();
-  check_(config.book === MAZAR_BOOK_ID_, 'setup', 'شناسه بانک عملیاتی با تنظیمات سیستم مطابقت ندارد.');
+  check_(config.mode === 'demo' ? !!config.book && config.book !== MAZAR_BOOK_ID_ : config.book === MAZAR_BOOK_ID_, 'setup', 'شناسه بانک عملیاتی با تنظیمات سیستم مطابقت ندارد.');
   return SpreadsheetApp.openById(config.book);
 }
 
@@ -31,6 +31,7 @@ function mazarOfficeHealth() {
   return {
     ok: missing.filter(function (name) { return name !== 'inbox'; }).length === 0,
     release: MAZAR_RELEASE_,
+    triggers: mazarTriggerInventory_(),
     bookId: book.getId(),
     bookName: book.getName(),
     bookUrl: book.getUrl(),
@@ -118,21 +119,45 @@ function mazarInstallOfficeTriggers() {
 
 function installMazarDailyNotices() {
   mazarRequireAdmin_();
-  var handlers = ['mazarDailyOfficeNotices'];
-  ScriptApp.getProjectTriggers().forEach(function (trigger) {
-    if (handlers.indexOf(trigger.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(trigger);
+  return locked_(function(){
+    var existing=ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()==='mazarDailyOfficeNotices';});
+    if(existing.length>1)throw new Error('چند محرک برای اطلاع روزانه موجود است؛ محرک‌های مالک را بررسی کنید.');
+    if(existing.length===1)return {ok:true,existing:true};
+    ScriptApp.newTrigger('mazarDailyOfficeNotices')
+      .timeBased()
+      .atHour(8)
+      .nearMinute(0)
+      .everyDays(1)
+      .inTimezone('Asia/Kabul')
+      .create();
+    return {ok: true, hour: 8, zone: 'Asia/Kabul'};
   });
-  ScriptApp.newTrigger('mazarDailyOfficeNotices')
-    .timeBased()
-    .atHour(8)
-    .nearMinute(0)
-    .everyDays(1)
-    .inTimezone('Asia/Kabul')
-    .create();
-  return {ok: true, hour: 8, zone: 'Asia/Kabul'};
 }
 
-function mazarDailyOfficeNotices() {
+function mazarTriggerInventory_(){
+  var counts={};
+  ScriptApp.getProjectTriggers().forEach(function(t){
+    var name=t.getHandlerFunction();
+    counts[name]=(counts[name]||0)+1;
+  });
+  var props=PropertiesService.getScriptProperties();
+  return {accountScope:'current installer',counts:counts,
+    duplicates:Object.keys(counts).filter(function(k){return counts[k]>1;}),
+    noticeAttempt:props.getProperty('mazarNoticeAttempt')||'',
+    noticeCompleted:props.getProperty('mazarNoticeDay')||''};
+}
+
+function mazarDailyOfficeNotices(event) {
+  var installed = event && event.triggerUid && ScriptApp.getProjectTriggers().some(function(trigger){
+    return trigger.getHandlerFunction()==='mazarDailyOfficeNotices' && String(trigger.getUniqueId())===String(event.triggerUid);
+  });
+  if(!installed)mazarRequireAdmin_();
+  var config=config_();
+  if(config.mode!=='live')return {ok:true,skipped:true};
+  return locked_(mazarDeliverDailyNotices_);
+}
+
+function mazarDeliverDailyNotices_() {
   var today = Utilities.formatDate(new Date(), 'Asia/Kabul', 'yyyy-MM-dd');
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('mazarNoticeDay') === today) return {ok: true, skipped: true};
@@ -154,6 +179,10 @@ function mazarDailyOfficeNotices() {
   }
   var admins = mazarAdminEmails_(book);
   if (!admins.length) return {ok: false, message: 'ایمیل آمر در برگه users پیدا نشد.'};
+  // An interrupted provider call has an unknown outcome. Hold the same day's
+  // retry until the manager reconciles delivery against the sent-mail record.
+  if(props.getProperty('mazarNoticeAttempt')===today)return {ok:false,needsReview:true};
+  props.setProperty('mazarNoticeAttempt',today);
   MailApp.sendEmail({
     to: admins.join(','),
     subject: 'پیگیری‌های معوق شاروالی مزارشریف · ' + today,
@@ -529,6 +558,7 @@ function mazarReceiveWhatsAppPost_(e) {
 }
 
 function mazarSendWhatsApp_(text) {
+  if(config_().mode!=='live')return false;
   text = String(text || '').trim();
   if (!text) return false;
   var props = PropertiesService.getScriptProperties();

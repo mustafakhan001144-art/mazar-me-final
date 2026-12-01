@@ -2,6 +2,8 @@
 from pathlib import Path
 import hashlib, json, sys, zipfile
 
+if not __debug__:
+    raise RuntimeError("Run with Python checks enabled")
 archive, output = map(Path, sys.argv[1:])
 repo = Path(__file__).resolve().parents[1]
 assert hashlib.sha256(archive.read_bytes()).hexdigest() == '054b9ccbd5f6a6085cf04d4077ea62cbfd536a42334695d147687485308b3843', 'Unexpected recovery archive'
@@ -14,15 +16,16 @@ with zipfile.ZipFile(archive) as z:
         data = z.read(name)
         assert data == z.read('VERSION_69'+chr(92)+filename)
         (output/filename).write_bytes(data)
-for src, dest in [('StaffWorkflow.gs','StaffWorkflow.js'),('OfficeOps.gs','OfficeOps.js'),('UnifiedCenter.html','UnifiedCenter.html'),('Workflow.html','Workflow.html')]:
-    (output/dest).write_bytes((repo/src).read_bytes())
-for filename, pairs in {
-    'MazarProductionCore.js':[("out('WorkflowHub'", "out('Workflow'")],
-    'WorkflowHubServer.js':[("ctx.user.role === 'leadership' || workflowHubCanCompleteForm_(ctx,form)", "ctx.user.role !== 'leadership' && workflowHubCanCompleteForm_(ctx,form)"),("workflowHubCanCompleteForm_(ctx, form) || ctx.user.role === 'leadership'", "ctx.user.role !== 'leadership' && workflowHubCanCompleteForm_(ctx, form)")]
-}.items():
-    p=output/filename
-    s=p.read_text(encoding='utf-8')
-    for old,new in pairs:
-        assert s.count(old)==1, 'Recovered source drift'
-        s=s.replace(old,new)
-    p.write_bytes(s.encode())
+overlays = {
+    'StaffWorkflow.gs': 'StaffWorkflow.js',
+    'OfficeOps.gs': 'OfficeOps.js',
+    'UnifiedCenter.html': 'UnifiedCenter.html',
+    'Workflow.html': 'Workflow.html',
+    **{f'server/{name}.gs': f'{name}.js' for name in (
+        'MazarProductionCore', 'WorkflowHubServer', 'MazarGeoMaps', 'MazarNotifySpatial'
+    )},
+}
+for src, dest in overlays.items():
+    if not (output / dest).is_file():
+        raise ValueError('Missing recovered source ' + dest)
+    (output / dest).write_bytes((repo / src).read_bytes())
