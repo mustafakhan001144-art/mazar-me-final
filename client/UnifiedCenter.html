@@ -667,6 +667,28 @@
   function dispatch(name,args){
     var data=load();
     if(name==='mazarCommandBoard')return commandBoard_(data);
+    if(name==='mazarEvalSettings')return data.evalSettings || null;
+    if(name==='mazarEvalSaveSettings'){
+      if(userOf(data).role!=='ADMIN')throw new Error('فقط آمر می‌تواند تنظیمات را تغییر دهد.');
+      data.evalSettings = args[0]||{};
+      data.audit = data.audit||[];
+      data.audit.push({at:new Date().toISOString(),actor:userOf(data).name,action:'eval-settings',note:'تنظیم فهرست‌های ارزیابی'});
+      save(data);
+      return {ok:true};
+    }
+    if(name==='mazarEvalCreateRequest'){
+      var user=userOf(data);
+      if(user.readOnly)throw new Error('این حساب فقط مشاهده می‌کند.');
+      var body=args[0]||{};
+      if(!body.source||!body.period)throw new Error('اداره و دوره لازم است.');
+      var serial=nextSerial(data,'REQ');
+      var row={id:'REQ-'+serial.slice(-4),kind:'letters',serial:serial,title:'درخواست اسناد '+body.source+' / '+body.period,state:'draft',date:isoShift(0),due:'',unit:body.source,details:String(body.note||'')+'\nاسناد: '+(body.docs||[]).join(', '),rev:1,files:[]};
+      data.records.unshift(row);
+      data.audit=data.audit||[];
+      data.audit.push({at:new Date().toISOString(),actor:user.name,action:'eval-request',id:row.id,note:row.title});
+      save(data);
+      return {id:row.id,serial:serial};
+    }
     if(name==='mazarPreviewRole'){var role=String(args[0]||'');if(['ADMIN','USER','MAYOR'].indexOf(role)<0)throw new Error('Unknown profile');data.role=role;save(data);return {ok:true};}
     if(name==='mazarAdminRemoveRecord'){return staffPreviewRemove(data,args[0]||{});}
     if(name==='mazarStaffBootstrap')return staffPreviewBoot(data);
@@ -989,6 +1011,142 @@
   function currentTitle(){if(S.view==='dashboard')return ['داشبورد اجرایی','اولویت‌های امروز، کارهای باز و شاخص‌های اصلی در یک صفحه.'];if(S.view==='admin')return ['مدیریت سیستم','کاربران، واحدها و فهرست‌های پایه فقط برای مدیر سیستم.'];const g=groupOf(S.group);return [g?g.label:'ثبت‌ها','ثبت، جست‌وجو و پیگیری معلومات مرتبط در یک مسیر.'];}
   function render(){const [title,desc]=currentTitle();app.replaceChildren(header(),nav(),e('main',{},e('div',{class:'toolbar'},e('div',{class:'page-title'},e('h2',{text:title}),e('p',{text:desc})),searchBox()),viewNode()));}
   function header(){const role=S.boot.user.role==='ADMIN'?'مدیر سیستم / آمر':S.boot.user.role==='MAYOR'?'مقام رهبری · فقط مشاهده':'کاربر ثبت و پیگیری';return e('header',{class:'mast'},e('div',{class:'brand'},e('div',{class:'seal',text:'◆'}),e('div',{},e('h1',{text:'شاروالی شهر مزار شریف · آمریت نظارت و ارزیابی'}),e('p',{text:'مرکز عملیات، ثبت اسناد، پیگیری و نظارت ساحوی'}))),e('div',{class:'identity'},e('b',{text:S.boot.user.name||'کاربر مجاز'}),e('span',{text:role+' · '+S.boot.today})));}
+
+  const EVAL_DEFAULTS = {
+    districts: [
+      {id:'N01',name:'ناحیه ۱'},{id:'N02',name:'ناحیه ۲'},{id:'N03',name:'ناحیه ۳'},{id:'N04',name:'ناحیه ۴'},
+      {id:'N05',name:'ناحیه ۵'},{id:'N06',name:'ناحیه ۶'},{id:'N07',name:'ناحیه ۷'},{id:'N08',name:'ناحیه ۸'},
+      {id:'N09',name:'ناحیه ۹'},{id:'N10',name:'ناحیه ۱۰'},{id:'N11',name:'ناحیه ۱۱'},{id:'N12',name:'ناحیه ۱۲'}
+    ],
+    periods: [
+      {id:'1405-Q1',name:'ربع اول ۱۴۰۵'},{id:'1405-Q2',name:'ربع دوم ۱۴۰۵'},{id:'1405-Q3',name:'ربع سوم ۱۴۰۵'},{id:'1405-Q4',name:'ربع چهارم ۱۴۰۵'}
+    ],
+    dueDays: [
+      {id:'2',name:'۲ روز'},{id:'3',name:'۳ روز'},{id:'5',name:'۵ روز'},{id:'7',name:'۷ روز'},{id:'custom',name:'تاریخ مشخص'}
+    ],
+    sources: [
+      {id:'ENG',name:'مدیریت انجنیری و امور تخنیکی'},{id:'UPL',name:'پلان‌گذاری شهری'},{id:'BLD',name:'تنظیم ساختمان‌ها'},
+      {id:'PRC',name:'تدارکات و قراردادها'},{id:'CLN',name:'آمریت تنظیف'},{id:'GRN',name:'بخش سرسبزی'},
+      {id:'MKT',name:'تنظیم مارکیت‌ها'},{id:'INF',name:'سرک‌ها، کانال‌ها و تأسیسات'},{id:'FIN',name:'مالی و حسابی'},
+      {id:'REV',name:'عواید'},{id:'EST',name:'املاک و اجاره‌ها'},{id:'TAX',name:'کمیته تکس و ویزه'},
+      {id:'HRA',name:'منابع بشری و امور اداری'},{id:'PLN',name:'پلان و پالیسی'},{id:'GOV',name:'حاکمیت شهری و شکایات'},
+      {id:'AUD',name:'تفتیش داخلی'},{id:'ARC',name:'آرشیف و مراسلات'},{id:'MAY',name:'مقام و دفتر شاروال'},{id:'ME',name:'آمریت نظارت و ارزیابی'}
+    ],
+    docTypes: [
+      {id:'maktob',name:'مکتوب رسمی'},{id:'excel',name:'فایل Excel (کپی نرم)'},
+      {id:'pdf',name:'PDF امضاشده'},{id:'photo',name:'عکس با تاریخ/GPS'},{id:'drawing',name:'نقشه / DWG / KML'}
+    ]
+  };
+  async function loadEvalSettings(){
+    try{
+      const s = await call('mazarEvalSettings');
+      if(s && s.districts) return s;
+    }catch(err){}
+    return JSON.parse(JSON.stringify(EVAL_DEFAULTS));
+  }
+  function evaluationCentre(){
+    const admin = S.boot.user.role === 'ADMIN';
+    const body = e('div',{class:'module-grid'});
+    const actions = [
+      ['درخواست اسناد','انتخاب اداره و دوره، پیش‌نویس مکتوب و قالب Excel', () => evalRequest()],
+      ['ثبت معلومات','وارد کردن یا واردسازی معلومات دریافتی', () => { S.view='group'; S.group='documents'; render(); }],
+      ['ارزیابی دفتری','مقایسه هدف، گزارش و شکاف‌ها', () => { toast('ارزیابی دفتری از ثبت‌های موجود استفاده می‌کند.'); S.view='group'; S.group='projects'; render(); }],
+      ['بازدید ساحوی','چاپ فورم، QR و ثبت شواهد', () => { document.getElementById('mz-staff-print') ? document.getElementById('mz-staff-print').click() : toast('از نوار گردش‌کار روزانه استفاده کنید.'); }],
+      ['نمرات و تحلیل','نمره فقط از شواهد تأییدشده', () => municipalSummary()],
+      ['یافته‌ها و پیگیری','ثبت یافته و یک پیگیری فعال', () => { S.view='group'; S.group='service'; render(); }]
+    ];
+    actions.forEach(([title, hint, fn]) => {
+      const card = e('article',{class:'panel',style:'cursor:pointer'});
+      card.append(e('h3',{text:title}), e('p',{class:'sub',text:hint}));
+      card.addEventListener('click', fn);
+      body.append(card);
+    });
+    const tools = e('div',{class:'actions',style:'margin-bottom:10px'});
+    if(admin) tools.append(button('تنظیم فهرست‌ها و دوره‌ها', evaluationSettings, 'primary'));
+    tools.append(button('فهرست ادارات', departmentDirectory, 'secondary'));
+    openModal('مرکز ارزیابی و بهبود شهری', tools, e('p',{class:'sub',text:'شش عمل روی همان ثبت‌ها، مکاتیب و بازدیدهای موجود. فهرست‌ها از تنظیمات آمر خوانده می‌شوند.'}), body);
+  }
+  async function evaluationSettings(){
+    if(S.boot.user.role !== 'ADMIN'){ toast('فقط آمر می‌تواند تنظیمات را تغییر دهد.','error'); return; }
+    const s = await loadEvalSettings();
+    const d = e('div');
+    function listEditor(key, label){
+      const box = e('section',{class:'panel'});
+      box.append(e('h3',{text:label}));
+      const rows = e('div');
+      function draw(){
+        rows.replaceChildren();
+        (s[key]||[]).forEach((item, i) => {
+          const id = e('input',{type:'text',value:item.id,'aria-label':'شناسه'});
+          const name = e('input',{type:'text',value:item.name,'aria-label':'نام'});
+          id.style.width = name.style.width = '140px';
+          id.oninput = () => item.id = id.value.trim();
+          name.oninput = () => item.name = name.value.trim();
+          const row = e('div',{class:'actions'});
+          row.append(id, name, button('حذف', () => { s[key].splice(i,1); draw(); }, 'danger'));
+          rows.append(row);
+        });
+      }
+      draw();
+      box.append(rows, button('افزودن', () => { s[key] = s[key]||[]; s[key].push({id:'',name:''}); draw(); }, 'secondary'));
+      return box;
+    }
+    d.append(
+      listEditor('districts','نواحی (N01–N12)'),
+      listEditor('periods','دوره‌های ارزیابی'),
+      listEditor('dueDays','مهلت درخواست'),
+      listEditor('sources','منابع / ادارات'),
+      listEditor('docTypes','نوع سند')
+    );
+    const save = button('ذخیره تنظیمات', async () => {
+      try{
+        await call('mazarEvalSaveSettings', s);
+        toast('تنظیمات ذخیره شد.');
+        openModal('مرکز ارزیابی و بهبود شهری');
+        evaluationCentre();
+      }catch(err){ toast(err.message,'error'); }
+    }, 'primary');
+    openModal('تنظیم فهرست‌ها و دوره‌های ارزیابی', d, e('div',{class:'form-foot'}, save));
+  }
+  async function evalRequest(){
+    const s = await loadEvalSettings();
+    const unit = e('select',{'aria-label':'اداره'});
+    (s.sources||[]).forEach(x => unit.append(e('option',{value:x.id,text:x.name})));
+    const district = e('select',{'aria-label':'ناحیه'});
+    (s.districts||[]).forEach(x => district.append(e('option',{value:x.id,text:x.name})));
+    const period = e('select',{'aria-label':'دوره'});
+    (s.periods||[]).forEach(x => period.append(e('option',{value:x.id,text:x.name})));
+    const due = e('select',{'aria-label':'مهلت'});
+    (s.dueDays||[]).forEach(x => due.append(e('option',{value:x.id,text:x.name})));
+    const docs = e('div');
+    (s.docTypes||[]).forEach(x => {
+      const c = e('input',{type:'checkbox',value:x.id});
+      docs.append(e('label',{}, c, ' ', x.name));
+    });
+    const note = e('textarea',{placeholder:'اسناد دقیق مورد نیاز'});
+    const form = e('div',{class:'grid'});
+    form.append(
+      e('label',{},'اداره / منبع', unit),
+      e('label',{},'ناحیه', district),
+      e('label',{},'دوره', period),
+      e('label',{},'مهلت', due),
+      e('div',{}, e('strong',{text:'نوع سند'}), docs),
+      e('label',{},'شرح', note)
+    );
+    const go = button('ایجاد پیش‌نویس مکتوب', async () => {
+      const chosen = [...docs.querySelectorAll('input:checked')].map(c => c.value);
+      try{
+        const r = await call('mazarEvalCreateRequest', {
+          source: unit.value, district: district.value, period: period.value,
+          due: due.value, docs: chosen, note: note.value, nonce: nonce()
+        });
+        toast('درخواست ثبت شد: ' + (r.serial || r.id || ''));
+        openModal('مرکز ارزیابی و بهبود شهری');
+        evaluationCentre();
+      }catch(err){ toast(err.message,'error'); }
+    }, 'primary');
+    openModal('درخواست اسناد', form, e('div',{class:'form-foot'}, go));
+  }
   function departmentDirectory(){
     const units=S.boot.references.units||[];
     const list=e('div',{class:'module-grid'});
@@ -1110,7 +1268,7 @@
       openModal(unit.name,button('فهرست ادارات',departmentDirectory),content);
     }catch(err){toast(err.message,'error');}
   }
-  function nav(){const items=[['dashboard','داشبورد'],...S.boot.groups.map(g=>[g.id,g.label])];if(S.boot.user.role==='ADMIN')items.push(['admin','مدیریت سیستم']);return e('nav',{class:'nav'},items.map(([id,name])=>button(name,()=>{S.view=id==='dashboard'||id==='admin'?id:'group';S.group=id==='dashboard'||id==='admin'?null:id;S.kind=null;S.records=[];render();if(S.view==='dashboard')loadDashboardAsync();},(S.view===id||(S.view==='group'&&S.group===id))?'active':''),button('مرکز ارزیابی و بهبود شهری',departmentDirectory,'secondary'),button('اسکن QR',()=>openQrScanner(),'primary'),button('فورم‌ها و چک‌لیست‌ها',()=>{if(window.MZSTAFF)window.MZSTAFF.open('hub');},'secondary'),button('گردش‌کار تکمیلی',()=>{window.location.assign((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1');},'secondary')));}
+  function nav(){const items=[['dashboard','داشبورد'],...S.boot.groups.map(g=>[g.id,g.label])];if(S.boot.user.role==='ADMIN')items.push(['admin','مدیریت سیستم']);return e('nav',{class:'nav'},items.map(([id,name])=>button(name,()=>{S.view=id==='dashboard'||id==='admin'?id:'group';S.group=id==='dashboard'||id==='admin'?null:id;S.kind=null;S.records=[];render();if(S.view==='dashboard')loadDashboardAsync();},(S.view===id||(S.view==='group'&&S.group===id))?'active':''),button('مرکز ارزیابی و بهبود شهری',evaluationCentre,'secondary'),button('اسکن QR',()=>openQrScanner(),'primary'),button('فورم‌ها و چک‌لیست‌ها',()=>{if(window.MZSTAFF)window.MZSTAFF.open('hub');},'secondary'),button('گردش‌کار تکمیلی',()=>{window.location.assign((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1');},'secondary')));}
   function searchBox(){const input=e('input',{type:'search',placeholder:'جست‌وجو با کد داخلی، شماره مکتوب یا موضوع'});if(S.query)input.value=S.query;const run=async()=>{const q=input.value.trim();S.query=q;if(q.length<2){toast('حداقل دو حرف یا رقم وارد کنید.','error');return;}try{const result=await call('unifiedCenterSearch',q);S.records=Array.isArray(result)?result:(result&&result.rows)||[];S.kind=null;S.view='search';renderResults(`نتایج جست‌وجو برای «${q}»`);}catch(err){toast(err.message,'error');}};input.addEventListener('keydown',ev=>{if(ev.key==='Enter')run();});return e('div',{class:'search'},input,button('جست‌وجو',run,'primary'));}
   function viewNode(){if(S.view==='dashboard')return dashboard();if(S.view==='admin')return adminPanel();if(S.view==='search'||S.view==='records')return resultsPanel();return groupPanel();}
   function kindLabelOf(kind){

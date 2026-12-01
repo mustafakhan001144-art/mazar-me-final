@@ -688,3 +688,35 @@ function mazarAdminRemoveRecord(payload) {
     files: []
   });
 }
+
+
+function mazarEvalSettings() {
+  var ctx = ucContext_(['users']);
+  check_(ctx && ctx.user, 'access', 'ورود لازم است.');
+  var raw = PropertiesService.getScriptProperties().getProperty('mazarEvalSettings');
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (err) { return null; }
+}
+
+function mazarEvalSaveSettings(input) {
+  var ctx = mazarRequireAdmin_();
+  check_(input && typeof input === 'object', 'input', 'تنظیمات ناقص است.');
+  PropertiesService.getScriptProperties().setProperty('mazarEvalSettings', JSON.stringify(input));
+  return {ok: true};
+}
+
+function mazarEvalCreateRequest(input) {
+  var ctx = ucContext_(['users']);
+  check_(ctx && ctx.user && ctx.user.role !== 'leadership', 'access', 'این حساب فقط مشاهده می‌کند.');
+  var body = input || {};
+  check_(body.source && body.period, 'required', 'اداره و دوره لازم است.');
+  var note = 'درخواست اسناد. منبع: ' + body.source + '، ناحیه: ' + (body.district || '') + '، دوره: ' + body.period + '، مهلت: ' + (body.due || '') + '. اسناد: ' + (body.docs || []).join(', ') + '. ' + String(body.note || '');
+  return rpc({
+    action: 'save',
+    kind: 'letters',
+    nonce: String(body.nonce || ''),
+    intent: 'draft',
+    data: {name: 'درخواست اسناد ' + body.source + ' / ' + body.period, unit: ctx.user.unit || '', details: note.slice(0, 1800)},
+    files: []
+  });
+}
