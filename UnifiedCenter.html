@@ -55,7 +55,37 @@
     .iso-add input,.iso-add select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff}
     @media(max-width:900px){.iso-row,.iso-kpis,.iso-add{grid-template-columns:1fr}}
 
-  </style>
+      .exec-panel{--exec-teal:#087872;--exec-gold:#ad641a;min-width:0}
+    .exec-head,.exec-node,.exec-org-shell>summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .exec-head,.exec-org-shell>summary{justify-content:space-between}
+    .exec-head .cmd-eyebrow{color:var(--exec-teal);margin:0}.exec-head label{display:flex;gap:8px;align-items:center;font-size:.86rem}
+    .exec-head select{background:#fff;border:1px solid #becfce;border-radius:8px;padding:5px 8px;min-width:105px;color:#0c353b}
+    .exec-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:9px;margin:12px 0}
+    .exec-stat,.exec-card,.exec-org-shell{min-width:0;background:#f8fbfa;border:1px solid #dce8e5;border-radius:13px;padding:12px}
+    .exec-stat{border-top:3px solid #0e7872;display:grid;align-content:start;gap:3px}
+    .exec-stat strong{font-size:clamp(1.35rem,3vw,2rem);text-align:right;color:#083e46;font-variant-numeric:tabular-nums}
+    .exec-stat span{font-weight:bold;font-size:.92rem}.exec-stat small,.exec-caption,.exec-node small{color:#4b6061;font-size:.82rem}
+    .exec-card h4{margin:0;font-size:1.04rem;color:#153b43}.exec-caption{margin:6px 0 9px;overflow-wrap:anywhere}
+    .exec-2col{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr));gap:10px;margin-bottom:10px}
+    .exec-trend,.exec-districts{display:grid;gap:7px}.exec-districts{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+    .exec-window,.exec-district{background:white;border:1px solid #e0ebe7;padding:7px;border-radius:8px}
+    .exec-window small,.exec-district strong{font-size:.77rem;color:#35575b;display:block;margin-bottom:3px}
+    .exec-bar-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(2ch,auto);align-items:center;gap:6px;font-size:.75rem;line-height:1.55}
+    .exec-bar{display:block;background:#e7efec;border-radius:12px;height:7px;overflow:hidden}
+    .exec-bar i{display:block;height:100%;background:var(--exec-teal);border-radius:12px}
+    .exec-bar i.amber{background:var(--exec-gold)}
+    .exec-risk{display:grid;gap:6px}.exec-risk button{box-shadow:none;background:white;text-align:right;border:1px solid #dce8e5;color:#19363b;border-radius:8px;padding:8px;white-space:normal}
+    .exec-risk button small{display:block;color:#495f63;line-height:1.6}.exec-risk button:hover{border-color:var(--exec-teal);background:#effaf7}
+    .exec-org-shell>summary{cursor:pointer;color:#143e48}.exec-org-shell input{max-width:100%;margin-bottom:5px}
+    .exec-org-tree ul{padding:0 10px 0 0;margin:6px 0;list-style:none;border-inline-start:2px solid #9ec7bf}
+    .exec-org-tree ul ul ul ul{padding-inline-start:5px}
+    .exec-org-tree li{margin-block:5px;min-width:0;overflow-wrap:anywhere}
+    .exec-org-tree summary{cursor:pointer;color:#163f46}.exec-org-tree summary .exec-node{display:inline-flex}
+    .exec-node{background:#fff;border:1px solid #dce8e5;border-radius:8px;padding:4px 8px;width:fit-content;max-width:100%;margin-inline-end:4px}
+    .exec-org-status{border-radius:12px;padding:0 7px;background:#d9f0e9;color:#125047;font-size:.72rem}
+    .exec-org-status.vacant{background:#fcebd4;color:#74410d}
+    @media (max-width:520px){.exec-head{gap:4px}.exec-2col{grid-template-columns:minmax(0,1fr)}.exec-org-tree{overflow:auto;max-height:62vh}.exec-org-tree ul li{min-width:8rem}}
+</style>
 
   <style id="pro-polish">
     /* Professional polish: focus, hierarchy, a11y */
@@ -1642,6 +1672,117 @@
       String(a.title||a.id).localeCompare(String(b.title||b.id),'fa'));
   }
 
+  function executiveIntelligence(data){
+    if(data.unavailable)return e('section',{class:'cmd-panel exec-panel'},
+      e('h3',{text:'تحلیل مدیریتی و تشکیلات'}),e('p',{role:'status',text:'شاخص‌های تحلیلی دریافت نشد؛ سایر بخش‌های داشبورد در دسترس است.'}),
+      button('کوشش دوباره',loadDashboardAsync,'secondary'));
+    const money=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+    const fmt=n=>n==null?'—':money.format(n);
+    const rate=(n,d)=>d?fmt(100*n/d)+'%':'—';
+    const dayLabel=s=>date(s)||s;
+    const curve=e('div',{class:'exec-dynamic'});
+    const requested=[30,90,180].includes(S.executiveDays)?S.executiveDays:90;
+    const selector=e('select',{'aria-label':'دوره تحلیل'},[30,90,180].map(n=>e('option',{value:String(n),text:n+' روز'})));
+    selector.value=String(requested);
+    const bar=(label,value,max,tone)=>e('div',{class:'exec-bar-row'},
+      e('span',{text:label}),e('span',{class:'exec-bar','aria-hidden':'true'},e('i',{class:tone||'',style:'width:'+(max?Math.min(value/max,1)*100:0)+'%'})),
+      e('b',{dir:'ltr',text:fmt(value)}));
+    const stat=(label,value,detail)=>e('article',{class:'exec-stat'},
+      e('span',{text:label}),e('strong',{dir:'ltr',text:value}),e('small',{text:detail}));
+    const block=(title,desc,...nodes)=>e('section',{class:'exec-card'},
+      e('h4',{text:title}),desc?e('p',{class:'exec-caption',text:desc}):null,nodes);
+    const empty=t=>e('div',{class:'empty',text:t});
+    const org=data.org;
+    const orgSection=(()=>{
+      if(!org)return null;
+      const notices={waiting:'هنوز فهرست بست‌های تأییدشدهٔ منابع بشری اضافه نشده است. نمودار فعلی فقط رابطهٔ ثبت‌شدهٔ واحدها را نشان می‌دهد.',
+        headers:'ستون‌های فهرست منابع بشری با قالب مطابقت ندارند؛ فعلاً ساختار واحدها نمایش داده می‌شود.',
+        invalid:'فهرست منابع بشری هیچ مسیر گزارش‌دهی معتبر ندارد.',
+        limit:'فهرست منابع بشری از حد 2,000 بست بیشتر است؛ فعلاً ساختار واحدها نمایش داده می‌شود.',
+        unavailable:'دسترسی به فهرست منابع بشری ممکن نشد؛ فعلاً ساختار واحدها نمایش داده می‌شود.',
+        ready:'بست‌ها و سلسله‌مراتب از فهرست تأییدشدهٔ منابع بشری.',units:'بر اساس واحد بالادست ثبت‌شده؛ شامل نام کارمندان نیست.'};
+      const index=new Map(), id=new Map();
+      for(const row of org.nodes){id.set(row.id,row);if(!index.has(row.parent))index.set(row.parent,[]);index.get(row.parent).push(row);}
+      const forest=e('div',{class:'exec-org-tree'});
+      const search=e('input',{type:'search',placeholder:org.source==='hr'?'نام بست، واحد یا مسئول':'نام واحد','aria-label':'جستجو در چارت تشکیلات'});
+      const trees=(branch,depth,keep,searching)=>e('ul',{},branch.filter(r=>!keep||keep.has(r.id)).map(row=>{
+        const nodes=(index.get(row.id)||[]).filter(r=>!keep||keep.has(r.id));
+        const label=e('span',{class:'exec-node'},e('strong',{text:row.label}),
+          row.unitLabel||row.name?e('small',{text:[row.unitLabel,row.name].filter(Boolean).join(' · ')}):null,
+          row.status?e('span',{class:'exec-org-status '+row.status,text:row.status==='vacant'?'خالی':'دارای متصدی'}):null);
+        if(!nodes.length)return e('li',{},label);
+        const box=e('details',{},e('summary',{},label,e('small',{text:nodes.length+' گزارش مستقیم'})),
+          trees(nodes,depth+1,keep,searching));
+        box.open=depth===0||searching;
+        return e('li',{},box);
+      }));
+      function drawOrg(){
+        const q=search.value.trim().toLocaleLowerCase('fa'), keep=q?new Set():null;
+        let hits=0;
+        if(q)for(const row of org.nodes){
+          if(![row.label,row.name,row.unitLabel].some(v=>v&&v.toLocaleLowerCase('fa').includes(q)))continue;
+          hits++;
+          let current=row;
+          while(current&&!keep.has(current.id)){keep.add(current.id);current=id.get(current.parent);}
+        }
+        forest.replaceChildren(org.nodes.length&&(!q||hits)?trees(index.get('')||[],0,keep,Boolean(q)):
+          empty(q?'نتیجه پیدا نشد.':'چارت ثبت‌شده برای نمایش وجود ندارد.'));
+      }
+      search.addEventListener('input',drawOrg);
+      const subtitle=(notices[org.status]||'')+(org.excluded?' · '+org.excluded+' ردیف نامعتبر از چارت کنار گذاشته شد.':'');
+      const aside=e('details',{class:'exec-org-shell'},
+        e('summary',{},e('strong',{text:'چارت تشکیلات و سلسله‌مراتب'}),e('small',{text:org.source==='hr'?'منبع: منابع بشری':'منبع: ثبت رسمی واحدها'})),
+        e('p',{class:'exec-caption',text:subtitle}),org.nodes.length?search:null,forest);
+      aside.addEventListener('toggle',()=>{if(aside.open&&!forest.childElementCount)drawOrg();});
+      return aside;
+    })();
+    function draw(days){
+      const p=data.byPeriod.find(x=>x.days===days);
+      if(!p)return;
+      S.executiveDays=days;
+      const dif=p.visits-p.previousVisits;
+      const kpis=e('div',{class:'exec-kpis'},
+        stat('بازدیدهای ثبت‌شده',fmt(p.visits),(dif>0?'+':'')+fmt(dif)+' نسبت به دورۀ قبلی هم‌طول'),
+        stat('پوشش بازدید پروژه‌های فعال',rate(p.activeInspected,data.active),fmt(p.activeInspected)+' از '+fmt(data.active)+' پروژه'),
+        stat('یافته‌های مختومه',fmt(p.closedFindings),fmt(data.openFindings)+' یافتۀ باز در حال حاضر'),
+        stat('تطبیق به‌موقع پلان',rate(p.onTimeActivities,p.dueActivities),fmt(p.actualActivities)+' تکمیل؛ '+fmt(p.dueActivities)+' سررسید در دوره'),
+        stat('هدایات و فیصله‌های معوق',fmt(data.overdueDecisions),fmt(data.openDecisions)+' فیصله یا هدایت باز'),
+        stat('درخواست‌های سند معوق',fmt(data.overdueRequests),fmt(data.openRequests)+' درخواست ثبت‌شدۀ باز'));
+      const peak=Math.max(1,...p.windows.flatMap(w=>[w.visits,w.closed]));
+      const trend=e('div',{class:'exec-trend'},p.windows.map(w=>e('div',{class:'exec-window'},
+        e('small',{dir:'ltr',text:dayLabel(w.from)+' – '+dayLabel(w.to)}),
+        bar('بازدید',w.visits,peak,''),bar('ختم یافته',w.closed,peak,'amber'))));
+      const districtPeak=Math.max(1,...p.districts.flatMap(r=>[r.visits,r.findings]));
+      const districts=e('div',{class:'exec-districts'},p.districts.map(r=>e('div',{class:'exec-district'},
+        e('strong',{text:r.label}),bar('بازدید',r.visits,districtPeak,''),bar('یافتۀ باز',r.findings,districtPeak,'amber'))));
+      const list=e('div',{class:'exec-risk'},data.risks.map(r=>e('button',{type:'button',onclick:()=>openDossier('projects',r.id)},
+        e('strong',{text:r.title}),e('small',{text:[r.late?'مهلت گذشته':'',r.gap>0?fmt(r.gap)+' واحد درصد عقب‌تر از پلان':'',
+          'پلان: '+(r.planned==null?'—':fmt(r.planned)+'%'),'گزارش: '+(r.reported==null?'—':fmt(r.reported)+'%'),
+          'تأیید: '+(r.verified==null?'—':fmt(r.verified)+'%')].filter(Boolean).join(' · ')}))));
+      const current=data.finance;
+      const finance=current?block('بودجه و مصارف پروژه‌ها',
+        'افغانی (AFN) · فقط پروژه‌هایی که هر دو رقم را دارند. '+fmt(current.covered)+' از '+fmt(current.total)+' پروژه. ارقام تجمعی‌اند و تابع دورۀ تحلیل نیستند.',
+        current.covered?e('div',{},bar('بودجه',current.budget,Math.max(current.budget,current.spent),''),
+          bar('مصرف',current.spent,Math.max(current.budget,current.spent),'amber'),
+          e('p',{class:'exec-caption',text:'نسبت مصرف به بودجه: '+rate(current.spent,current.budget)})):empty('هنوز بودجه و مصرفِ قابل مقایسه ثبت نشده است.')):null;
+      curve.replaceChildren(e('p',{class:'exec-caption',text:dayLabel(p.start)+' تا '+dayLabel(p.today)+' (میلادی، کابل). موارد باز وضعیت امروز را نشان می‌دهند.'}),kpis,
+        e('div',{class:'exec-2col'},
+          block('روند نظارت و رفع یافته‌ها','شش بازۀ هم‌طول؛ فقط بازدیدها و ختم‌های ثبت‌شده در این دوره.',trend),
+          block('پروژه‌های نیازمند توجه',fmt(data.lateProjects)+' پروژه با مهلت گذشته؛ '+fmt(data.progressCoverage)+' از '+fmt(data.active)+' پروژه دارای هر دو رقم پلان و تأیید.',
+            list.childElementCount?list:empty('با داده‌های موجود، تأخیر یا عقب‌ماندگی ثبت نشده است.'))),
+        e('div',{class:'exec-2col'},
+          block('مقایسۀ ناحیه‌ها','بازدیدها در دورۀ انتخابی؛ یافته‌های باز در حال حاضر. موارد بدون ناحیۀ مشخص به هیچ ناحیه نسبت داده نشده‌اند.',
+            districts.childElementCount?districts:empty('فهرست ناحیه‌ها هنوز ثبت نشده است.')),
+          finance),
+        data.undatedVisits?e('p',{class:'exec-caption',text:fmt(data.undatedVisits)+' بازدید بدون تاریخ معتبر در نمودار روند محاسبه نشده است.'}):null);
+    }
+    selector.addEventListener('change',()=>draw(Number(selector.value)));
+    draw(requested);
+    return e('section',{class:'cmd-panel exec-panel','aria-label':'تحلیل مدیریتی'},
+      e('header',{class:'exec-head'},e('div',{},e('p',{class:'cmd-eyebrow',text:'مرکز تصمیم‌گیری'}),
+        e('h3',{text:'تحلیل مدیریتی و تشکیلات'})),e('label',{},e('span',{text:'دورۀ تحلیل'}),selector)),curve,orgSection);
+  }
+
   function dashboard(){
     const d=S.boot.dashboard||{};
     const pending=d._deferred===true;
@@ -1814,7 +1955,9 @@
       }
     };
     const root=e('div',{class:'mz-command'},
-      hero,metrics,e('div',{class:'cmd-split'},queue,secPanel),
+      hero,metrics,
+      d.executive?executiveIntelligence(d.executive):null,
+      e('div',{class:'cmd-split'},queue,secPanel),
       canWrite?e('section',{class:'cmd-panel'},registerLead,e('div',{class:'module-grid'},quickModules())):null,
       mapPanel,spatialPanel,extras);
 
