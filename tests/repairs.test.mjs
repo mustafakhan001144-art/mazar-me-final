@@ -287,3 +287,46 @@ test("citizen text is sealed with AES-256-CBC and a separate HMAC", () => {
   assert.match(workflow, /mazarSaveFormQuestions/);
 });
 
+
+test("evaluation preview persists an exact deadline and retries the same draft only once", async () => {
+  const engine=loadPreviewEngine(unified);
+  const call=(name,...args)=>new Promise((resolve,reject)=>{
+    engine.google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args);
+  });
+  const settings=await call("mazarEvalSettings");
+  assert.match(settings.today,/^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(settings.sources.length);
+  const req={source:settings.sources[0].id,period:settings.periods[0].id,due:'custom',today:settings.today,
+    exactDue:settings.today,items:'Approved schedule\nSigned results',nonce:'preview-request-0001'};
+  const saved=await call("mazarEvalCreateRequest",req);
+  assert.ok(saved.id);
+  assert.equal(saved.due,settings.today);
+  assert.equal((await call("mazarEvalCreateRequest",req)).id,saved.id);
+  assert.equal((await call("mazarEvalCreateRequest",req)).replayed,true);
+  await assert.rejects(call("mazarEvalCreateRequest",{...req,items:'Different documents'}));
+  await call("mazarPreviewRole","MAYOR");
+  await assert.rejects(call("mazarEvalCreateRequest",{...req,nonce:'preview-request-0002'}));
+});
+
+test("dashboard queue ranks urgent work, separates deadlines, and never hides different IDs with the same title", () => {
+  const make=vm.runInNewContext(`(${extractFunction(unified,"commandQueueRows")})`);
+  const data=[
+    {kind:'letters',id:'a',title:'Same title',due:'2026-12-03'},
+    {kind:'letters',id:'b',title:'Same title',due:'2026-12-03'},
+    {kind:'tasks',id:'urgent',priority:'urgent',due:'2026-12-28'},
+    {kind:'tasks',id:'old',due:'2026-12-01'},
+    {kind:'decisions',id:'today',due:'2026-12-02'},
+    {kind:'findings',id:'week-end',due:'2026-12-09'},
+    {kind:'findings',id:'later',due:'2026-12-10'},
+    {kind:'findings',id:'no-date',due:'تعیین نشده'},
+    {kind:'tasks',id:'old',due:''},
+    {kind:'tasks',title:'No dossier'}
+  ];
+  const result=make(data,'2026-12-02');
+  assert.deepEqual(Array.from(result,x=>[x.id,x.bucket]),[
+    ['old','overdue'],['urgent','urgent'],['today','today'],['a','week'],['b','week'],
+    ['week-end','week'],['later','later'],['no-date','later']
+  ]);
+  assert.equal(result[7].due,'');
+  assert.equal(make(undefined,'2026-12-02').length,0);
+});

@@ -160,3 +160,153 @@ assert.equal(history.length,1);
 assert.equal(env.mazarTemplateHistory(history[0].id).length,bank.length);
 ctx.user=users[1];assert.throws(()=>env.mazarTemplateHistory());assert.throws(()=>env.mazarSaveOfficePolicy({}));
 console.log('PASS manager policy editing, stale update rejection and archived question retrieval');
+
+// Evaluation Centre calls the real RPC + canonical mutation, against synthetic rows.
+const properties=new Map();
+env.mazarRequireAdmin_=vm.runInContext("(function(){const ctx=ucContext_(['users']);check_(isManager_(ctx.user),'access','denied');return ctx;})",env);
+env.PropertiesService={getScriptProperties:()=>({
+  getProperty:key=>properties.get(key)||null,setProperty:(key,value)=>properties.set(key,value)
+})};
+env.Utilities.newBlob=source=>({getBytes:()=>Array.from(Buffer.from(source))});
+env.config_=()=>ctx.config;
+env.time_=()=>ctx.now;
+env.readDb_=()=>({db,indexes:{}});
+env.ucContext_=()=>ctx;
+env.refreshTeamViewSafely_=()=>{};
+env.refreshProjectionsSafely_=()=>{};
+env.Session={getActiveUser:()=>({getEmail:()=>ctx.user.email})};
+const req={source:'A',period:'1405-Q4',due:'3',today:'2026-11-29',items:'Approved plan\nMonthly results',
+  formats:['pdf'],note:'Return both reports',nonce:'evaluation-request-0001'};
+const initial=db.letters.length;
+const saved=env.mazarEvalCreateRequest(req);
+assert.equal(saved.due,'2026-12-02');
+assert.ok(saved.serial);
+const letter=db.letters.find(r=>r.id===saved.id);
+assert.equal(letter.state,'draft');
+assert.equal(letter.direction,'outgoing');
+assert.equal(letter.unit,'A');
+assert.equal(letter.due,'2026-12-02');
+assert.equal(letter.snapshot.letterFlow.items.length,2);
+assert.equal(db.letters.length,initial+1);
+assert.equal(env.mazarEvalCreateRequest(req).replayed,true);
+assert.equal(db.letters.length,initial+1);
+assert.throws(()=>env.mazarEvalCreateRequest({...req,items:'Different request'}),e=>e.code==='conflict');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,items:'duplicate\nDUPLICATE',nonce:'duplicate-items-0001'}),e=>e.code==='rule');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,source:'not-a-real-unit'}),e=>e.code==='required');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,due:'custom',exactDue:'2026-02-30'}),e=>e.code==='date');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,due:'custom',exactDue:'2026-11-28'}),e=>e.code==='date');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,formats:['invalid']}),e=>e.code==='input');
+const exact=env.mazarEvalCreateRequest({...req,nonce:'custom-deadline-0001',due:'custom',exactDue:'2026-12-10'});
+assert.equal(db.letters.find(r=>r.id===exact.id).due,'2026-12-10');
+const settings=env.mazarEvalSettings();
+assert.ok(settings.sources.some(s=>s.id==='ALL-DISTRICTS'));
+assert.equal(env.mazarEvalCreateRequest({...req,source:'ALL-DISTRICTS',nonce:'district-group-00001'}).due,'2026-12-02');
+ctx.user=users[2];
+assert.throws(()=>env.mazarEvalCreateRequest({...req,source:'ALL-DISTRICTS'}),e=>e.code==='required');
+ctx.user=users[3];
+assert.throws(()=>env.mazarEvalCreateRequest(req),e=>e.code==='access');
+ctx.user=users[1];
+assert.throws(()=>env.mazarEvalSaveSettings(settings),e=>e.code==='access');
+ctx.user=users[0];
+assert.throws(()=>env.mazarEvalSaveSettings({...settings,periods:[settings.periods[0],settings.periods[0]]}),e=>e.code==='input');
+assert.throws(()=>env.mazarEvalSaveSettings({...settings,dueDays:[{id:'999',name:'Invalid'}]}),e=>e.code==='date');
+assert.equal(env.mazarEvalSaveSettings(settings).ok,true);
+assert.equal(env.mazarEvalSettings().periods.length,4);
+console.log('PASS evaluation drafts with canonical unit, linked document items, deadline, replay, and role checks');
+
+const done=env.unifiedCenterUpdate({kind:'letters',id:letter.id,rev:letter.rev,nonce:'finalize-letter-0001',
+  intent:'submit',data:{direction:'outgoing',unit:'A',other:'District 4',subject:letter.subject,
+    number:'EXT-4',issue:'2026-11-29',date:'2026-11-29',needsAction:'yes',due:letter.due,details:letter.details},files:[]});
+assert.equal(done.row.state,'open');
+assert.equal(db.requests.filter(r=>r.letter===letter.id).length,2);
+console.log('PASS manager finalizes draft without retyping requested items; both child rows are linked');
+
+const initialState=db.letters.find(r=>r.id===letter.id);
+const initialLog=db.audit.length;
+assert.throws(()=>env.mazarAdminRemoveRecord({kind:'letters',id:letter.id}),e=>e.code==='state');
+assert.equal(db.audit.length,initialLog);
+assert.equal(db.letters.find(r=>r.id===letter.id),initialState);
+console.log('PASS obsolete remove shortcut fails closed with no record or audit changes');
+
+const dashboardDb={...db,
+  tasks:[{id:'task-source',name:'Shared title',state:'open',unit:'A',due:'2026-11-28',sourceKind:'findings',sourceId:'finding-source'},
+         {id:'DEMO-TASK',rev:1,name:'نمونه | تمرین',state:'open',unit:'A',due:'2026-11-27'},
+         {id:'task-draft',name:'Draft',state:'draft',unit:'A',due:'2026-11-27'}],
+  letters:[{id:'ordinary',rev:4,subject:'نمونه | Real maintained record',state:'open',needsAction:'yes',unit:'A',due:'2026-12-01'},
+           {id:'DEMO-LETTER',rev:1,subject:'نمونه | تمرین',state:'open',needsAction:'yes',unit:'A',due:'2026-11-25'}],
+  findings:[{id:'finding-source',state:'open',name:'Shared title',unit:'A',due:'2026-11-28'},
+            {id:'other-finding',state:'open',name:'Shared title',unit:'A',due:'2026-11-28'}],
+  projects:[{id:'finished',state:'open',phase:'done',unit:'A',due:'2026-11-01'},
+            {id:'progress',state:'open',phase:'progress',unit:'A'}],
+  inspections:[{id:'visit-draft',state:'draft',unit:'A'},{id:'visit-done',state:'open',unit:'A'}],
+  complaints:[],activities:[],meetings:[],decisions:[],requests:[],receipts:[],violations:[]
+};
+const overview=env.mzProfessionalOverview_({...ctx,config:{...ctx.config,mode:'live'},db:dashboardDb});
+assert.equal(overview.kpis.overdueTasks,1);
+assert.equal(overview.kpis.fieldVisits,1);
+assert.equal(overview.kpis.activeProjects,1);
+assert.equal(overview.sections.projects.overdue,0);
+assert.equal(overview.sections.projects.completed,1);
+assert.equal(overview.sections.tasks.completed,0);
+assert.equal(overview.sections.letters.total,1);
+assert.ok(overview.followUps.some(r=>r.id==='ordinary'));
+assert.ok(overview.followUps.some(r=>r.id==='other-finding'));
+assert.ok(overview.followUps.some(r=>r.id==='task-source'));
+assert.ok(!overview.followUps.some(r=>r.id==='finding-source'||r.id.startsWith('DEMO-')));
+assert.equal(dashboardDb.letters.length,2);
+assert.equal(env.mzProfessionalOverview_({...ctx,config:{...ctx.config,mode:'demo'},db:dashboardDb}).sections.letters.total,2);
+console.log('PASS production dashboard hides untouched training examples and resolves actual source links without altering records');
+
+const sampleWork={...dashboardDb,
+  units:[{id:'A',name:'مدیریت انجنیری'}],
+  users:[{id:'test-officer',name:'کارشناس نمونه',active:'yes'}],
+  tasks:[
+    {id:'late',name:'اندازه‌گیری دوبارۀ ضخامت سرک',unit:'A',owner:'test-officer',priority:'urgent',state:'open',due:'2026-11-25',sourceKind:'findings',sourceId:'finding-source'},
+    {id:'today',name:'بررسی گزارش بازدید',unit:'A',state:'open',due:'2026-11-29'},
+    {id:'soon',name:'پیگیری پاسخ مدیریت انجنیری',unit:'A',state:'open',due:'2026-12-03'},
+    {id:'next',name:'Far future',state:'open',due:'2026-12-07'},
+    {id:'draft',name:'Draft mail row',state:'draft',due:'2026-11-28'},
+    {id:'undated-link',name:'Waiting for date',state:'open',sourceKind:'findings',sourceId:'other-finding'}
+  ],
+  letters:[...dashboardDb.letters,
+    {id:'letter-id',subject:'ارسال اسناد <b>محرم</b>',state:'open',needsAction:'yes',unit:'A',due:'2026-11-27'},
+    {id:'letter-held',subject:'Letter not dispatched',direction:'outgoing',state:'open',needsAction:'yes',due:'2026-11-28',snapshot:{dispatchRequired:true}}]
+};
+const daily=env.mazarNoticeDigest_(sampleWork,'2026-11-29');
+assert.equal(daily.overdue.length,3);assert.equal(daily.today.length,1);assert.equal(daily.upcoming.length,2);
+assert.equal(daily.overdue[0].id,'late');
+assert.ok(daily.overdue.some(r=>r.id==='other-finding'));
+assert.ok(!daily.overdue.some(r=>['finding-source','letter-held','DEMO-LETTER','draft'].includes(r.id)));
+const sampleUrl='https://script.google.com/macros/s/FAKE_DEMO_ONLY/exec';
+const mail=env.mazarNoticeMessage_(daily,'2026-11-29',sampleUrl);
+assert.ok(mail.htmlBody.includes('dir="rtl"'));
+assert.ok(mail.htmlBody.includes('open=letters&amp;id=letter-id'));
+assert.ok(mail.htmlBody.includes('&lt;b&gt;محرم&lt;/b&gt;'));
+assert.ok(!mail.htmlBody.includes('<b>محرم</b>'));
+assert.ok(mail.body.includes('open=tasks&id=late'));
+assert.ok(mail.body.includes('مسئول: کارشناس نمونه'));
+assert.ok(!env.mazarNoticeMessage_(daily,'2026-11-29','https://invalid.example/exec').htmlBody.includes('href='));
+if(process.env.MAZAR_DIGEST_PREVIEW)fs.writeFileSync(process.env.MAZAR_DIGEST_PREVIEW,mail.htmlBody.replace('خلاصۀ روزانۀ پیگیری</h1>','خلاصۀ روزانۀ پیگیری</h1><div>نمونۀ نمایشی با معلومات آزمایشی</div>'));
+
+const deliveries=[],channels=[];
+const bookMock={
+  getId:()=> 'fixture',
+  getSheetByName:()=>({getDataRange:()=>({getValues:()=>[['email','role','active'],['manager@example.com','admin','yes'],['inactive@example.com','admin','no'],['officer@example.com','expert','yes']]})})
+};
+env.mazarBook_=()=>bookMock;
+env.Utilities.formatDate=()=> '2026-11-29';
+env.readDb_=()=>({db:sampleWork});
+env.ScriptApp.getService=()=>({getUrl:()=>sampleUrl});
+env.MailApp={sendEmail:msg=>deliveries.push(msg)};
+env.mazarSendWhatsApp_=msg=>channels.push(msg);
+assert.equal(env.mazarDeliverDailyNotices_().sent,1);
+assert.equal(env.mazarDeliverDailyNotices_().skipped,true);
+assert.equal(deliveries.length,1);
+assert.equal(deliveries[0].to,'manager@example.com');
+assert.equal(deliveries[0].htmlBody,mail.htmlBody);
+assert.ok(!channels[0].includes('بررسی گزارش بازدید'));
+properties.delete('mazarNoticeDay');
+env.MailApp.sendEmail=()=>{throw Error('unknown provider outcome');};
+assert.equal(env.mazarDeliverDailyNotices_().needsReview,true);
+assert.equal(deliveries.length,1);
+console.log('PASS daily digest counts, date groups, role filtering, escaped markup, safe links, and held duplicate sends (mock only)');

@@ -163,34 +163,147 @@ function mazarDeliverDailyNotices_() {
   if (props.getProperty('mazarNoticeDay') === today) return {ok: true, skipped: true};
   var book = mazarBook_();
   if (!book) throw new Error('این اسکریپت به برگه عملیاتی وصل نیست.');
-  var lines = [];
-  var seen = {};
-  ['tasks', 'letters', 'decisions', 'findings', 'complaints'].forEach(function (kind) {
-    mazarOverdueRows_(book, kind, today).forEach(function (row) {
-      var key = mazarFoldKey_(row.title) + '|' + row.due;
-      if (seen[key]) return;
-      seen[key] = 1;
-      lines.push(row.due + ' · ' + mazarKindLabel_(kind) + ' · ' + row.title);
-    });
-  });
-  if (!lines.length) {
+  var db = readDb_(book.getId(), ['users','units','tasks','letters','requests','receipts','decisions','findings','complaints']).db;
+  var digest = mazarNoticeDigest_(db, today);
+  // Preserve the overdue digest trigger and WhatsApp policy. Upcoming dates
+  // are context in that same email, not a second notification.
+  if (!digest.overdue.length) {
     props.setProperty('mazarNoticeDay', today);
     return {ok: true, sent: 0};
   }
   var admins = mazarAdminEmails_(book);
   if (!admins.length) return {ok: false, message: 'ایمیل آمر در برگه users پیدا نشد.'};
-  // An interrupted provider call has an unknown outcome. Hold the same day's
-  // retry until the manager reconciles delivery against the sent-mail record.
-  if(props.getProperty('mazarNoticeAttempt')===today)return {ok:false,needsReview:true};
-  props.setProperty('mazarNoticeAttempt',today);
-  MailApp.sendEmail({
-    to: admins.join(','),
-    subject: 'پیگیری‌های معوق شاروالی مزارشریف · ' + today,
-    body: 'هر کار یک‌بار آمده است. وظیفه و مکتوب یا فیصله با عنوان و مهلت یکسان تکرار نشده‌اند.\n\n' + lines.slice(0, 40).join('\n')
-  });
-  try { mazarSendWhatsApp_('پیگیری معوق ' + today + '\n' + lines.slice(0, 15).join('\n')); } catch (ignored) {}
+  if (props.getProperty('mazarNoticeAttempt') === today) return {ok: false, needsReview: true};
+  var appUrl = '';
+  try { appUrl = ScriptApp.getService().getUrl() || ''; } catch (ignored) {}
+  var message = mazarNoticeMessage_(digest, today, appUrl);
+  props.setProperty('mazarNoticeAttempt', today);
+  MailApp.sendEmail({to: admins.join(','), subject: message.subject, body: message.body, htmlBody: message.htmlBody});
+  try {
+    mazarSendWhatsApp_('پیگیری معوق ' + today + '\n' + digest.overdue.slice(0, 15).map(function(item) {
+      return item.due + ' · ' + mazarKindLabel_(item.kind) + ' · ' + item.title;
+    }).join('\n'));
+  } catch (ignored) {}
   props.setProperty('mazarNoticeDay', today);
-  return {ok: true, sent: admins.length, items: lines.length};
+  return {ok: true, sent: admins.length, items: digest.overdue.length};
+}
+
+function mazarNoticeDigest_(loaded, today) {
+  var db = withoutTrainingRows_(loaded);
+  var todayMs = Date.parse(today + 'T12:00:00Z');
+  var units = new Map((db.units || []).map(function(row) { return [row.id, row.name]; }));
+  var users = new Map((db.users || []).filter(function(row) {return row.active === 'yes';})
+    .map(function(row) {return [row.id, row.name];}));
+  var open = function(row) {
+    return row && row.id && !['verified','archived','done','closed','draft','cancelled','removed'].includes(String(row.state || ''));
+  };
+  var letters = new Map((db.letters || []).map(function(row) {return [row.id, row];}));
+  var needsLetter = function(row) {
+    return open(row) && row.needsAction === 'yes' && letterProgress_(db, row, today)?.needsFollowUp === true;
+  };
+  var activeTasks = db.tasks.filter(function(row) {
+    if (!open(row)) return false;
+    var source = row.sourceKind === 'letters' ? letters.get(row.sourceId) : null;
+    return !source || needsLetter(source);
+  });
+  var taskLinks = new Set();
+  var seen = new Set();
+  var result = {overdue: [], today: [], upcoming: []};
+  function add(kind,row) {
+    var key = kind + '/' + row.id;
+    if (seen.has(key) || (kind !== 'tasks' && taskLinks.has(key))) return;
+    var due = mazarIso_(row.due), ms = Date.parse(due+'T12:00:00Z');
+    if (!due || !Number.isFinite(ms) || new Date(ms).toISOString().slice(0,10) !== due) return;
+    var days = Math.round((ms-todayMs)/86400000);
+    if (!Number.isFinite(days) || days > 7) return;
+    var text = function(value, cap) {return String(value || '').replace(/\s+/g,' ').trim().slice(0,cap);};
+    var title = text(kind === 'letters' ? row.subject || row.number : row.name || row.title, 220);
+    if (!title) return;
+    seen.add(key);
+    result[days < 0 ? 'overdue' : days === 0 ? 'today' : 'upcoming'].push({
+      id:row.id, kind:kind, title:title, due:due, days:days, urgent:row.priority==='urgent',
+      serial:text(ucSerial_(row),90), unit:text(units.get(row.unit),100), owner:text(users.get(row.owner),100)
+    });
+  }
+  activeTasks.forEach(function(row) {
+    add('tasks', row);
+    if (seen.has('tasks/'+row.id) && row.sourceKind && row.sourceId) taskLinks.add(row.sourceKind+'/'+row.sourceId);
+  });
+  db.letters.filter(needsLetter).forEach(r=>add('letters',r));
+  ['decisions','findings','complaints'].forEach(function(kind) {
+    (db[kind] || []).filter(open).forEach(r=>add(kind,r));
+  });
+  Object.keys(result).forEach(function(key) {
+    result[key].sort(function(a,b) {return Number(b.urgent)-Number(a.urgent) || a.days-b.days || a.serial.localeCompare(b.serial);});
+  });
+  return result;
+}
+
+function mazarNoticeMessage_(digest, today, deployUrl) {
+  var clean = function(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function(c) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  };
+  var base = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(deployUrl) ? deployUrl : '';
+  var dashUrl = base ? base + '?unified=1' : '';
+  var itemUrl = function(row) {
+    return dashUrl ? dashUrl + '&open=' + encodeURIComponent(row.kind) + '&id=' + encodeURIComponent(row.id) : '';
+  };
+  var local = function(iso) {try {return solar_(iso) || iso;} catch (err) {return iso;}};
+  var sections = [
+    {key:'overdue', label:'کارهای معوق', cap:12, color:'#982e24', bg:'#fcece8'},
+    {key:'today', label:'مهلت امروز', cap:8, color:'#7b4e08', bg:'#fff1d2'},
+    {key:'upcoming', label:'7 روز آینده', cap:8, color:'#1b5b54', bg:'#e8f4f0'}
+  ];
+  var summary = sections.map(s=>s.label+' '+digest[s.key].length).join(' · ');
+  var date = local(today);
+  var subject = 'خلاصۀ پیگیری شاروالی مزارشریف | ' + digest.overdue.length + ' معوق | ' + date;
+  var text = ['آمریت نظارت و ارزیابی | شاروالی مزارشریف','خلاصۀ روزانۀ پیگیری','تاریخ کابل: '+date+' ('+today+')',summary];
+  var html = '<!doctype html><html lang="fa-AF" dir="rtl"><meta charset="utf-8"><body style="margin:0;background:#f1f5f4;color:#163437;">'
+    + '<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" dir="rtl" style="background:#f1f5f4;font-family:Tahoma,Arial,sans-serif;line-height:1.75;"><tr><td align="center" style="padding:14px 8px;">'
+    + '<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:640px;background:#fff;border:1px solid #d5e4df;border-radius:12px;overflow:hidden;">'
+    + '<tr><td style="background:#143439;color:#fff;padding:22px 18px;text-align:right;">'
+    + '<div style="font-size:13px;font-weight:bold;color:#f4d18e;">شاروالی مزارشریف · آمریت نظارت و ارزیابی</div>'
+    + '<h1 style="font-size:25px;margin:6px 0;">خلاصۀ روزانۀ پیگیری</h1>'
+    + '<div style="font-size:13px;color:#dcf0eb;">تاریخ کابل: <bdi dir="ltr">'+clean(date)+'</bdi> · <bdi dir="ltr">'+clean(today)+'</bdi></div></td></tr>'
+    + '<tr><td style="padding:12px 16px 3px;"><table role="presentation" width="100%" cellspacing="4" cellpadding="7"><tr>';
+  sections.forEach(function(s) {
+    html += '<td width="33%" align="center" bgcolor="'+s.bg+'" style="border-radius:8px;color:'+s.color+';font-size:12px;font-weight:bold;">'
+      + '<div style="font-size:22px;">'+digest[s.key].length+'</div>'+s.label+'</td>';
+  });
+  html += '</tr></table></td></tr>';
+  sections.forEach(function(s) {
+    var rows = digest[s.key];
+    if (!rows.length) return;
+    text.push('',s.label+' ('+rows.length+')');
+    html += '<tr><td style="padding:10px 16px 2px;"><h2 style="margin:0 0 8px;font-size:17px;color:'+s.color+';">'+s.label+'</h2>';
+    rows.slice(0,s.cap).forEach(function(row) {
+      var dateInfo=local(row.due);
+      var late=row.days<0 ? Math.abs(row.days)+' روز گذشته' : row.days===0 ? 'مهلت امروز' : row.days+' روز مانده';
+      var meta=[mazarKindLabel_(row.kind),row.serial,row.unit,row.owner?'مسئول: '+row.owner:'مسئول تعیین نشده'].filter(Boolean).join(' · ');
+      var link=itemUrl(row);
+      text.push((row.urgent?'[عاجل] ':'')+row.title+' | '+meta+' | '+dateInfo+' | '+late+(link?'\n'+link:''));
+      html += '<div style="margin-bottom:7px;padding:8px 10px;background:#f8faf9;border:1px solid #dce8e4;border-radius:7px;">'
+        + '<div style="font-size:14px;font-weight:bold;">'+(row.urgent?'<span style="color:#982e24;">عاجل · </span>':'')+clean(row.title)+'</div>'
+        + '<div style="font-size:12px;color:#486468;">'+clean(meta)+'</div>'
+        + '<div style="font-size:12px;color:'+s.color+';">مهلت: <bdi dir="ltr">'+clean(dateInfo)+'</bdi> · '+clean(late)
+        + (link?' · <a style="color:#08665c;font-weight:bold;" href="'+clean(link)+'">باز کردن دوسیه</a>':'')+'</div></div>';
+    });
+    if (rows.length>s.cap) {
+      var more=(rows.length-s.cap)+' مورد دیگر'+(dashUrl?' در داشبورد.':'.');
+      text.push(more); html+='<p style="font-size:12px;color:#486468;">'+clean(more)+'</p>';
+    }
+    html+='</td></tr>';
+  });
+  if (dashUrl) {
+    text.push('','داشبورد نظارت و ارزیابی: '+dashUrl);
+    html += '<tr><td style="padding:14px 16px;"><a href="'+clean(dashUrl)+'" style="background:#08665c;color:white;text-decoration:none;padding:9px 16px;border-radius:7px;display:inline-block;font-size:13px;font-weight:bold;">باز کردن داشبورد</a></td></tr>';
+  }
+  var footer='اطلاع خودکار آمریت نظارت و ارزیابی. دسترسی به دوسیه‌ها تابع صلاحیت حساب شما است.';
+  text.push('',footer);
+  html += '<tr><td style="border-top:1px solid #dce8e4;padding:10px 16px;font-size:11px;color:#486468;">'+footer+'</td></tr></table></td></tr></table></body></html>';
+  return {subject:subject,body:text.join('\n'),htmlBody:html};
 }
 
 function unifiedCenterUpdate(payload) {
@@ -210,12 +323,13 @@ function unifiedCenterUpdate(payload) {
   var currentDb = readDb_(ctx.config.book, ['users', kind]).db;
   var current = (currentDb[kind] || []).find(function(row) { return String(row.id) === id; });
   check_(current, 'missing', 'ثبت پیدا نشد.');
-  var editIntent = current.state === 'draft' ? 'draft' : 'open';
+  var editIntent = ['draft','submit'].includes(payload.intent) ? payload.intent :
+    (current.state === 'draft' ? 'draft' : 'open');
   // Use the application's canonical audited and revision-checked mutation path.
   // This preserves linked records, validation, audit trails and existing roles.
   var result = rpc({
     action: 'save', kind: kind, id: id, rev: Number(payload.rev),
-    nonce: nonce, data: payload.data, files: [], intent: editIntent
+    nonce: nonce, data: payload.data, files: payload.files == null ? [] : payload.files, intent: editIntent
   });
   check_(result && result.ok === true, (result && result.code) || 'edit',
     (result && result.message) || 'ویرایش موفق نبود.');
@@ -256,15 +370,15 @@ function mazarAdminEmails_(book) {
   var emailCol = headers.indexOf('email');
   var roleCol = headers.indexOf('role');
   var activeCol = headers.indexOf('active');
-  if (emailCol < 0) return [];
+  if (emailCol < 0 || roleCol < 0 || activeCol < 0) return [];
   var out = [];
   for (var i = 1; i < values.length; i++) {
     var email = String(values[i][emailCol] || '').trim();
     var role = roleCol >= 0 ? String(values[i][roleCol] || '').toLowerCase() : 'admin';
     var active = activeCol >= 0 ? String(values[i][activeCol] || '').toLowerCase() : 'yes';
-    if (!email || email.indexOf('@') < 0) continue;
-    if (active && active !== 'yes' && active !== 'true' && active !== '1') continue;
-    if (role && role !== 'admin' && role !== 'manager') continue;
+    if (!/^[^\s,@;<>]+@[^\s,@;<>]+\.[^\s,@;<>]+$/.test(email)) continue;
+    if (!['yes','true','1'].includes(active)) continue;
+    if (!['admin','manager'].includes(role)) continue;
     if (out.indexOf(email) < 0) out.push(email);
   }
   return out;
@@ -668,55 +782,126 @@ function mazarCommandBoard() {
   return {preview: false, people: people, tasks: tasks, projects: projects, audit: audit, kpis: {waste: null, located: null, openFindings: 0, closedFindings: 0, withCause: 0}};
 }
 
-function mazarAdminRemoveRecord(payload) {
-  var ctx = mazarRequireAdmin_();
-  var note = String(payload && payload.note || '').trim();
-  check_(note.length >= 8, 'required', 'A root-cause note of at least 8 characters is required.');
-  check_(payload && payload.kind && payload.id, 'input', 'Record is missing.');
-  var book = mazarBook_();
-  var log = book.getSheetByName('MZ_Activity_Log') || book.insertSheet('MZ_Activity_Log');
-  if (!log.getLastRow()) log.appendRow(['at', 'actor', 'action', 'kind', 'id', 'note']);
-  log.appendRow([new Date(), ctx.user.id, 'remove', String(payload.kind), String(payload.id), note]);
-  return rpc({
-    action: 'save',
-    kind: String(payload.kind),
-    id: String(payload.id),
-    rev: Number(payload.rev),
-    nonce: String(payload.nonce || ''),
-    intent: 'open',
-    data: {state: 'archived', details: 'Removed by administrator. Root cause: ' + note},
-    files: []
-  });
+function mazarAdminRemoveRecord() {
+  mazarRequireAdmin_();
+  // The previous shortcut treated archive as a normal edit and could overwrite
+  // unrelated fields after writing a false removal log. Use canonical archive.
+  check_(false, 'state', 'حذف مستقیم در دسترس نیست. از آرشیف دوسیۀ تأییدشده استفاده کنید.');
 }
 
+/** Evaluation requests use the canonical letter register; no separate database. */
+function mazarEvalConfig_(input) {
+  check_(input && typeof input === 'object' && !Array.isArray(input), 'input', 'تنظیمات نامعتبر است.');
+  var result = {};
+  ['periods', 'dueDays', 'docTypes'].forEach(function(key) {
+    var list = input[key];
+    check_(Array.isArray(list) && list.length >= 1 && list.length <= 30, 'input', 'هر فهرست باید 1 تا 30 گزینه داشته باشد.');
+    var seen = new Set();
+    result[key] = list.map(function(row) {
+      var id = row && typeof row.id === 'string' ? row.id.trim() : '';
+      var name = row && typeof row.name === 'string' ? ascii_(row.name.trim()) : '';
+      check_(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id) && name && name.length <= 80 &&
+        !/[\r\n]/.test(name) && !seen.has(id.toLowerCase()), 'input', 'شناسه و نام یکتا برای هر گزینه لازم است.');
+      if (key === 'dueDays') check_(id === 'custom' || (/^[1-9]\d{0,2}$/.test(id) && Number(id) <= 365),
+        'date', 'مهلت باید 1 تا 365 روز یا تاریخ مشخص باشد.');
+      seen.add(id.toLowerCase());
+      return {id: id, name: name};
+    });
+  });
+  return result;
+}
+
+function mazarEvalReadConfig_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('mazarEvalSettings');
+  if (!raw) return mazarEvalConfig_({
+    periods: ['اول','دوم','سوم','چهارم'].map(function(label, i) {
+      return {id: '1405-Q' + (i + 1), name: 'ربع ' + label + ' 1405'};
+    }),
+    dueDays: ['2','3','5','7','custom'].map(function(id) {
+      return {id: id, name: id === 'custom' ? 'تاریخ مشخص' : id + ' روز'};
+    }),
+    docTypes: [{id:'maktob',name:'مکتوب رسمی'},{id:'excel',name:'نسخۀ نرم اکسل'},
+      {id:'pdf',name:'نسخۀ امضاشده'},{id:'photo',name:'عکس با تاریخ و موقعیت'},{id:'drawing',name:'نقشه'}]
+  });
+  var parsed;
+  try { parsed = JSON.parse(raw); }
+  catch (err) { check_(false, 'settings', 'تنظیمات ارزیابی قابل خواندن نیست. به آمر اطلاع دهید.'); }
+  return mazarEvalConfig_(parsed);
+}
+
+function mazarEvalSources_(ctx) {
+  var rows = (ctx.db.units || []).filter(function(row) {
+    return row && row.id && row.name && !['draft','archived'].includes(row.state) &&
+      (ctx.user.role !== 'department' || row.id === ctx.user.unit);
+  });
+  if (['admin','expert'].includes(ctx.user.role) && rows.some(function(row) {return row.type === 'district';})) {
+    rows = rows.concat(DISTRICT_GROUP_);
+  }
+  return rows.map(function(row) {return {id:row.id, name:ascii_(row.name)};});
+}
 
 function mazarEvalSettings() {
-  var ctx = ucContext_(['users']);
-  check_(ctx && ctx.user, 'access', 'ورود لازم است.');
-  var raw = PropertiesService.getScriptProperties().getProperty('mazarEvalSettings');
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch (err) { return null; }
+  var ctx = ucContext_(['users','units']);
+  return Object.assign(mazarEvalReadConfig_(), {
+    sources: mazarEvalSources_(ctx), today: ctx.now.today
+  });
 }
 
 function mazarEvalSaveSettings(input) {
-  var ctx = mazarRequireAdmin_();
-  check_(input && typeof input === 'object', 'input', 'تنظیمات ناقص است.');
-  PropertiesService.getScriptProperties().setProperty('mazarEvalSettings', JSON.stringify(input));
-  return {ok: true};
+  mazarRequireAdmin_();
+  var raw = JSON.stringify(mazarEvalConfig_(input));
+  check_(Utilities.newBlob(raw).getBytes().length <= 8500, 'size', 'حجم تنظیمات زیاد است؛ نام گزینه‌ها را کوتاه کنید.');
+  PropertiesService.getScriptProperties().setProperty('mazarEvalSettings', raw);
+  return {ok:true};
 }
 
 function mazarEvalCreateRequest(input) {
-  var ctx = ucContext_(['users']);
-  check_(ctx && ctx.user && ctx.user.role !== 'leadership', 'access', 'این حساب فقط مشاهده می‌کند.');
+  var ctx = ucContext_(['users','units']);
+  check_(ctx.user && writable_(ctx.db, ctx.user, 'letters', null),
+    'access', 'این حساب مجاز به ثبت مکتوب نیست.');
   var body = input || {};
-  check_(body.source && body.period, 'required', 'اداره و دوره لازم است.');
-  var note = 'درخواست اسناد. منبع: ' + body.source + '، ناحیه: ' + (body.district || '') + '، دوره: ' + body.period + '، مهلت: ' + (body.due || '') + '. اسناد: ' + (body.docs || []).join(', ') + '. ' + String(body.note || '');
-  return rpc({
-    action: 'save',
-    kind: 'letters',
-    nonce: String(body.nonce || ''),
-    intent: 'draft',
-    data: {name: 'درخواست اسناد ' + body.source + ' / ' + body.period, unit: ctx.user.unit || '', details: note.slice(0, 1800)},
+  var settings = mazarEvalReadConfig_();
+  var source = mazarEvalSources_(ctx).find(function(row) {return row.id === body.source;});
+  var period = settings.periods.find(function(row) {return row.id === body.period;});
+  var term = settings.dueDays.find(function(row) {return row.id === body.due;});
+  check_(source && period && term, 'required', 'مرجع، دوره و مهلت معتبر را انتخاب کنید.');
+  check_(typeof body.nonce === 'string' && /^[A-Za-z0-9_-]{16,90}$/.test(body.nonce), 'input', 'شناسۀ ثبت نامعتبر است.');
+  var base = mazarEvalIsoDate_(body.today);
+  check_(base <= ctx.now.today, 'date', 'تاریخ مبنای درخواست نامعتبر است.');
+  var exact = term.id === 'custom';
+  var deadline = exact ? mazarEvalIsoDate_(body.exactDue) : dayOffset_(base, Number(term.id));
+  check_(deadline >= base, 'date', 'مهلت نباید پیش از تاریخ مبنا باشد.');
+  check_(typeof body.items === 'string' && body.items.length <= 4400, 'input', 'فهرست اسناد نامعتبر است.');
+  var items = body.items.split(/\r?\n/).map(function(x) { return ascii_(x.trim()); }).filter(Boolean);
+  check_(items.length > 0 && items.length <= 20 && items.every(function(x) {return x.length <= 220;}),
+    'required', '1 تا 20 سند را بنویسید، هر سند در یک سطر و حداکثر 220 حرف.');
+  var formats = body.formats || [];
+  check_(Array.isArray(formats) && formats.length <= settings.docTypes.length &&
+    new Set(formats).size === formats.length && formats.every(function(id) {
+      return settings.docTypes.some(function(row) { return row.id === id; });
+    }), 'input', 'قالب سند نامعتبر است.');
+  var labels = settings.docTypes.filter(function(row) {return formats.indexOf(row.id) >= 0;})
+    .map(function(row) {return row.name;});
+  var note = body.note == null ? '' : body.note;
+  check_(typeof note === 'string' && note.length <= 1000, 'size', 'یادداشت باید حداکثر 1000 حرف باشد.');
+  var details = ['دورۀ ارزیابی: ' + period.name,
+    'درخواست از طریق مکتوب رسمی و دریافت نسخۀ نرم.'].concat(labels.length ? ['قالب ضمیمه: ' + labels.join('، ')] : [])
+    .concat(note.trim() ? [note.trim()] : []).join('\n');
+  check_(details.length <= 2400, 'size', 'متن مکتوب بیش از حد طولانی است.');
+  var reply = rpc({
+    action: 'save', kind: 'letters', intent: 'draft', nonce: body.nonce,
+    data: {direction:'outgoing', unit:source.id, other:source.name, subject:'درخواست اسناد / ' + period.name,
+      needsAction:'yes', due:deadline, details:details},
+    workflow: {type:'dispatch',items:items.map(function(name) {return {name:name};})},
     files: []
   });
+  check_(reply && reply.ok && reply.data && reply.data.row, (reply && reply.code) || 'save',
+    (reply && reply.message) || 'ثبت مکتوب تأیید نشد.');
+  var row = reply.data.row;
+  return {id:row.id, serial:row.serial || row.id, due:deadline, replayed:!!reply.data.replayed};
+}
+
+function mazarEvalIsoDate_(value) {
+  check_(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value), 'date', 'تاریخ معتبر را انتخاب کنید.');
+  return parseDate_(value, 'gregorian');
 }
