@@ -210,12 +210,13 @@ function unifiedCenterUpdate(payload) {
   var currentDb = readDb_(ctx.config.book, ['users', kind]).db;
   var current = (currentDb[kind] || []).find(function(row) { return String(row.id) === id; });
   check_(current, 'missing', 'ثبت پیدا نشد.');
-  var editIntent = current.state === 'draft' ? 'draft' : 'open';
+  var editIntent = ['draft','submit'].includes(payload.intent) ? payload.intent :
+    (current.state === 'draft' ? 'draft' : 'open');
   // Use the application's canonical audited and revision-checked mutation path.
   // This preserves linked records, validation, audit trails and existing roles.
   var result = rpc({
     action: 'save', kind: kind, id: id, rev: Number(payload.rev),
-    nonce: nonce, data: payload.data, files: [], intent: editIntent
+    nonce: nonce, data: payload.data, files: payload.files == null ? [] : payload.files, intent: editIntent
   });
   check_(result && result.ok === true, (result && result.code) || 'edit',
     (result && result.message) || 'ویرایش موفق نبود.');
@@ -668,55 +669,126 @@ function mazarCommandBoard() {
   return {preview: false, people: people, tasks: tasks, projects: projects, audit: audit, kpis: {waste: null, located: null, openFindings: 0, closedFindings: 0, withCause: 0}};
 }
 
-function mazarAdminRemoveRecord(payload) {
-  var ctx = mazarRequireAdmin_();
-  var note = String(payload && payload.note || '').trim();
-  check_(note.length >= 8, 'required', 'A root-cause note of at least 8 characters is required.');
-  check_(payload && payload.kind && payload.id, 'input', 'Record is missing.');
-  var book = mazarBook_();
-  var log = book.getSheetByName('MZ_Activity_Log') || book.insertSheet('MZ_Activity_Log');
-  if (!log.getLastRow()) log.appendRow(['at', 'actor', 'action', 'kind', 'id', 'note']);
-  log.appendRow([new Date(), ctx.user.id, 'remove', String(payload.kind), String(payload.id), note]);
-  return rpc({
-    action: 'save',
-    kind: String(payload.kind),
-    id: String(payload.id),
-    rev: Number(payload.rev),
-    nonce: String(payload.nonce || ''),
-    intent: 'open',
-    data: {state: 'archived', details: 'Removed by administrator. Root cause: ' + note},
-    files: []
-  });
+function mazarAdminRemoveRecord() {
+  mazarRequireAdmin_();
+  // The previous shortcut treated archive as a normal edit and could overwrite
+  // unrelated fields after writing a false removal log. Use canonical archive.
+  check_(false, 'state', 'حذف مستقیم در دسترس نیست. از آرشیف دوسیۀ تأییدشده استفاده کنید.');
 }
 
+/** Evaluation requests use the canonical letter register; no separate database. */
+function mazarEvalConfig_(input) {
+  check_(input && typeof input === 'object' && !Array.isArray(input), 'input', 'تنظیمات نامعتبر است.');
+  var result = {};
+  ['periods', 'dueDays', 'docTypes'].forEach(function(key) {
+    var list = input[key];
+    check_(Array.isArray(list) && list.length >= 1 && list.length <= 30, 'input', 'هر فهرست باید 1 تا 30 گزینه داشته باشد.');
+    var seen = new Set();
+    result[key] = list.map(function(row) {
+      var id = row && typeof row.id === 'string' ? row.id.trim() : '';
+      var name = row && typeof row.name === 'string' ? ascii_(row.name.trim()) : '';
+      check_(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id) && name && name.length <= 80 &&
+        !/[\r\n]/.test(name) && !seen.has(id.toLowerCase()), 'input', 'شناسه و نام یکتا برای هر گزینه لازم است.');
+      if (key === 'dueDays') check_(id === 'custom' || (/^[1-9]\d{0,2}$/.test(id) && Number(id) <= 365),
+        'date', 'مهلت باید 1 تا 365 روز یا تاریخ مشخص باشد.');
+      seen.add(id.toLowerCase());
+      return {id: id, name: name};
+    });
+  });
+  return result;
+}
+
+function mazarEvalReadConfig_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('mazarEvalSettings');
+  if (!raw) return mazarEvalConfig_({
+    periods: ['اول','دوم','سوم','چهارم'].map(function(label, i) {
+      return {id: '1405-Q' + (i + 1), name: 'ربع ' + label + ' 1405'};
+    }),
+    dueDays: ['2','3','5','7','custom'].map(function(id) {
+      return {id: id, name: id === 'custom' ? 'تاریخ مشخص' : id + ' روز'};
+    }),
+    docTypes: [{id:'maktob',name:'مکتوب رسمی'},{id:'excel',name:'نسخۀ نرم اکسل'},
+      {id:'pdf',name:'نسخۀ امضاشده'},{id:'photo',name:'عکس با تاریخ و موقعیت'},{id:'drawing',name:'نقشه'}]
+  });
+  var parsed;
+  try { parsed = JSON.parse(raw); }
+  catch (err) { check_(false, 'settings', 'تنظیمات ارزیابی قابل خواندن نیست. به آمر اطلاع دهید.'); }
+  return mazarEvalConfig_(parsed);
+}
+
+function mazarEvalSources_(ctx) {
+  var rows = (ctx.db.units || []).filter(function(row) {
+    return row && row.id && row.name && !['draft','archived'].includes(row.state) &&
+      (ctx.user.role !== 'department' || row.id === ctx.user.unit);
+  });
+  if (['admin','expert'].includes(ctx.user.role) && rows.some(function(row) {return row.type === 'district';})) {
+    rows = rows.concat(DISTRICT_GROUP_);
+  }
+  return rows.map(function(row) {return {id:row.id, name:ascii_(row.name)};});
+}
 
 function mazarEvalSettings() {
-  var ctx = ucContext_(['users']);
-  check_(ctx && ctx.user, 'access', 'ورود لازم است.');
-  var raw = PropertiesService.getScriptProperties().getProperty('mazarEvalSettings');
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch (err) { return null; }
+  var ctx = ucContext_(['users','units']);
+  return Object.assign(mazarEvalReadConfig_(), {
+    sources: mazarEvalSources_(ctx), today: ctx.now.today
+  });
 }
 
 function mazarEvalSaveSettings(input) {
-  var ctx = mazarRequireAdmin_();
-  check_(input && typeof input === 'object', 'input', 'تنظیمات ناقص است.');
-  PropertiesService.getScriptProperties().setProperty('mazarEvalSettings', JSON.stringify(input));
-  return {ok: true};
+  mazarRequireAdmin_();
+  var raw = JSON.stringify(mazarEvalConfig_(input));
+  check_(Utilities.newBlob(raw).getBytes().length <= 8500, 'size', 'حجم تنظیمات زیاد است؛ نام گزینه‌ها را کوتاه کنید.');
+  PropertiesService.getScriptProperties().setProperty('mazarEvalSettings', raw);
+  return {ok:true};
 }
 
 function mazarEvalCreateRequest(input) {
-  var ctx = ucContext_(['users']);
-  check_(ctx && ctx.user && ctx.user.role !== 'leadership', 'access', 'این حساب فقط مشاهده می‌کند.');
+  var ctx = ucContext_(['users','units']);
+  check_(ctx.user && writable_(ctx.db, ctx.user, 'letters', null),
+    'access', 'این حساب مجاز به ثبت مکتوب نیست.');
   var body = input || {};
-  check_(body.source && body.period, 'required', 'اداره و دوره لازم است.');
-  var note = 'درخواست اسناد. منبع: ' + body.source + '، ناحیه: ' + (body.district || '') + '، دوره: ' + body.period + '، مهلت: ' + (body.due || '') + '. اسناد: ' + (body.docs || []).join(', ') + '. ' + String(body.note || '');
-  return rpc({
-    action: 'save',
-    kind: 'letters',
-    nonce: String(body.nonce || ''),
-    intent: 'draft',
-    data: {name: 'درخواست اسناد ' + body.source + ' / ' + body.period, unit: ctx.user.unit || '', details: note.slice(0, 1800)},
+  var settings = mazarEvalReadConfig_();
+  var source = mazarEvalSources_(ctx).find(function(row) {return row.id === body.source;});
+  var period = settings.periods.find(function(row) {return row.id === body.period;});
+  var term = settings.dueDays.find(function(row) {return row.id === body.due;});
+  check_(source && period && term, 'required', 'مرجع، دوره و مهلت معتبر را انتخاب کنید.');
+  check_(typeof body.nonce === 'string' && /^[A-Za-z0-9_-]{16,90}$/.test(body.nonce), 'input', 'شناسۀ ثبت نامعتبر است.');
+  var base = mazarEvalIsoDate_(body.today);
+  check_(base <= ctx.now.today, 'date', 'تاریخ مبنای درخواست نامعتبر است.');
+  var exact = term.id === 'custom';
+  var deadline = exact ? mazarEvalIsoDate_(body.exactDue) : dayOffset_(base, Number(term.id));
+  check_(deadline >= base, 'date', 'مهلت نباید پیش از تاریخ مبنا باشد.');
+  check_(typeof body.items === 'string' && body.items.length <= 4400, 'input', 'فهرست اسناد نامعتبر است.');
+  var items = body.items.split(/\r?\n/).map(function(x) { return ascii_(x.trim()); }).filter(Boolean);
+  check_(items.length > 0 && items.length <= 20 && items.every(function(x) {return x.length <= 220;}),
+    'required', '1 تا 20 سند را بنویسید، هر سند در یک سطر و حداکثر 220 حرف.');
+  var formats = body.formats || [];
+  check_(Array.isArray(formats) && formats.length <= settings.docTypes.length &&
+    new Set(formats).size === formats.length && formats.every(function(id) {
+      return settings.docTypes.some(function(row) { return row.id === id; });
+    }), 'input', 'قالب سند نامعتبر است.');
+  var labels = settings.docTypes.filter(function(row) {return formats.indexOf(row.id) >= 0;})
+    .map(function(row) {return row.name;});
+  var note = body.note == null ? '' : body.note;
+  check_(typeof note === 'string' && note.length <= 1000, 'size', 'یادداشت باید حداکثر 1000 حرف باشد.');
+  var details = ['دورۀ ارزیابی: ' + period.name,
+    'درخواست از طریق مکتوب رسمی و دریافت نسخۀ نرم.'].concat(labels.length ? ['قالب ضمیمه: ' + labels.join('، ')] : [])
+    .concat(note.trim() ? [note.trim()] : []).join('\n');
+  check_(details.length <= 2400, 'size', 'متن مکتوب بیش از حد طولانی است.');
+  var reply = rpc({
+    action: 'save', kind: 'letters', intent: 'draft', nonce: body.nonce,
+    data: {direction:'outgoing', unit:source.id, other:source.name, subject:'درخواست اسناد / ' + period.name,
+      needsAction:'yes', due:deadline, details:details},
+    workflow: {type:'dispatch',items:items.map(function(name) {return {name:name};})},
     files: []
   });
+  check_(reply && reply.ok && reply.data && reply.data.row, (reply && reply.code) || 'save',
+    (reply && reply.message) || 'ثبت مکتوب تأیید نشد.');
+  var row = reply.data.row;
+  return {id:row.id, serial:row.serial || row.id, due:deadline, replayed:!!reply.data.replayed};
+}
+
+function mazarEvalIsoDate_(value) {
+  check_(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value), 'date', 'تاریخ معتبر را انتخاب کنید.');
+  return parseDate_(value, 'gregorian');
 }

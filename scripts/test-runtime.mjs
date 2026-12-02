@@ -160,3 +160,70 @@ assert.equal(history.length,1);
 assert.equal(env.mazarTemplateHistory(history[0].id).length,bank.length);
 ctx.user=users[1];assert.throws(()=>env.mazarTemplateHistory());assert.throws(()=>env.mazarSaveOfficePolicy({}));
 console.log('PASS manager policy editing, stale update rejection and archived question retrieval');
+
+// Evaluation Centre calls the real RPC + canonical mutation, against synthetic rows.
+const properties=new Map();
+env.mazarRequireAdmin_=vm.runInContext("(function(){const ctx=ucContext_(['users']);check_(isManager_(ctx.user),'access','denied');return ctx;})",env);
+env.PropertiesService={getScriptProperties:()=>({
+  getProperty:key=>properties.get(key)||null,setProperty:(key,value)=>properties.set(key,value)
+})};
+env.Utilities.newBlob=source=>({getBytes:()=>Array.from(Buffer.from(source))});
+env.config_=()=>ctx.config;
+env.time_=()=>ctx.now;
+env.readDb_=()=>({db,indexes:{}});
+env.ucContext_=()=>ctx;
+env.refreshTeamViewSafely_=()=>{};
+env.refreshProjectionsSafely_=()=>{};
+env.Session={getActiveUser:()=>({getEmail:()=>ctx.user.email})};
+const req={source:'A',period:'1405-Q4',due:'3',today:'2026-11-29',items:'Approved plan\nMonthly results',
+  formats:['pdf'],note:'Return both reports',nonce:'evaluation-request-0001'};
+const initial=db.letters.length;
+const saved=env.mazarEvalCreateRequest(req);
+assert.equal(saved.due,'2026-12-02');
+assert.ok(saved.serial);
+const letter=db.letters.find(r=>r.id===saved.id);
+assert.equal(letter.state,'draft');
+assert.equal(letter.direction,'outgoing');
+assert.equal(letter.unit,'A');
+assert.equal(letter.due,'2026-12-02');
+assert.equal(letter.snapshot.letterFlow.items.length,2);
+assert.equal(db.letters.length,initial+1);
+assert.equal(env.mazarEvalCreateRequest(req).replayed,true);
+assert.equal(db.letters.length,initial+1);
+assert.throws(()=>env.mazarEvalCreateRequest({...req,items:'Different request'}),e=>e.code==='conflict');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,items:'duplicate\nDUPLICATE',nonce:'duplicate-items-0001'}),e=>e.code==='rule');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,source:'not-a-real-unit'}),e=>e.code==='required');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,due:'custom',exactDue:'2026-02-30'}),e=>e.code==='date');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,due:'custom',exactDue:'2026-11-28'}),e=>e.code==='date');
+assert.throws(()=>env.mazarEvalCreateRequest({...req,formats:['invalid']}),e=>e.code==='input');
+const exact=env.mazarEvalCreateRequest({...req,nonce:'custom-deadline-0001',due:'custom',exactDue:'2026-12-10'});
+assert.equal(db.letters.find(r=>r.id===exact.id).due,'2026-12-10');
+const settings=env.mazarEvalSettings();
+assert.ok(settings.sources.some(s=>s.id==='ALL-DISTRICTS'));
+assert.equal(env.mazarEvalCreateRequest({...req,source:'ALL-DISTRICTS',nonce:'district-group-00001'}).due,'2026-12-02');
+ctx.user=users[2];
+assert.throws(()=>env.mazarEvalCreateRequest({...req,source:'ALL-DISTRICTS'}),e=>e.code==='required');
+ctx.user=users[3];
+assert.throws(()=>env.mazarEvalCreateRequest(req),e=>e.code==='access');
+ctx.user=users[1];
+assert.throws(()=>env.mazarEvalSaveSettings(settings),e=>e.code==='access');
+ctx.user=users[0];
+assert.throws(()=>env.mazarEvalSaveSettings({...settings,periods:[settings.periods[0],settings.periods[0]]}),e=>e.code==='input');
+assert.throws(()=>env.mazarEvalSaveSettings({...settings,dueDays:[{id:'999',name:'Invalid'}]}),e=>e.code==='date');
+assert.equal(env.mazarEvalSaveSettings(settings).ok,true);
+assert.equal(env.mazarEvalSettings().periods.length,4);
+console.log('PASS evaluation drafts with canonical unit, linked document items, deadline, replay, and role checks');
+
+const done=env.unifiedCenterUpdate({kind:'letters',id:letter.id,rev:letter.rev,nonce:'finalize-letter-0001',
+  intent:'submit',data:{direction:'outgoing',unit:'A',other:'District 4',subject:letter.subject,
+    number:'EXT-4',issue:'2026-11-29',date:'2026-11-29',needsAction:'yes',due:letter.due,details:letter.details},files:[]});
+assert.equal(done.row.state,'open');
+assert.equal(db.requests.filter(r=>r.letter===letter.id).length,2);
+console.log('PASS manager finalizes draft without retyping requested items; both child rows are linked');
+
+const initialState=db.letters.find(r=>r.id===letter.id);
+const initialLog=db.audit.length;
+assert.throws(()=>env.mazarAdminRemoveRecord({kind:'letters',id:letter.id}),e=>e.code==='state');
+assert.equal(db.audit.length,initialLog);
+assert.equal(db.letters.find(r=>r.id===letter.id),initialState);
+console.log('PASS obsolete remove shortcut fails closed with no record or audit changes');
