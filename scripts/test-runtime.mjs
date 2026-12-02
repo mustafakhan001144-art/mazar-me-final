@@ -256,3 +256,57 @@ assert.ok(!overview.followUps.some(r=>r.id==='finding-source'||r.id.startsWith('
 assert.equal(dashboardDb.letters.length,2);
 assert.equal(env.mzProfessionalOverview_({...ctx,config:{...ctx.config,mode:'demo'},db:dashboardDb}).sections.letters.total,2);
 console.log('PASS production dashboard hides untouched training examples and resolves actual source links without altering records');
+
+const sampleWork={...dashboardDb,
+  units:[{id:'A',name:'مدیریت انجنیری'}],
+  users:[{id:'test-officer',name:'کارشناس نمونه',active:'yes'}],
+  tasks:[
+    {id:'late',name:'اندازه‌گیری دوبارۀ ضخامت سرک',unit:'A',owner:'test-officer',priority:'urgent',state:'open',due:'2026-11-25',sourceKind:'findings',sourceId:'finding-source'},
+    {id:'today',name:'بررسی گزارش بازدید',unit:'A',state:'open',due:'2026-11-29'},
+    {id:'soon',name:'پیگیری پاسخ مدیریت انجنیری',unit:'A',state:'open',due:'2026-12-03'},
+    {id:'next',name:'Far future',state:'open',due:'2026-12-07'},
+    {id:'draft',name:'Draft mail row',state:'draft',due:'2026-11-28'},
+    {id:'undated-link',name:'Waiting for date',state:'open',sourceKind:'findings',sourceId:'other-finding'}
+  ],
+  letters:[...dashboardDb.letters,
+    {id:'letter-id',subject:'ارسال اسناد <b>محرم</b>',state:'open',needsAction:'yes',unit:'A',due:'2026-11-27'},
+    {id:'letter-held',subject:'Letter not dispatched',direction:'outgoing',state:'open',needsAction:'yes',due:'2026-11-28',snapshot:{dispatchRequired:true}}]
+};
+const daily=env.mazarNoticeDigest_(sampleWork,'2026-11-29');
+assert.equal(daily.overdue.length,3);assert.equal(daily.today.length,1);assert.equal(daily.upcoming.length,2);
+assert.equal(daily.overdue[0].id,'late');
+assert.ok(daily.overdue.some(r=>r.id==='other-finding'));
+assert.ok(!daily.overdue.some(r=>['finding-source','letter-held','DEMO-LETTER','draft'].includes(r.id)));
+const sampleUrl='https://script.google.com/macros/s/FAKE_DEMO_ONLY/exec';
+const mail=env.mazarNoticeMessage_(daily,'2026-11-29',sampleUrl);
+assert.ok(mail.htmlBody.includes('dir="rtl"'));
+assert.ok(mail.htmlBody.includes('open=letters&amp;id=letter-id'));
+assert.ok(mail.htmlBody.includes('&lt;b&gt;محرم&lt;/b&gt;'));
+assert.ok(!mail.htmlBody.includes('<b>محرم</b>'));
+assert.ok(mail.body.includes('open=tasks&id=late'));
+assert.ok(mail.body.includes('مسئول: کارشناس نمونه'));
+assert.ok(!env.mazarNoticeMessage_(daily,'2026-11-29','https://invalid.example/exec').htmlBody.includes('href='));
+if(process.env.MAZAR_DIGEST_PREVIEW)fs.writeFileSync(process.env.MAZAR_DIGEST_PREVIEW,mail.htmlBody.replace('خلاصۀ روزانۀ پیگیری</h1>','خلاصۀ روزانۀ پیگیری</h1><div>نمونۀ نمایشی با معلومات آزمایشی</div>'));
+
+const deliveries=[],channels=[];
+const bookMock={
+  getId:()=> 'fixture',
+  getSheetByName:()=>({getDataRange:()=>({getValues:()=>[['email','role','active'],['manager@example.com','admin','yes'],['inactive@example.com','admin','no'],['officer@example.com','expert','yes']]})})
+};
+env.mazarBook_=()=>bookMock;
+env.Utilities.formatDate=()=> '2026-11-29';
+env.readDb_=()=>({db:sampleWork});
+env.ScriptApp.getService=()=>({getUrl:()=>sampleUrl});
+env.MailApp={sendEmail:msg=>deliveries.push(msg)};
+env.mazarSendWhatsApp_=msg=>channels.push(msg);
+assert.equal(env.mazarDeliverDailyNotices_().sent,1);
+assert.equal(env.mazarDeliverDailyNotices_().skipped,true);
+assert.equal(deliveries.length,1);
+assert.equal(deliveries[0].to,'manager@example.com');
+assert.equal(deliveries[0].htmlBody,mail.htmlBody);
+assert.ok(!channels[0].includes('بررسی گزارش بازدید'));
+properties.delete('mazarNoticeDay');
+env.MailApp.sendEmail=()=>{throw Error('unknown provider outcome');};
+assert.equal(env.mazarDeliverDailyNotices_().needsReview,true);
+assert.equal(deliveries.length,1);
+console.log('PASS daily digest counts, date groups, role filtering, escaped markup, safe links, and held duplicate sends (mock only)');
