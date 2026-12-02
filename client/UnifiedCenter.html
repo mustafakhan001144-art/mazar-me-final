@@ -1957,6 +1957,7 @@
     const root=e('div',{class:'mz-command'},
       hero,metrics,
       d.executive?executiveIntelligence(d.executive):null,
+      S.boot.user.role==='ADMIN'?mzCollectionPanel():null,
       e('div',{class:'cmd-split'},queue,secPanel),
       canWrite?e('section',{class:'cmd-panel'},registerLead,e('div',{class:'module-grid'},quickModules())):null,
       mapPanel,spatialPanel,extras);
@@ -2055,6 +2056,67 @@
   }
   function kindCard(kind){const f=formOf(kind);if(!f)return null;const create=f.create?button('ثبت جدید',()=>openForm(kind),'primary'):null;return e('article',{class:'module'},e('h3',{text:f.label}),e('p',{text:kindHint(kind)}),e('div',{class:'actions'},create,button('دیدن ثبت‌ها',()=>loadRecords(kind),'secondary')));}
   function kindHint(kind){const hints={letters:'مکاتیب وارده، صادره و استعلام‌ها',requests:'اسناد درخواستی و مهلت دریافت',receipts:'اسناد رسیده و نواقص آن',tasks:'تعقیب امور و مهلت‌ها',checks:'سابقه پیگیری و پاسخ‌ها',projects:'مشخصات، قرارداد و پیشرفت پروژه',contracts:'قراردادها و اسناد مربوط',inspections:'بازدیدهای ساحوی و چک‌لیست‌ها',findings:'نواقص و توصیه‌های اصلاحی',plans:'پلان منظورشده سالانه',activities:'فعالیت‌های پلان و شاخص‌ها',meetings:'جلسات و خلاصه اجراآت',decisions:'فیصله‌ها، فرمان‌ها و سفارشات',complaints:'شکایات و خدمات شهری',reports:'گزارش‌ها و آرشیف',violations:'پرونده‌های ساختمانی'};return hints[kind]||'ثبت و پیگیری معلومات مرتبط';}
+
+  function mzCollectionPanel(){
+    const panel=e('section',{class:'cmd-panel',dir:'rtl'});
+    panel.append(e('h3',{text:'مرکز جمع‌آوری معلومات ادارات'}),e('p',{class:'sub',text:'اتصال مستقیم به بانک مستقل سال 1405؛ معلومات گزارش‌شده هنوز یافته تأییدشده نیست. فقط آمر دسترسی دارد.'}));
+    const output=e('div'),detail=e('div'),phase=e('select',{'aria-label':'مرحله جمع‌آوری'},e('option',{value:'1',text:'مرحله اول — 18 اداره'}),e('option',{value:'2',text:'مرحله دوم — 12 ناحیه (موکول‌شده)'}));
+    const refresh=button('تازه‌سازی معلومات',load,'primary');
+    panel.append(e('div',{class:'actions'},refresh,phase,e('a',{class:'btn secondary',href:'https://docs.google.com/spreadsheets/d/1-wKC_j54K9QajCRpHxvK69jNSo8FmCuQnqBxU4yZ5Js/edit',target:'_blank',rel:'noopener noreferrer',text:'بانک مرکزی'})),output,detail);
+    let overview=null,version=0;
+    const show=v=>v==null||v===''?'—':String(v);
+    function summaryTable(headers,rows){
+      return e('div',{style:'overflow-x:auto;max-width:100%'},e('table',{style:'width:100%;border-collapse:collapse'},e('thead',{},e('tr',{},headers.map(h=>e('th',{style:'padding:9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap',text:h})))),e('tbody',{},rows.map(r=>e('tr',{},r.map(v=>e('td',{style:'padding:9px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere'},v&&v.nodeType?v:show(v))))))));
+    }
+    function renderSummary(){
+      detail.replaceChildren();
+      if(!overview)return;
+      const s=overview.summary,filtered=overview.sources.filter(x=>String(x.phase)===phase.value);
+      const cards=[['ادارات',s.departments],['دسترسی فعال',s.access],['مراجع دارای انتقال',s.received],['رکوردهای دریافتی',s.records],['آرشیف نهایی',s.archived]];
+      output.replaceChildren(e('div',{class:'metrics'},cards.map(([label,value])=>e('div',{class:'panel',style:'padding:10px'},e('div',{class:'sub',text:label}),e('strong',{style:'font-size:24px',text:String(value)})))),
+        e('p',{class:'sub',text:'آخرین خواندن: '+overview.readAt+' | شاخص‌ها مربوط مرحله اول‌اند.'}),
+        phase.value==='2'?notice('نواحی هنوز در مرحله توزیع مکاتیب نیستند. این نمایش صرفاً برای بررسی داخلی است.','info'):null,
+        summaryTable(['کود','مرجع','وضعیت','نمبر مکتوب','مهلت','آخرین انتقال','رکوردها','جزئیات'],filtered.map(s=>[s.code,s.name,s.status,s.letter,s.deadline,s.lastSync,s.received?s.count:'هنوز انتقال نشده',button('مشاهده',()=>openSource(s.code),'secondary')])));
+    }
+    phase.onchange=()=>{version++;renderSummary();};
+    async function load(){
+      const token=++version;
+      refresh.disabled=true;detail.replaceChildren();output.replaceChildren(notice('در حال خواندن بانک معلومات…'));
+      try{const r=await call('mazarCollectionOverview');if(token!==version)return;overview=r;renderSummary();}
+      catch(err){if(token===version)output.replaceChildren(notice('اتصال برقرار نشد: '+err.message,'error'));}
+      finally{refresh.disabled=false;}
+    }
+    async function openSource(code){
+      const token=++version;
+      detail.replaceChildren(notice('در حال خواندن فهرست ورق‌ها…'));
+      try{
+        const r=await call('mazarCollectionDatasets',code);if(token!==version)return;
+        const select=e('select',{'aria-label':'نام ورق'},r.datasets.map(t=>e('option',{value:t.id,text:t.name})));
+        const results=e('div'),title=e('h4',{text:r.source.name});
+        detail.replaceChildren(title,e('p',{class:'sub',text:'فقط نسخه آخر انتقال‌شده؛ برای بررسی با اسناد و بازدید ساحوی مطابقت داده شود.'}),e('div',{class:'actions'},select,button('نمایش معلومات',()=>page(0),'primary')),results);
+        let seq=0;
+        async function page(offset){
+          const n=++seq,id=select.value;
+          results.replaceChildren(notice('در حال خواندن معلومات…'));
+          try{
+            const data=await call('mazarCollectionRecords',{code,dataset:id,offset});if(token!==version||n!==seq)return;
+            const prev=button('صفحه قبلی',()=>page(Math.max(0,offset-data.limit)),'secondary'),next=button('صفحه بعدی',()=>page(offset+data.limit),'secondary');
+            prev.disabled=offset===0;next.disabled=offset+data.limit>=data.total;
+            const shown=data.total?('ردیف '+(offset+1)+' تا '+Math.min(offset+data.limit,data.total)+' از '+data.total):'0 رکورد';
+            results.replaceChildren(e('p',{class:'sub',text:shown}),
+              data.dataset.duplicateLabels?notice('برخی عناوین ستون‌ها در منبع تکراری‌اند؛ محتوای ذخیره‌شده را با اصل جدول مطابقت دهید.','info'):null,
+              data.rows.length?summaryTable(['ردیف منبع',...data.dataset.fields],data.rows.map(x=>[x.sourceRow,...x.values])):notice(data.source.received?'در این ورق معلومات انتقال‌شده موجود نیست.':'هنوز انتقال برای این مرجع ثبت نشده است.','info'),
+              e('div',{class:'actions'},prev,next));
+          }catch(err){if(token===version&&n===seq)results.replaceChildren(notice(err.message,'error'));}
+        }
+        select.onchange=()=>page(0);page(0);
+        detail.scrollIntoView({block:'nearest'});
+      }catch(err){if(token===version)detail.replaceChildren(notice(err.message,'error'));}
+    }
+    output.append(notice('برای خواندن آخرین وضعیت، تازه‌سازی را انتخاب کنید.','info'));
+    return panel;
+  }
+
   function adminPanel(){
     const core=e('section',{class:'panel'});
     core.append(e('h3',{text:'مدیریت دسترسی و معلومات پایه'}));
@@ -2067,7 +2129,7 @@
     const sharing=e('section',{class:'panel'});
     sharing.append(e('h3',{text:'آماده‌سازی برای اشتراک خصوصی'}));
     sharing.append(e('p',{class:'sub',text:'پس از افزودن ایمیل کاری کارمندان و مقام رهبری در «کاربران»، مدیر سیستم می‌تواند پیوند خصوصی وب‌اپ را فقط با همان حساب‌های Google شریک سازد. این صفحه هیچ فایل یا داده‌ای را عمومی نمی‌سازد.'}));
-    return e('div',{class:'grid'},core,serials,sharing,channelPanel());
+    return e('div',{class:'grid'},core,serials,sharing,channelPanel(),S.boot.user.role==='ADMIN'?mzCollectionPanel():null);
   }
   function channelPanel(){
     const notify=e('input',{type:'tel',value:'93776001749',placeholder:'93776001749',inputmode:'numeric'});

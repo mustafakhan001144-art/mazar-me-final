@@ -905,3 +905,102 @@ function mazarEvalIsoDate_(value) {
   check_(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value), 'date', 'تاریخ معتبر را انتخاب کنید.');
   return parseDate_(value, 'gregorian');
 }
+
+
+/* MAZAR collection workbook bridge: manager-only, read-only, no operational writes. */
+const MZ_COLLECTION_BOOK_ID_ = '1-wKC_j54K9QajCRpHxvK69jNSo8FmCuQnqBxU4yZ5Js';
+const MZ_COLLECTION_REGISTER_ = ['کود مرجع','مرجع','شناسه فایل','لینک اختصاصی','حساب مجاز','وضعیت','نمبر مکتوب','مهلت تسلیمی','آخرین انتقال','تعداد رکورد','تاریخ قطع دسترسی','شناسه آرشیف','ملاحظات','شناسه آخرین انتقال','عملیات آمر'];
+const MZ_COLLECTION_RAW_ = ['کود مرجع','نام مرجع','کود مجموعه','نام ورق','شماره ردیف منبع','شناسه انتقال','زمان انتقال','محتوا JSON','شناسه فایل منبع','وضعیت بررسی'];
+const MZ_COLLECTION_DICT_ = ['کود مجموعه','نام ورق','شماره ستون','نام فیلد'];
+function mzCollectionReadBook_() {
+  mazarRequireAdmin_(); // Existing V2 server-side role and session check, never effective-user fallback.
+  return SpreadsheetApp.openById(MZ_COLLECTION_BOOK_ID_);
+}
+function mzCollectionSheet_(book,name,headers) {
+  const sh=book.getSheetByName(name);
+  if(!sh || JSON.stringify(sh.getRange(1,1,1,headers.length).getDisplayValues()[0])!==JSON.stringify(headers)) throw new Error('ساختار بانک جمع‌آوری معلومات مطابقت ندارد: '+name);
+  return sh;
+}
+function mzCollectionRegister_(book) {
+  const sh=mzCollectionSheet_(book,'درخواست‌ها',MZ_COLLECTION_REGISTER_);
+  if(sh.getLastRow()!==31) throw new Error('فهرست مراجع باید دارای 30 رکورد باشد.');
+  const seen=new Set(), files=new Set();
+  const sources=sh.getRange(2,1,30,15).getDisplayValues().map((r,i)=>{
+    const code=r[0],file=r[2],rawCount=r[9],count=rawCount===''?null:Number(rawCount.replace(/,/g,''));
+    if(!/^(U(0[1-9]|1[0-8])|N(0[1-9]|1[0-2]))$/.test(code)||seen.has(code)||!file||files.has(file)||!r[1]||(count!==null&&(!Number.isSafeInteger(count)||count<0))) throw new Error('ثبت نامعتبر مرجع: '+(i+2));
+    seen.add(code); files.add(file);
+    if((count!==null&&count>0&&!r[13])||(r[13]&&count===null)) throw new Error('شناسه انتقال و تعداد رکورد مطابقت ندارد: '+code);
+    return {code,name:r[1],file,status:r[5],letter:r[6],deadline:r[7],lastSync:r[8],count,revoked:r[10],snapshot:r[13],hasAccount:!!r[4],phase:code[0]==='U'?1:2};
+  });
+  return sources;
+}
+function mzCollectionSchema_(book,code) {
+  const sh=mzCollectionSheet_(book,'فرهنگ فیلدها',MZ_COLLECTION_DICT_),n=sh.getLastRow()-1;
+  if(n<1||n>5000) throw new Error('فرهنگ فیلدها نامعتبر است.');
+  const group=code[0]==='N'?'U19':code;
+  const sets=new Map();
+  sh.getRange(2,1,n,4).getDisplayValues().forEach(r=>{
+    if(!r[0].startsWith(group+'T')) return;
+    if(!/^U\d{2}T\d{2}$/.test(r[0])||!r[1]||!r[3]||!/^\d+$/.test(r[2])) throw new Error('فیلد نامعتبر: '+r[0]);
+    if(!sets.has(r[0]))sets.set(r[0],{id:r[0],name:r[1],fields:[]});
+    const t=sets.get(r[0]);const pos=Number(r[2]);
+    if(t.name!==r[1]||pos<1||pos>100||t.fields.some(f=>f.pos===pos))throw new Error('ترتیب فیلد نامعتبر: '+r[0]);
+    t.fields.push({pos,name:r[3]});
+  });
+  if(!sets.size) throw new Error('جدول مربوط به این مرجع یافت نشد.');
+  return Array.from(sets.values()).map(t=>{
+    t.fields.sort((a,b)=>a.pos-b.pos);
+    if(t.fields.some((f,i)=>f.pos!==i+1))throw new Error('ستون ناقص: '+t.id);
+    const all=t.fields.map(f=>f.name),unique=Array.from(new Set(all));
+    return {id:t.id,name:t.name,fields:unique,duplicateLabels:all.length!==unique.length};
+  });
+}
+function mzCollectionPublicSource_(s) {
+  // Explicit projection: no account address, spreadsheet ID, archive ID or snapshot token in summary.
+  return {code:s.code,name:s.name,status:s.status,letter:s.letter,deadline:s.deadline,lastSync:s.lastSync,count:s.count,hasAccount:s.hasAccount,phase:s.phase,received:!!s.snapshot,revoked:s.revoked};
+}
+function mazarCollectionOverview() {
+  const book=mzCollectionReadBook_(),sources=mzCollectionRegister_(book);
+  const phase=sources.filter(s=>s.phase===1),districts=sources.filter(s=>s.phase===2);
+  return {sources:sources.map(mzCollectionPublicSource_),summary:{departments:phase.length,districts:districts.length,access:phase.filter(s=>s.status==='دسترسی داده شد').length,received:phase.filter(s=>s.snapshot).length,archived:phase.filter(s=>s.status==='مسدود و آرشیف شد').length,records:phase.reduce((a,s)=>a+(s.snapshot&&s.count!==null?s.count:0),0)},readAt:Utilities.formatDate(new Date(),'Asia/Kabul','yyyy-MM-dd HH:mm:ss')};
+}
+function mazarCollectionDatasets(code) {
+  const book=mzCollectionReadBook_(),s=mzCollectionRegister_(book).find(x=>x.code===String(code));
+  if(!s)throw new Error('مرجع نامعتبر است.');
+  return {source:mzCollectionPublicSource_(s),datasets:mzCollectionSchema_(book,s.code)};
+}
+function mazarCollectionRecords(input) {
+  const book=mzCollectionReadBook_(),arg=input||{};
+  const s=mzCollectionRegister_(book).find(x=>x.code===String(arg.code));
+  if(!s)throw new Error('مرجع نامعتبر است.');
+  const t=mzCollectionSchema_(book,s.code).find(x=>x.id===String(arg.dataset));
+  if(!t)throw new Error('جدول متعلق به این مرجع نیست.');
+  const offset=Number(arg.offset||0);
+  if(!Number.isSafeInteger(offset)||offset<0||offset>50000)throw new Error('شماره صفحه نامعتبر است.');
+  const limit=20,result={source:mzCollectionPublicSource_(s),dataset:t,rows:[],total:0,offset,limit};
+  if(!s.snapshot||s.count===0)return result;
+  if(s.count>50000)throw new Error('حجم انتقال بیش از حد بررسی مستقیم است؛ از بانک مرکزی استفاده کنید.');
+  const sh=mzCollectionSheet_(book,'بانک معلومات',MZ_COLLECTION_RAW_),n=sh.getLastRow()-1;
+  if(n<1)throw new Error('انتقال ثبت شده اما معلومات یافت نشد.');
+  // Snapshot writes are contiguous, and old snapshots remain in the private history.
+  const hits=sh.getRange(2,6,n,1).createTextFinder(s.snapshot).matchEntireCell(true).matchCase(true).useRegularExpression(false).findAll();
+  if(hits.length!==s.count)throw new Error('تعداد معلومات انتقال‌شده با فهرست مطابقت ندارد؛ دوباره انتقال دهید.');
+  const locations=hits.map(r=>r.getRow()).sort((a,b)=>a-b);
+  if(locations.some((v,i)=>v!==locations[0]+i))throw new Error('ردیف‌های انتقال پیوسته نیستند.');
+  const keys=sh.getRange(locations[0],1,locations.length,3).getDisplayValues(),matches=[];
+  keys.forEach((v,i)=>{if(v[0]!==s.code||v[1]!==s.name)throw new Error('مرجع انتقال مطابقت ندارد.');if(v[2]===t.id)matches.push(locations[i]);});
+  result.total=matches.length;
+  for(const row of matches.slice(offset,offset+limit)){
+    const r=sh.getRange(row,1,1,10).getDisplayValues()[0];
+    if(r[0]!==s.code||r[2]!==t.id||r[3]!==t.name||r[5]!==s.snapshot||r[8]!==s.file)throw new Error('هویت رکورد با منبع مطابقت ندارد.');
+    let payload;
+    try{payload=JSON.parse(r[7]);}catch(err){throw new Error('محتوای رکورد نامعتبر: '+r[4]);}
+    if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('محتوای رکورد نامعتبر.');
+    const values=t.fields.map(h=>Object.prototype.hasOwnProperty.call(payload,h)?String(payload[h]==null?'':payload[h]).slice(0,2000):'');
+    result.rows.push({sourceRow:r[4],synced:r[6],values});
+  }
+  // Reject a race with the collector publishing a newer snapshot.
+  const current=mzCollectionRegister_(book).find(x=>x.code===s.code);
+  if(!current||current.snapshot!==s.snapshot)throw new Error('انتقال جدید رسیده است؛ صفحه را تازه‌سازی نمایید.');
+  return result;
+}
