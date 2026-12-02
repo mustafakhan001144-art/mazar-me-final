@@ -182,32 +182,35 @@ function mazarRecordMapHtml(kind, id) {
  * Full professional overview used by the Unified Center dashboard.
  * Covers all major sections, due dates, follow-ups, and workload.
  */
+function mzDashboardContext_(ctx) {
+  // Hide only the canonical, unmodified seed rows from operational reporting.
+  // Never infer that a record is a sample from its title alone.
+  if (!ctx || ctx.config?.mode !== 'live' || typeof withoutTrainingRows_ !== 'function') return ctx;
+  return Object.assign({}, ctx, {db: withoutTrainingRows_(ctx.db)});
+}
+
 function mzProfessionalOverview_(ctx) {
-  ctx = ctx || (typeof ucContext_ === 'function' ? ucContext_() : null);
+  ctx = mzDashboardContext_(ctx || (typeof ucContext_ === 'function' ? ucContext_() : null));
   if (!ctx) return {};
   const today = ctx.now.today;
   const visible = function(kind) {
     return (ctx.db[kind] || []).filter(function(row) {
-      return typeof ucCanRead_ === 'function' ? ucCanRead_(ctx, kind, row) : true;
+      return row && (typeof ucCanRead_ === 'function' ? ucCanRead_(ctx, kind, row) : true);
     });
   };
 
-  const isOpen = function(row) {
-    return !['verified', 'archived', 'done'].includes(String(row.state || row.phase || ''));
+  const closed = ['verified', 'archived', 'done', 'cancelled', 'removed'];
+  const isComplete = function(row) {
+    return closed.includes(String(row.state || '')) || closed.includes(String(row.phase || ''));
   };
+  const isOpen = function(row) { return row.state !== 'draft' && !isComplete(row); };
   const isOverdue = function(row) {
-    if (!row.due || !isOpen(row)) return false;
-    return String(row.due) < String(today);
+    return isOpen(row) && /^\d{4}-\d{2}-\d{2}$/.test(row.due || '') && row.due < today;
   };
   const dueSoon = function(row) {
-    if (!row.due || !isOpen(row) || isOverdue(row)) return false;
-    // within 7 days
-    try {
-      const d = new Date(row.due + 'T00:00:00');
-      const t = new Date(today + 'T00:00:00');
-      const diff = (d - t) / 86400000;
-      return diff >= 0 && diff <= 7;
-    } catch (e) { return false; }
+    if (!isOpen(row) || !/^\d{4}-\d{2}-\d{2}$/.test(row.due || '')) return false;
+    const days = (Date.parse(row.due+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/86400000;
+    return days >= 0 && days <= 7;
   };
 
   const letters = visible('letters');
@@ -233,57 +236,37 @@ function mzProfessionalOverview_(ctx) {
       open: open,
       overdue: overdue,
       dueSoon: soon,
-      completed: rows.length - open
+      completed: rows.filter(isComplete).length
     }, extra || {});
   };
 
-  // Follow-up queue (actionable items)
+  // Collapse a task and its source only when they are actually linked.
+  // Different cases can share the same need, title or due date.
   const followUps = [];
-  tasks.filter(isOpen).forEach(function(row) {
+  const activeTasks = tasks.filter(isOpen);
+  const sourceKeys = new Set(activeTasks.filter(r=>r.sourceKind&&r.sourceId)
+    .map(r=>r.sourceKind+'/'+r.sourceId));
+  const actionableLetters = letters.filter(function(row) {return row.needsAction === 'yes' && isOpen(row);});
+  const lateTasks = activeTasks.filter(isOverdue);
+  const overdueFindings = findings.filter(isOverdue);
+  const append = function(kind, row) {
+    if (!row.id || (kind !== 'tasks' && sourceKeys.has(kind+'/'+row.id))) return;
     followUps.push({
-      kind: 'tasks', id: row.id,
-      title: row.name || '',
-      due: row.due || '',
-      overdue: isOverdue(row),
-      priority: row.priority || 'normal',
-      owner: row.owner || ''
+      kind: kind, id: row.id,
+      title: row.name || row.subject || row.number || '',
+      due: row.due || '', overdue: isOverdue(row),
+      priority: row.priority || 'normal', owner: row.owner || '',
+      unit: (ctx.db.units || []).find(function(unit) { return unit.id === row.unit; })?.name || ''
     });
-  });
-  findings.filter(isOpen).forEach(function(row) {
-    followUps.push({
-      kind: 'findings', id: row.id,
-      title: row.name || '',
-      due: row.due || '',
-      overdue: isOverdue(row),
-      priority: row.priority || 'normal',
-      owner: row.owner || ''
-    });
-  });
-  letters.filter(function(row) {
-    return row.needsAction === 'yes' && isOpen(row);
-  }).forEach(function(row) {
-    followUps.push({
-      kind: 'letters', id: row.id,
-      title: row.subject || row.number || '',
-      due: row.due || '',
-      overdue: isOverdue(row),
-      priority: row.priority || 'normal',
-      owner: row.owner || ''
-    });
-  });
-  decisions.filter(isOpen).forEach(function(row) {
-    followUps.push({
-      kind: 'decisions', id: row.id,
-      title: row.name || '',
-      due: row.due || '',
-      overdue: isOverdue(row),
-      priority: row.priority || 'normal',
-      owner: row.owner || ''
-    });
-  });
+  };
+  activeTasks.forEach(r=>append('tasks', r));
+  findings.filter(isOpen).forEach(r=>append('findings', r));
+  actionableLetters.forEach(r=>append('letters', r));
+  decisions.filter(isOpen).forEach(r=>append('decisions', r));
 
-  followUps.sort(function(a, b) {
+  followUps.sort(function(a,b) {
     if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+    if ((a.priority==='urgent') !== (b.priority==='urgent')) return a.priority==='urgent' ? -1 : 1;
     return String(a.due || '9999').localeCompare(String(b.due || '9999'));
   });
 
@@ -293,20 +276,20 @@ function mzProfessionalOverview_(ctx) {
     today: (typeof solar_ === 'function' ? solar_(today) : today),
     generatedAt: ctx.now.now,
     kpis: {
-      openTasks: tasks.filter(isOpen).length,
-      overdueTasks: tasks.filter(isOverdue).length,
+      openTasks: activeTasks.length,
+      overdueTasks: lateTasks.length,
       openFindings: findings.filter(isOpen).length,
-      overdueFindings: findings.filter(isOverdue).length,
-      lettersNeedingAction: letters.filter(function(r) { return r.needsAction === 'yes' && isOpen(r); }).length,
-      activeProjects: projects.filter(function(r) { return r.phase === 'active' || r.phase === 'progress'; }).length,
-      fieldVisits: inspections.length,
+      overdueFindings: overdueFindings.length,
+      lettersNeedingAction: actionableLetters.length,
+      activeProjects: projects.filter(function(r) { return isOpen(r) && (r.phase === 'active' || r.phase === 'progress'); }).length,
+      fieldVisits: inspections.filter(function(r) {return r.state !== 'draft';}).length,
       openComplaints: complaints.filter(isOpen).length,
       openViolations: violations.filter(isOpen).length,
       mapPoints: mapPoints.length
     },
     sections: {
       projects: section('پروژه‌ها', projects, {
-        active: projects.filter(function(r) { return r.phase === 'active'; }).length,
+        active: projects.filter(function(r) { return isOpen(r) && (r.phase === 'active' || r.phase === 'progress'); }).length,
         withCoords: projects.filter(mzHasCoords_).length
       }),
       letters: section('مکاتیب', letters, {
@@ -346,9 +329,10 @@ function mazarProfessionalOverview() {
 /** Enhance existing dashboard when called */
 function mazarEnhancedDashboard() {
   const ctx = (typeof ucContext_ === 'function') ? ucContext_() : mzRequireStaff_();
-  const base = (typeof ucDashboard_ === 'function') ? ucDashboard_(ctx) : {};
-  const overview = mzProfessionalOverview_(ctx);
-  const spatial = (typeof mzSpatialIntelligence_ === 'function') ? mzSpatialIntelligence_(ctx) : null;
+  const reportingCtx = mzDashboardContext_(ctx);
+  const base = (typeof ucDashboard_ === 'function') ? ucDashboard_(reportingCtx) : {};
+  const overview = mzProfessionalOverview_(reportingCtx);
+  const spatial = (typeof mzSpatialIntelligence_ === 'function') ? mzSpatialIntelligence_(reportingCtx) : null;
   return Object.assign({}, base, {
     professional: overview,
     map: overview.map,

@@ -227,3 +227,32 @@ assert.throws(()=>env.mazarAdminRemoveRecord({kind:'letters',id:letter.id}),e=>e
 assert.equal(db.audit.length,initialLog);
 assert.equal(db.letters.find(r=>r.id===letter.id),initialState);
 console.log('PASS obsolete remove shortcut fails closed with no record or audit changes');
+
+const dashboardDb={...db,
+  tasks:[{id:'task-source',name:'Shared title',state:'open',unit:'A',due:'2026-11-28',sourceKind:'findings',sourceId:'finding-source'},
+         {id:'DEMO-TASK',rev:1,name:'نمونه | تمرین',state:'open',unit:'A',due:'2026-11-27'},
+         {id:'task-draft',name:'Draft',state:'draft',unit:'A',due:'2026-11-27'}],
+  letters:[{id:'ordinary',rev:4,subject:'نمونه | Real maintained record',state:'open',needsAction:'yes',unit:'A',due:'2026-12-01'},
+           {id:'DEMO-LETTER',rev:1,subject:'نمونه | تمرین',state:'open',needsAction:'yes',unit:'A',due:'2026-11-25'}],
+  findings:[{id:'finding-source',state:'open',name:'Shared title',unit:'A',due:'2026-11-28'},
+            {id:'other-finding',state:'open',name:'Shared title',unit:'A',due:'2026-11-28'}],
+  projects:[{id:'finished',state:'open',phase:'done',unit:'A',due:'2026-11-01'},
+            {id:'progress',state:'open',phase:'progress',unit:'A'}],
+  inspections:[{id:'visit-draft',state:'draft',unit:'A'},{id:'visit-done',state:'open',unit:'A'}],
+  complaints:[],activities:[],meetings:[],decisions:[],requests:[],receipts:[],violations:[]
+};
+const overview=env.mzProfessionalOverview_({...ctx,config:{...ctx.config,mode:'live'},db:dashboardDb});
+assert.equal(overview.kpis.overdueTasks,1);
+assert.equal(overview.kpis.fieldVisits,1);
+assert.equal(overview.kpis.activeProjects,1);
+assert.equal(overview.sections.projects.overdue,0);
+assert.equal(overview.sections.projects.completed,1);
+assert.equal(overview.sections.tasks.completed,0);
+assert.equal(overview.sections.letters.total,1);
+assert.ok(overview.followUps.some(r=>r.id==='ordinary'));
+assert.ok(overview.followUps.some(r=>r.id==='other-finding'));
+assert.ok(overview.followUps.some(r=>r.id==='task-source'));
+assert.ok(!overview.followUps.some(r=>r.id==='finding-source'||r.id.startsWith('DEMO-')));
+assert.equal(dashboardDb.letters.length,2);
+assert.equal(env.mzProfessionalOverview_({...ctx,config:{...ctx.config,mode:'demo'},db:dashboardDb}).sections.letters.total,2);
+console.log('PASS production dashboard hides untouched training examples and resolves actual source links without altering records');
