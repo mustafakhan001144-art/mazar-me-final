@@ -135,6 +135,62 @@
     .qr-manual-row input{flex:1;min-width:160px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
   </style>
 
+  <style id="mz-command-theme">
+    .mz-command{--cmd-ink:#132e31;--cmd-body:#456065;--cmd-line:#dce7e5;--cmd-teal:#086760;--cmd-gold:#f3cf86;display:grid;gap:18px;color:var(--cmd-ink)}
+    #app:has(.mz-command) .mast{background:#12272d;box-shadow:none;border:1px solid #26454a}
+    #app:has(.mz-command) .seal{color:var(--gold,#efc475);border-color:#61716a}
+    .mz-command .cmd-hero{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:1.75fr minmax(210px,.7fr);gap:24px;align-items:center;padding:clamp(20px,4vw,48px);background:#143439;color:#fff;border:1px solid #3c5a5a;border-radius:22px;box-shadow:0 12px 30px #173a3e1f}
+    .mz-command .cmd-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 9% 25%,#28716a80,transparent 58%),repeating-linear-gradient(45deg,transparent 0 33px,#b7d7cc20 34px 35px,transparent 36px 68px),repeating-linear-gradient(-45deg,transparent 0 33px,#b7d7cc11 34px 35px,transparent 36px 68px);pointer-events:none}
+    .mz-command .cmd-eyebrow{display:flex;align-items:center;gap:8px;color:#ffe0a2;font-size:13px;font-weight:800;margin:0 0 8px}
+    .mz-command .cmd-eyebrow::before{content:"";inline-size:8px;block-size:8px;border:1px solid currentColor;transform:rotate(45deg);background:var(--cmd-gold);box-shadow:0 0 0 4px #f3cf8620}
+    .mz-command .cmd-hero h3{margin:0;color:#fff;font-size:clamp(25px,4vw,45px);line-height:1.42;letter-spacing:normal}
+    .mz-command .cmd-description{color:#d8ebe9;margin:6px 0 17px;font-size:14px}
+    .mz-command .cmd-action-line{display:flex;gap:8px;flex-wrap:wrap}
+    .mz-command .cmd-action-line .btn{min-height:44px;background:#f4d18e;color:#173330;border:1px solid #f4d18e;font-weight:800;box-shadow:none}
+    .mz-command .cmd-action-line .btn+ .btn{background:#244a4b;color:#fff;border-color:#86a8a2}
+    .mz-command .cmd-spot{width:100%;text-align:start;font:inherit;display:grid;gap:3px;border:1px solid #7d9690;border-radius:16px;padding:17px 19px;background:#0f3235;color:#fff;cursor:pointer}
+    .mz-command .cmd-spot:hover{background:#194346}
+    .mz-command .cmd-spot .cmd-value{font-size:clamp(29px,4vw,47px);color:var(--cmd-gold);line-height:1.1}
+    .mz-command .cmd-spot small{color:#c8dfdb}
+    .mz-command .cmd-value{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums;unicode-bidi:isolate;justify-self:start}
+    .mz-command .cmd-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .mz-command .cmd-metric{display:grid;align-content:space-between;gap:5px;text-align:start;min-width:0;min-height:114px;padding:12px 14px;background:#fff;color:var(--cmd-ink);border:1px solid var(--cmd-line);border-radius:14px;font:inherit}
+    .mz-command button.cmd-metric{cursor:pointer}
+    .mz-command button.cmd-metric:hover{border-color:#49928c;background:#f6fbf9}
+    .mz-command .cmd-metric.is-late{border-inline-start:4px solid #ac3e30}
+    .mz-command .cmd-metric .cmd-value{font-weight:800;font-size:clamp(23px,3vw,34px);line-height:1.15}
+    .mz-command .cmd-metric small{color:var(--cmd-body);overflow-wrap:anywhere}
+    .mz-command .cmd-kpi-title{font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:4px}
+    .mz-command .cmd-kpi-title .cmd-arrow{color:#4b7772}
+    .mz-command .cmd-split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+    .mz-command .cmd-panel{min-width:0;background:#fff;border:1px solid var(--cmd-line);border-radius:17px;padding:clamp(13px,2vw,22px);box-shadow:0 5px 16px #173a3e0a}
+    .mz-command .cmd-panel h3{margin:0;color:var(--cmd-ink);font-size:20px}
+    .mz-command .cmd-panel p{margin:3px 0 12px;color:var(--cmd-body)}
+    .mz-command .cmd-filters{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 12px}
+    .mz-command .cmd-filter{cursor:pointer;font:inherit;font-weight:700;font-size:13px;border:1px solid var(--cmd-line);border-radius:999px;background:#f5f8f6;padding:7px 10px;color:var(--cmd-ink);min-height:40px}
+    .mz-command .cmd-filter[aria-pressed="true"]{background:var(--cmd-teal);color:white;border-color:var(--cmd-teal)}
+    .mz-command .cmd-queue{display:grid;gap:6px}
+    .mz-command .cmd-row{display:flex;min-width:0;align-items:center;justify-content:space-between;gap:8px;text-align:start;width:100%;padding:10px 11px;background:#f8faf9;border:1px solid var(--cmd-line);border-radius:10px;color:var(--cmd-ink);font:inherit}
+    .mz-command button.cmd-row{cursor:pointer}
+    .mz-command button.cmd-row:hover{border-color:#73a49d}
+    .mz-command .cmd-row-copy{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+    .mz-command .cmd-row-copy small{color:var(--cmd-body);line-height:1.45}
+    .mz-command .cmd-badge{align-self:center;white-space:nowrap;flex:none;color:#184944;background:#e6f1ed;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:800}
+    .mz-command .cmd-badge.is-late{color:#8f2f25;background:#f9e9e5}
+    .mz-command .cmd-badge.is-today{color:#674605;background:#fff1cf}
+    .mz-command .cmd-summary{display:grid;gap:9px}
+    .mz-command .cmd-summary-item{padding:9px 0;border-bottom:1px solid var(--cmd-line)}
+    .mz-command .cmd-summary-item:last-child{border-bottom:0}
+    .mz-command .cmd-summary-caption{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px}
+    .mz-command .cmd-summary-caption small{color:var(--cmd-body);text-align:end}
+    .mz-command .cmd-meter{height:5px;background:#e8f0ed;border-radius:99px;overflow:hidden;margin-top:8px}
+    .mz-command .cmd-meter i{display:block;height:100%;background:#178277;border-radius:99px}
+    .mz-command .cmd-tools>summary{cursor:pointer;font-weight:800;padding:7px 0}
+    .mz-command :is(button,summary):focus-visible{outline:3px solid #c08025;outline-offset:3px}
+    @media(max-width:850px){.mz-command .cmd-split{grid-template-columns:1fr}}
+    @media(max-width:600px){.mz-command{gap:12px}.mz-command .cmd-hero{grid-template-columns:minmax(0,1fr);gap:13px;padding:19px;border-radius:16px}.mz-command .cmd-spot{padding:12px}.mz-command .cmd-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.mz-command .cmd-metric{padding:10px;min-height:96px}.mz-command .cmd-row{padding:8px}.mz-command .cmd-split{gap:12px}}
+    @media print{.mz-command .cmd-action-line,.mz-command .cmd-filters,.mz-command .cmd-tools{display:none!important}.mz-command .cmd-hero{background:white;color:#111;box-shadow:none}.mz-command .cmd-hero::before{display:none}.mz-command .cmd-hero :is(h3,p){color:#111}}
+  </style>
 </head>
 <body>
   <header class="official-static-mast" aria-label="هویت رسمی اداره">
@@ -1566,86 +1622,129 @@
     if(pack.error)board.append(e('p',{class:'iso-note',text:pack.error}));
     return board;
   }
+  function commandQueueRows(items,today){
+    const base=Date.parse(today+'T12:00:00Z');
+    const end=Number.isFinite(base)?new Date(base+7*86400000).toISOString().slice(0,10):today;
+    const validDue=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);
+    const severity={overdue:0,urgent:1,today:2,week:3,later:4};
+    const byId=new Map();
+    for(const row of Array.isArray(items)?items:[]){
+      if(!row?.id||!row.kind)continue;
+      const due=validDue(row.due)?row.due:'';
+      const overdue=row.overdue===true||Boolean(due&&due<today);
+      const bucket=overdue?'overdue':row.priority==='urgent'?'urgent':due===today?'today':due&&due<=end?'week':'later';
+      const key=row.kind+'/'+row.id;
+      const previous=byId.get(key);
+      if(!previous||severity[bucket]<severity[previous.bucket]){
+        byId.set(key,{...row,due,bucket,overdue});
+      }
+    }
+    return [...byId.values()].sort((a,b)=>severity[a.bucket]-severity[b.bucket]||
+      (a.due||'9999-12-31').localeCompare(b.due||'9999-12-31')||
+      String(a.title||a.id).localeCompare(String(b.title||b.id),'fa'));
+  }
+
   function dashboard(){
     const d=S.boot.dashboard||{};
+    const pending=d._deferred===true;
     const k=d.kpis||{};
+    const m=d.metrics||{};
     const sections=d.sections||{};
-    const follow=foldFollowUps(d.followUps||d.overdueList||[]);
     const mapData=(d.map||S.boot.map||{});
-    const metric=(num,txt,hint='',cls='')=>e('article',{class:'metric'+(cls?' '+cls:'')},
-      e('div',{class:'label',text:txt}),e('div',{class:'num',text:String(num??'—')}),e('div',{class:'hint',text:hint||''}));
-
-    
-    const overdueTotal=(k.overdueTasks||0)+(k.overdueFindings||0);
-    const openTotal=(k.openTasks||0)+(k.openFindings||0)+(k.lettersNeedingAction||0);
-    const completionRate=openTotal+overdueTotal>0?Math.max(0,Math.min(100,Math.round(100*(1-overdueTotal/Math.max(openTotal,1))))):100;
-    const hero=e('div',{class:'dash-hero'},
-      e('div',{class:'hero-card'},
+    const rows=commandQueueRows(d.followUps?.length?d.followUps:d.priority?.length?d.priority:d.overdueList,isoToday());
+    const num=value=>typeof value==='number'&&Number.isFinite(value)?String(value):'—';
+    const open=kind=>{if(formOf(kind))loadRecords(kind);};
+    const panel=(title,desc,...content)=>e('section',{class:'cmd-panel'},e('h3',{text:title}),desc?e('p',{text:desc}):null,content);
+    const resetToQueue=()=>{S.cmdFilter='now';drawQueue();queue.scrollIntoView({block:'start'});queueTitle.focus({preventScroll:true});};
+    const canWrite=S.boot.user.role!=='MAYOR'&&!S.boot.user.readOnly;
+    const overdueCount=typeof k.overdueTasks==='number'&&typeof k.overdueFindings==='number'?k.overdueTasks+k.overdueFindings:m.tasks?.overdue;
+    const spotLabel=typeof k.overdueFindings==='number'?'وظایف و یافته‌های معوق':'وظایف معوق';
+    const hero=e('section',{class:'cmd-hero'},
+      e('div',{},e('p',{class:'cmd-eyebrow',text:'شاروالی مزارشریف  /  '+(d.today||S.boot.today||'آمریت نظارت و ارزیابی')}),
         e('h3',{text:'مرکز عملیات نظارت و ارزیابی'}),
-        e('p',{text:'نمای لحظه‌ای وضعیت پروژه‌ها، مکاتیب، بازدیدها، یافته‌ها و پیگیری‌ها — '+ (d.today||S.boot.today||'')}),
-        e('div',{class:'hero-stats'},
-          e('div',{class:'hero-stat'},e('div',{class:'n',text:String(k.activeProjects??0)}),e('div',{class:'l',text:'پروژه فعال'})),
-          e('div',{class:'hero-stat'},e('div',{class:'n',text:String(k.fieldVisits??0)}),e('div',{class:'l',text:'بازدید ساحوی'})),
-          e('div',{class:'hero-stat'},e('div',{class:'n',text:String(k.openFindings??0)}),e('div',{class:'l',text:'یافته باز'})),
-          e('div',{class:'hero-stat'},e('div',{class:'n',text:String(overdueTotal)}),e('div',{class:'l',text:'موارد معوق'}))
-        )
-      ),
-      e('div',{class:'panel',style:'display:grid;place-items:center;text-align:center'},
-        e('div',{class:'ring',style:'--p:'+completionRate*3.6+'deg'},e('span',{text:completionRate+'%'})),
-        e('div',{style:'margin-top:10px;font-weight:700',text:'سلامت پیگیری'}),
-        e('div',{style:'font-size:12px;color:var(--muted)',text:overdueTotal?'اولویت: بستن موارد معوق':'وضعیت مطلوب'})
-      )
-    );
+        e('p',{class:'cmd-description',text:'نمای لحظه‌ای وضعیت پروژه‌ها، بازدیدها و اقداماتی که به پیگیری نیاز دارند.'}),
+        e('div',{class:'cmd-action-line'},
+          button('دیدن اولویت‌های امروز',resetToQueue),
+          S.boot.user.role==='ADMIN'?button('مرکز ارزیابی و بهبود شهری',evaluationCentre):
+            canWrite?button('چاپ فورم بازدید',()=>openPrintableFormWizard()):null)),
+      e('button',{class:'cmd-spot',type:'button',onclick:resetToQueue},
+        e('span',{text:spotLabel}),e('strong',{class:'cmd-value',dir:'ltr',text:num(pending?null:overdueCount)}),
+        e('small',{text:'پرونده‌های نیازمند پیگیری را باز کنید'})));
+    const specs=[
+      ['وظایف باز',k.openTasks,'tasks',k.overdueTasks,'در انتظار اقدام'],
+      ['یافته‌های باز',k.openFindings??m.fieldwork?.openFindings,'findings',k.overdueFindings,'نیازمند پیگیری'],
+      ['مکاتیب نیازمند اقدام',k.lettersNeedingAction??m.correspondence?.awaiting,'letters',null,'مکاتیب منتظر پاسخ یا اجرا'],
+      ['پروژه‌های فعال',k.activeProjects??m.projects?.active,'projects',null,'پروژه‌های تحت اجرا'],
+      ['بازدیدهای ساحوی',k.fieldVisits??m.fieldwork?.inspections,'inspections',null,'فورم‌ها و گزارش‌های بازدید'],
+      ['شکایات باز',k.openComplaints??m.citizen?.open,'complaints',null,'شکایات نیازمند رسیدگی'],
+      ['پرونده‌های ساختمانی باز',k.openViolations,'violations',null,'پیگیری امور ساختمانی'],
+      ['نقاط روی نقشه',k.mapPoints,null,null,'پروژه‌ها و بازدیدهای دارای موقعیت']
+    ];
+    const metrics=e('section',{class:'cmd-metrics','aria-label':'شاخص‌های اصلی'},
+      specs.map(([title,value,kind,late,hint])=>{
+        const canOpen=!kind||Boolean(formOf(kind));
+        return e(canOpen?'button':'article',{class:'cmd-metric'+(late?' is-late':''),...(canOpen?{type:'button',onclick:()=>kind?open(kind):mapBox.scrollIntoView({block:'start'})}:{})},
+          e('span',{class:'cmd-kpi-title'},title,canOpen?e('span',{class:'cmd-arrow','aria-hidden':'true',text:'←'}):null),
+          e('strong',{class:'cmd-value',dir:'ltr',text:num(pending?null:value)}),
+          e('small',{text:late?num(late)+' مورد معوق':hint}));
+      }));
+    const queueTitle=e('h3',{tabindex:'-1',text:'صندوق اولویت‌ها'});
+    const filterBox=e('div',{class:'cmd-filters','aria-label':'فیلتر مهلت'});
+    const queueRows=e('div',{class:'cmd-queue','aria-live':'polite'});
+    const queue=e('section',{class:'cmd-panel'},queueTitle,
+      e('p',{text:'معوق و عاجل در بالا. برای دیدن جزئیات، دوسیه را باز کنید.'}),filterBox,queueRows);
+    const buckets={
+      now:r=>['overdue','urgent','today'].includes(r.bucket),
+      week:r=>r.bucket==='week',
+      later:r=>r.bucket==='later',
+      all:()=>true
+    };
+    const labels={now:'اکنون',week:'7 روز آینده',later:'بعدتر / بدون مهلت',all:'همه'};
+    function drawQueue(){
+      filterBox.replaceChildren();queueRows.replaceChildren();
+      if(pending){
+        autoDashboardStatus(queueRows);
+        return;
+      }
+      const chosen=S.cmdFilter||'now';
+      for(const [key,label] of Object.entries(labels)){
+        filterBox.append(e('button',{type:'button',class:'cmd-filter','data-filter':key,
+          'aria-pressed':String(key===chosen),onclick:()=>{
+            S.cmdFilter=key;
+            drawQueue();
+            filterBox.querySelector('[data-filter="'+key+'"]')?.focus();
+          },text:label+' · '+rows.filter(buckets[key]).length}));
+      }
+      let visible=rows.filter(buckets[chosen]||buckets.now);
+      const queueMax=S.cmdExpanded?visible.length:8;
+      if(!visible.length){queueRows.append(e('div',{class:'empty',text:'در این بخش، مورد پیگیری قابل نمایش نیست.'}));return;}
+      const status={overdue:'معوق',urgent:'عاجل',today:'امروز',week:'این هفته',later:'بعدتر'};
+      visible.slice(0,queueMax).forEach(item=>{
+        const detail=[kindLabelOf(item.kind),item.unit,item.due?'مهلت '+date(item.due):'بدون مهلت'].filter(Boolean).join(' · ');
+        const text=e('span',{class:'cmd-row-copy'},e('strong',{text:item.title||item.id}),e('small',{text:detail}));
+        const badge=e('span',{class:'cmd-badge'+(item.overdue?' is-late':item.bucket==='urgent'||item.bucket==='today'?' is-today':''),
+          text:!item.due&&item.bucket==='later'?'بدون مهلت':status[item.bucket]});
+        queueRows.append(e('button',{type:'button',class:'cmd-row',onclick:()=>openDossier(item.kind,item.id)},text,badge));
+      });
+      if(visible.length>8)queueRows.append(button(S.cmdExpanded?'نمایش کمتر':'نمایش همهٔ '+visible.length+' مورد',()=>{
+        S.cmdExpanded=!S.cmdExpanded;drawQueue();
+        queueRows.lastElementChild?.focus();
+      },'secondary'));
+    }
+    drawQueue();
+    const overview=e('div',{class:'cmd-summary'});
+    for(const [key,section] of Object.entries(sections)){
+      const total=section.total;const count=section.open;
+      const caption=[typeof total==='number'?num(total)+' ثبت':'',typeof count==='number'?num(count)+' باز':'',
+        section.overdue?num(section.overdue)+' معوق':''].filter(Boolean).join(' · ');
+      const percent=total>0&&typeof count==='number'?Math.max(0,Math.min(100,count/total*100)):null;
+      overview.append(e('div',{class:'cmd-summary-item'},e('div',{class:'cmd-summary-caption'},
+        e('strong',{text:section.label||key}),e('small',{text:caption})),
+        percent==null?null:e('div',{class:'cmd-meter','aria-hidden':'true'},e('i',{style:'width:'+percent+'%'}))));
+    }
+    if(!overview.childElementCount)overview.append(e('div',{class:'empty',text:pending?'در حال دریافت شاخص‌ها…':'نمای تفصیلی ثبت‌ها در دسترس نیست.'}));
+    const secPanel=panel('وضعیت بخش‌ها','نوارها سهم موارد باز از کل ثبت‌های همان بخش را نشان می‌دهند.',overview);
 
-    
-    const kpiRow=e('section',{class:'grid metrics'},
-      metric(k.openTasks??0,'وظایف باز',(k.overdueTasks?k.overdueTasks+' معوق':''),k.overdueTasks?'danger':''),
-      metric(k.openFindings??0,'یافته‌های باز',(k.overdueFindings?k.overdueFindings+' معوق':''),k.overdueFindings?'danger':''),
-      metric(k.lettersNeedingAction??0,'مکاتیب نیازمند اقدام',''),
-      metric(k.activeProjects??0,'پروژه‌های فعال',''),
-      metric(k.fieldVisits??0,'بازدید ساحوی',(k.mapPoints?k.mapPoints+' نقطه نقشه':'')),
-      metric(k.openComplaints??0,'شکایات باز',''),
-      metric(k.openViolations??0,'پرونده ساختمانی',''));
-
-    
-    const secGrid=e('div',{class:'overview-grid'});
-    Object.entries(sections).forEach(([key,s])=>{
-      const total=s.total||0, open=s.open||0, overdue=s.overdue||0;
-      const pct=total?Math.round(100*(total-open)/total):0;
-      const barCls=overdue?'danger':(open>total*0.5?'warn':'');
-      const card=e('div',{class:'ov-card'+(overdue?' danger':'')},
-        e('div',{class:'l',text:s.label||key}),
-        e('div',{class:'n',text:String(total)}),
-        e('div',{style:'font-size:12px;color:var(--muted);margin-top:4px',text:'باز '+open+(overdue?' · معوق '+overdue:'')}),
-        e('div',{class:'progress-bar '+(barCls||'')},e('i',{style:'width:'+pct+'%'}))
-      );
-      secGrid.append(card);
-    });
-    const secPanel=e('section',{class:'panel'},
-      e('h3',{text:'نمای کلی تمام بخش‌ها'}),
-      e('p',{class:'sub',text:'کل ثبت‌ها، موارد باز و معوق — با نوار پیشرفت تکمیل.'}),
-      secGrid);
-
-    
-    const fl=e('div',{class:'follow-list'});
-    (follow.slice(0,14)).forEach(item=>{
-      const badge=item.overdue?e('span',{class:'badge overdue',text:'معوق'}):(item.due?e('span',{class:'badge soon',text:item.due}):e('span',{class:'badge',text:item.kind||''}));
-      const row=e('div',{class:'follow-item'+(item.overdue?' overdue':'')},
-        e('div',{},
-          e('div',{style:'font-weight:700',text:item.title||item.id||'—'}),
-          e('div',{style:'font-size:12px;color:var(--muted)',text:(item.kindLabel||kindLabelOf(item.kind))+(item.due?' · مهلت '+item.due:'')+(item.folded>1?' · یک پرونده':'')})),
-        badge);
-      row.style.cursor='pointer';
-      row.addEventListener('click',()=>{if(item.kind&&item.id)openDossier(item.kind,item.id);});
-      fl.append(row);
-    });
-    if(!follow.length) fl.append(e('div',{class:'empty',text:'مورد پیگیری فوری وجود ندارد.'}));
-    const followPanel=e('section',{class:'panel'},
-      e('h3',{text:'پیگیری‌ها و مهلت‌ها'}),
-      e('p',{class:'sub',text:'مرتب‌شده بر اساس فوریت — کلیک برای باز کردن پرونده.'}),
-      fl);
-
-    
     const mapBox=e('div',{id:'mz-dash-map',class:'mz-map-box'});
     const legend=e('div',{class:'map-legend'},
       e('span',{class:'leg-proj',text:'پروژه'}),
@@ -1707,27 +1806,20 @@
       e('p',{class:'sub',text:'نقاط دور از الگوی تجمع، تراکم ساختمانی بالاتر از میانگین، و مختصات پیشنهادی برای بازدید میدانی.'+(spatial.totalPoints?(' · '+spatial.totalPoints+' نقطه روی نقشه'):'')}),
       spatialList, waBox);
 
-const boardSlot=e('div',{id:'mz-iso-board'});
-    const root=e('div',{},
-      boardSlot,
-      hero, kpiRow,
-      chartPanel([
-        ['وظایف باز', Number(k.openTasks)||0, '#0b3142'],
-        ['موارد معوق', overdueTotal, '#bf3e42'],
-        ['یافته باز', Number(k.openFindings)||0, '#6a1b9a'],
-        ['مکاتیب نیازمند اقدام', Number(k.lettersNeedingAction)||0, '#087f7a'],
-        ['پروژه فعال', Number(k.activeProjects)||0, '#bd8100'],
-        ['بازدید ساحوی', Number(k.fieldVisits)||0, '#164f64'],
-        ['شکایت باز', Number(k.openComplaints)||0, '#795700']
-      ]),
-      assistantPanel(),
-      e('div',{class:'split'},followPanel,secPanel),
-      spatialPanel,
-      mapPanel,
-      e('section',{class:'panel'},registerLead,e('div',{class:'module-grid'},quickModules()))
-    );
+    const boardSlot=e('div',{id:'mz-iso-board'});
+    const extras=e('details',{class:'cmd-panel cmd-tools'},
+      e('summary',{text:'ابزارهای تکمیلی و گزارش مدیریتی'}),assistantPanel(),boardSlot);
+    extras.ontoggle=()=>{
+      if(extras.open&&!boardSlot.dataset.loaded){
+        boardSlot.dataset.loaded='1';
+        mountIsoBoard(boardSlot).catch(err=>boardSlot.replaceChildren(notice(err.message,'error')));
+      }
+    };
+    const root=e('div',{class:'mz-command'},
+      hero,metrics,e('div',{class:'cmd-split'},queue,secPanel),
+      canWrite?e('section',{class:'cmd-panel'},registerLead,e('div',{class:'module-grid'},quickModules())):null,
+      mapPanel,spatialPanel,extras);
 
-    setTimeout(()=>{ try{ mountIsoBoard(boardSlot); }catch(err){ console.warn(err); } }, 0);
     setTimeout(()=>{
       try{
         if(typeof L==='undefined')return;
@@ -2287,17 +2379,28 @@ const boardSlot=e('div',{id:'mz-iso-board'});
     add('plans','reports');
   }
   let dashboardRequest = 0;
+  function autoDashboardStatus(host){
+    const failed=S.dashboardError;
+    host.append(e('p',{role:'status',text:failed?'شاخص‌ها دریافت نشد. دوباره کوشش کنید.':'در حال دریافت شاخص‌ها…'}));
+    if(failed)host.append(button('کوشش دوباره',()=>{S.dashboardError=false;render();loadDashboardAsync();},'secondary'));
+  }
   async function loadDashboardAsync(){
     const request = ++dashboardRequest;
     const boot = S.boot;
     try{
       const dash=await call('unifiedCenterDashboardFull');
       if(!boot || S.boot !== boot || request !== dashboardRequest) return;
+      S.dashboardError=false;
       S.boot.dashboard=dash;
       S.boot.map=dash.map||S.boot.map;
       S.boot.overview=dash.professional||null;
       if(S.view==='dashboard') render();
-    }catch(err){console.warn('dashboard deferred load',err);}
+    }catch(err){
+      if(S.boot===boot&&request===dashboardRequest&&S.view==='dashboard'){
+        S.dashboardError=true;render();
+      }
+      console.warn('dashboard deferred load',err);
+    }
   }
   function mzBytesToB64(bytes){let text='';for(let i=0;i<bytes.length;i+=0x8000){text+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000));}return btoa(text);}
   async function mzClientSeal(plain, keyB64){

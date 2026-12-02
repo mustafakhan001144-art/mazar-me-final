@@ -307,3 +307,26 @@ test("evaluation preview persists an exact deadline and retries the same draft o
   await call("mazarPreviewRole","MAYOR");
   await assert.rejects(call("mazarEvalCreateRequest",{...req,nonce:'preview-request-0002'}));
 });
+
+test("dashboard queue ranks urgent work, separates deadlines, and never hides different IDs with the same title", () => {
+  const make=vm.runInNewContext(`(${extractFunction(unified,"commandQueueRows")})`);
+  const data=[
+    {kind:'letters',id:'a',title:'Same title',due:'2026-12-03'},
+    {kind:'letters',id:'b',title:'Same title',due:'2026-12-03'},
+    {kind:'tasks',id:'urgent',priority:'urgent',due:'2026-12-28'},
+    {kind:'tasks',id:'old',due:'2026-12-01'},
+    {kind:'decisions',id:'today',due:'2026-12-02'},
+    {kind:'findings',id:'week-end',due:'2026-12-09'},
+    {kind:'findings',id:'later',due:'2026-12-10'},
+    {kind:'findings',id:'no-date',due:'تعیین نشده'},
+    {kind:'tasks',id:'old',due:''},
+    {kind:'tasks',title:'No dossier'}
+  ];
+  const result=make(data,'2026-12-02');
+  assert.deepEqual(Array.from(result,x=>[x.id,x.bucket]),[
+    ['old','overdue'],['urgent','urgent'],['today','today'],['a','week'],['b','week'],
+    ['week-end','week'],['later','later'],['no-date','later']
+  ]);
+  assert.equal(result[7].due,'');
+  assert.equal(make(undefined,'2026-12-02').length,0);
+});
