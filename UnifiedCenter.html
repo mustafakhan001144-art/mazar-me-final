@@ -159,6 +159,7 @@
   <style>
     .qr-scan-modal .modal{max-width:520px}
     #mz-qr-reader{width:100%;min-height:280px;border-radius:12px;overflow:hidden;background:#0b3142}
+    #mz-qr-reader[hidden]{display:none}
     #mz-qr-reader video{border-radius:12px}
     .qr-scan-hint{font-size:13px;color:var(--muted);margin:8px 0 0}
     .qr-manual-row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -2488,60 +2489,166 @@
     }catch(err){ toast(err.message||String(err),'error'); }
   }
 
-  function openQrScanner(){
-    const readerId='mz-qr-reader';
-    const body=e('div',{class:'qr-scan-modal'});
-    const status=e('div',{class:'qr-scan-hint',text:'دوربین را روی QR فورم چاپی بگیرید. در موبایل اجازه دسترسی به دوربین را بدهید.'});
-    const reader=e('div',{id:readerId});
-    const manual=e('input',{type:'text',placeholder:'یا شماره سریال را دستی بنویسید (مثال FRM-...)'});
-    let scanner=null;
-    let closed=false;
-    const stopScanner=async()=>{
-      if(!scanner) return;
-      try{ await scanner.stop(); }catch(_){}
-      try{ scanner.clear(); }catch(_){}
-      scanner=null;
+  function desktopQrPage(appUrl){
+    const base=String(appUrl||'').split(/[?#]/)[0];
+    const official=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(base)?base:
+      'https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec';
+    const run=function(base){
+      const $=id=>document.getElementById(id);
+      let decoder=null,active=false,pending=false,locked=false,ticket=0;
+      const say=text=>{$('status').textContent=text;};
+      async function stop(){
+        ++ticket;active=false;
+        if(!decoder||pending)return;
+        try{if(decoder.isScanning)await decoder.stop();}catch(_){}
+        try{decoder.clear();}catch(_){}
+      }
+      function target(raw){
+        let key='',id='',kind='';
+        try{
+          const source=new URL(raw);
+          if(source.protocol!=='https:'||source.hostname!=='script.google.com'||!/^\/macros\/s\/[\w-]+\/(exec|dev)$/.test(source.pathname))return '';
+          id=source.searchParams.get('staffForm')||source.searchParams.get('checklist')||'';
+          if(!id){kind=(source.searchParams.get('open')||source.searchParams.get('kind')||'').toLowerCase();id=source.searchParams.get('id')||source.searchParams.get('record')||'';}
+        }catch(_){
+          const pair=raw.match(/^(projects|letters|inspections|findings|tasks|violations|decisions|meetings|complaints|requests|checks|reports|activities|plans|contracts)[/:]([\w-]{2,100})$/i);
+          if(pair){kind=pair[1].toLowerCase();id=pair[2];}
+          else if(/^FRM[-_A-Z0-9]{3,100}$/i.test(raw))id=raw;
+        }
+        if(!/^[A-Za-z0-9_-]{2,100}$/.test(id))return '';
+        if(!kind)key='staffForm';
+        else if(/^(projects|letters|inspections|findings|tasks|violations|decisions|meetings|complaints|requests|checks|reports|activities|plans|contracts)$/.test(kind))key='id';
+        else return '';
+        const url=new URL(base);url.searchParams.set(key,id);if(kind)url.searchParams.set('open',kind);else url.searchParams.set('unified','1');return url.href;
+      }
+      $('start').onclick=async()=>{
+        if(pending||active||locked)return;
+        if(!navigator.mediaDevices?.getUserMedia){say('دوربین دردسترس نیست. فایل را در Chrome یا Edge باز کنید.');return;}
+        if(!window.Html5Qrcode){say('کتابخانۀ اسکن بارگذاری نشد. اتصال اینترنت را بررسی و صفحه را تازه کنید.');return;}
+        $('start').disabled=true;$('openApp').hidden=true;$('result').value='';say('اجازۀ استفاده از دوربین را در مرورگر تأیید کنید.');
+        const current=++ticket;
+        try{
+          decoder=decoder||new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE]});
+          pending=true;
+          await decoder.start({facingMode:'environment'},{fps:10},async raw=>{
+            if(current!==ticket||locked)return;
+            raw=String(raw||'').trim();
+            const link=target(raw);
+            if(!link){say('این QR مربوط به فورم یا دوسیۀ برنامه نیست. QR رسمی را مقابل دوربین بگیرید.');return;}
+            locked=true;$('result').value=raw;$('openApp').href=link;$('openApp').hidden=false;
+            say('کد خوانده شد. برای باز کردن دوسیه، دکمه را بزنید.');await stop();locked=false;$('start').disabled=false;
+          },()=>{});
+          pending=false;
+          if(current!==ticket){await stop();$('start').disabled=false;return;}
+          active=true;say('کد QR فورم را مقابل دوربین بگیرید.');
+        }catch(err){
+          pending=false;await stop();
+          if(current===ticket-1)say(/NotAllowed|permission|denied/i.test(String(err))?'اجازۀ دوربین داده نشد. تنظیمات دوربین Chrome یا Edge و Windows را بررسی کنید.':'دوربین باز نشد. اتصال یا استفاده شدن آن در برنامۀ دیگر را بررسی کنید.');
+          $('start').disabled=false;
+        }
+      };
+      $('stop').onclick=async()=>{await stop();$('start').disabled=pending;say('دوربین خاموش است.');};
+      window.addEventListener('pagehide',stop);
     };
-    const close=()=>{ closed=true; stopScanner(); modalClose(); };
-    
-    const layer=e('div',{class:'modal-layer'});
-    const modal=e('div',{class:'modal'});
-    const head=e('div',{class:'modal-head'},e('h2',{text:'اسکن QR فورم / دوسیه'}),e('button',{class:'x',type:'button',onclick:()=>close()},'×'));
-    const goManual=()=>{ const v=manual.value.trim(); if(!v){toast('شماره سریال را وارد کنید','error');return;} handleQrResult(v, stopScanner).then(()=>close()); };
-    const foot=e('div',{class:'form-foot'},
-      button('بستن',()=>close(),'secondary'),
-      button('باز کردن با سریال',goManual,'primary')
-    );
-    modal.append(head, e('div',{class:'modal-body'}, status, reader, e('div',{class:'qr-manual-row'}, manual, button('برو',goManual,'secondary')), foot));
-    layer.append(modal);
-    document.getElementById('modalRoot').replaceChildren(layer);
-    layer.addEventListener('click',ev=>{ if(ev.target===layer) close(); });
+    return '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
+      '<title>اسکن QR | نظارت و ارزیابی مزارشریف</title><style>body{background:#edf4f6;color:#102f40;font:16px/1.7 Tahoma,Arial;padding:20px;margin:0}main{max-width:570px;margin:auto;padding:22px;border-radius:20px;background:white}button,a{font:inherit;margin:4px;padding:8px 13px}#reader{max-width:100%;margin:12px auto}video{width:100%}input{width:100%;box-sizing:border-box;padding:8px;margin:10px 0}a{display:inline-block;background:#026b62;color:white;border-radius:7px}a[hidden]{display:none}</style>'+
+      '<main><h1>اسکن QR با دوربین کمپیوتر</h1><p>این فایل را در Chrome یا Edge باز کنید و اجازۀ دوربین را بدهید. تصویر دوربین به جایی ارسال نمی‌شود.</p>'+
+      '<button id="start">روشن کردن دوربین</button><button id="stop">خاموش کردن دوربین</button><p id="status" role="status">دوربین خاموش است.</p><div id="reader"></div>'+
+      '<label>کد خوانده‌شده<input id="result" type="text" dir="ltr" readonly></label><a id="openApp" target="_blank" rel="noopener noreferrer" hidden>باز کردن در APP V2 ↗</a></main>'+
+      '<scr'+'ipt src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" crossorigin="anonymous" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+"></scr'+'ipt>'+
+      '<scr'+'ipt>('+run.toString()+')('+JSON.stringify(official)+');</scr'+'ipt></html>';
+  }
 
+  function openQrScanner(){
+    const body=e('div',{class:'qr-scan-modal'});
+    const status=e('div',{class:'qr-scan-hint',role:'status',text:'عکس QR را انتخاب کنید یا سریال / لینک را وارد کنید. اسکنر USB را روی خانۀ کد بگیرید و Enter بزنید.'});
+    const reader=e('div',{id:'mz-qr-reader',hidden:'hidden'});
+    const manual=e('input',{type:'text',dir:'ltr','aria-label':'سریال یا لینک QR',placeholder:'FRM-… یا لینک QR',maxlength:'2048',autocomplete:'off'});
+    const file=e('input',{type:'file',accept:'image/*','aria-label':'عکس یا اسکرین‌شات QR'});
+    let camera=null,pending=false,closed=false,routing=false,reading=false;
+    const message=(text,error=false)=>{status.textContent=text;status.style.color=error?'var(--red)':'';};
+    const stop=async()=>{
+      if(!camera||pending)return;
+      const current=camera;camera=null;
+      try{if(current.isScanning)await current.stop();}catch(_){}
+      try{current.clear();}catch(_){}
+      reader.hidden=true;
+    };
+    const close=()=>{closed=true;layer.remove();void stop();};
+    const submit=value=>{
+      const v=String(value||'').trim();
+      if(!v||v.length>2048){message('یک کد یا سریال معتبر وارد کنید.',true);return;}
+      if(closed||routing)return;
+      try{parseQrPayload(v);}catch(_){message('قالب کد خوانده‌شده معتبر نیست.',true);return;}
+      routing=true;close();void handleQrResult(v);
+    };
+    const goManual=()=>submit(manual.value);
+    const layer=e('div',{class:'modal-layer'});
+    const modal=e('div',{class:'modal',role:'dialog','aria-modal':'true','aria-label':'اسکن QR فورم / دوسیه'});
+    const head=e('div',{class:'modal-head'},e('h2',{text:'اسکن QR فورم / دوسیه'}),e('button',{class:'x',type:'button','aria-label':'بستن',onclick:close},'×'));
+    const photo=button('انتخاب عکس / اسکرین‌شات',()=>file.click(),'primary');
+    const helper=button('دانلود اسکنر وب‌کم برای کمپیوتر',()=>{
+      const page=desktopQrPage(S.boot.webAppUrl);
+      const address=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}));
+      const link=e('a',{href:address,download:'MazarME-QR-Webcam.html'});
+      body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(address),30000);
+      message('فایل دانلودشده را در Chrome یا Edge باز کنید و به دوربین اجازه دهید.');
+    },'secondary');
+    const cameraButton=button('استفاده از دوربین',()=>startCam(),'secondary');
+    const actions=e('div',{class:'qr-manual-row'},photo,helper,cameraButton);
+    function allowedCamera(){
+      const policy=document.permissionsPolicy||document.featurePolicy;
+      return policy?.allowsFeature('camera')!==false;
+    }
+    if(!allowedCamera()){
+      cameraButton.hidden=true;
+      message('Google Apps Script دوربین این صفحه را مسدود کرده است. عکس QR را انتخاب کنید یا اسکنر وب‌کم را جداگانه باز کنید.');
+    }
     const startCam=async()=>{
-      if(typeof Html5Qrcode==='undefined'){
-        status.textContent='کتابخانه اسکن بارگذاری نشد. شماره سریال را دستی وارد کنید یا صفحه را تازه کنید.';
-        status.style.color='var(--red)';
-        return;
-      }
-      scanner=new Html5Qrcode(readerId);
+      if(pending||camera||reading||closed)return;
+      if(!allowedCamera()||!navigator.mediaDevices?.getUserMedia||!window.Html5Qrcode){message('دوربین در این صفحه در دسترس نیست؛ از عکس QR یا اسکنر وب‌کم استفاده کنید.',true);return;}
+      cameraButton.disabled=true;photo.disabled=true;reader.hidden=false;
+      message('در صورت درخواست مرورگر، اجازه دسترسی به دوربین را بدهید.');
       try{
-        await scanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 240, height: 240 }, aspectRatio: 1.0 },
-          async(decoded)=>{
-            if(closed) return;
-            status.textContent='کد خوانده شد…';
-            await handleQrResult(decoded, stopScanner);
-            close();
-          },
-          ()=>{}
-        );
+        camera=new Html5Qrcode(reader.id,{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE]});
+        pending=true;
+        await camera.start({facingMode:'environment'},{fps:10},submit,()=>{});
+        pending=false;
+        if(closed){await stop();return;}
+        message('QR فرم را مقابل دوربین بگیرید. برای انتخاب عکس، دوربین را خاموش کنید.');
+        cameraButton.textContent='خاموش کردن دوربین';
+        cameraButton.onclick=async()=>{cameraButton.disabled=true;await stop();cameraButton.textContent='استفاده از دوربین';cameraButton.onclick=startCam;cameraButton.disabled=false;photo.disabled=false;};
+        cameraButton.disabled=false;
       }catch(err){
-        status.textContent='دوربین در دسترس نیست. اجازه دسترسی بدهید یا سریال را دستی وارد کنید. ('+((err&&err.message)||err)+')';
-        status.style.color='var(--red)';
+        pending=false;await stop();
+        if(closed)return;
+        message(/NotAllowed|denied|permission/i.test(String(err))?'اجازۀ دوربین داده نشد. از عکس QR یا اسکنر وب‌کم در یک صفحۀ جدا استفاده کنید.':'دوربین باز نشد. از عکس QR، سریال یا اسکنر USB استفاده کنید.',true);
+        cameraButton.disabled=false;photo.disabled=false;
       }
     };
-    startCam();
+    file.hidden=true;
+    file.onchange=async()=>{
+      const image=file.files?.[0];file.value='';
+      if(!image||reading||closed)return;
+      if(image.size>20*1024*1024){message('اندازۀ عکس باید کمتر از 20 MB باشد.',true);return;}
+      if(!window.Html5Qrcode){message('کتابخانۀ خواندن QR بارگذاری نشده است. صفحه را تازه کنید یا کد را وارد کنید.',true);return;}
+      reading=true;photo.disabled=true;cameraButton.disabled=true;message('در حال خواندن QR از عکس…');
+      let decoder=null;
+      try{
+        decoder=new Html5Qrcode(reader.id,{formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE]});
+        const decoded=await decoder.scanFile(image,false);
+        try{decoder.clear();}catch(_){} decoder=null;
+        if(!closed)submit(decoded);
+      }catch(_){if(!closed)message('QR در عکس خوانده نشد. عکس روشن و واضح بگیرید یا برش QR را انتخاب کنید.',true);}
+      finally{if(decoder){try{decoder.clear();}catch(_){}}reading=false;photo.disabled=false;cameraButton.disabled=false;}
+    };
+    manual.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();goManual();}});
+    modal.append(head,e('div',{class:'modal-body'},status,actions,reader,file,e('div',{class:'qr-manual-row'},manual,button('باز کردن',goManual,'secondary'))));
+    layer.append(modal);
+    modalRoot.replaceChildren(layer);
+    layer.addEventListener('click',ev=>{if(ev.target===layer)close();});
+    layer.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();close();}});
+    manual.focus();
   }
 
   function modalClose(){ const root=document.getElementById('modalRoot'); if(root) root.replaceChildren(); }
