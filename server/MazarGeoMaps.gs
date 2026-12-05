@@ -563,13 +563,19 @@ function mzGISReadRows_(sheet) {
 }
 
 function mzGISDistricts_(ctx) {
+  const persianDigits = '۰۱۲۳۴۵۶۷۸۹', arabicDigits = '٠١٢٣٤٥٦٧٨٩';
   return (ctx.db.units || []).filter(function(row) {
     return row && row.id && (String(row.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(row.name || '')));
   }).map(function(row) {
     const name = String(row.name || '').trim();
-    const ascii = name.replace(/[۰-۹]/g, ch => '۰۱۲۳۴۵۶۷۸۹'.indexOf(ch));
-    const match = ascii.match(/(?:ناحیه|district|pd)\s*0*(\d{1,2})/i);
-    return {id:String(row.id),name:name,number:match ? Number(match[1]) : null};
+    const ascii = name.replace(/[۰-۹٠-٩]/g, ch => {
+      const p = persianDigits.indexOf(ch);
+      return String(p >= 0 ? p : arabicDigits.indexOf(ch));
+    });
+    const nameMatch = ascii.match(/(?:ناحیه|district|pd)\s*0*(\d{1,2})/i);
+    const idMatch = String(row.id).match(/(?:nahia|district|pd|d)[-_ ]*0*(\d{1,2})$/i);
+    const number = nameMatch ? Number(nameMatch[1]) : (idMatch ? Number(idMatch[1]) : null);
+    return {id:String(row.id),name:name,number:number};
   }).sort((a,b)=>(a.number || 99)-(b.number || 99) || a.name.localeCompare(b.name,'fa'));
 }
 
