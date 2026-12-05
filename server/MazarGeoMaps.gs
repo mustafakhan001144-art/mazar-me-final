@@ -695,7 +695,7 @@ function mazarGISSetupRegister() {
 
 function mzGISValidateGeometry_(featureType, geometryType, coordinates) {
   const expected = MZ_GIS_LINE_TYPES_.includes(featureType) ? 'LineString' :
-    MZ_GIS_POINT_TYPES_.includes(featureType) ? 'Point' : '';
+    MZ_GIS_POINT_TYPES_.includes(featureType) ? (geometryType === 'Polygon' ? 'Polygon' : 'Point') : '';
   check_(expected && geometryType === expected, 'geometry', 'نوع مکان با شکل هندسی انتخاب‌شده همخوان نیست.');
   const validPair = pair => Array.isArray(pair) && pair.length === 2 &&
     Number.isFinite(Number(pair[0])) && Number.isFinite(Number(pair[1])) &&
@@ -705,8 +705,15 @@ function mzGISValidateGeometry_(featureType, geometryType, coordinates) {
     check_(validPair(coordinates), 'geometry', 'مختصات نقطه معتبر نیست.');
     return [Number(coordinates[0]), Number(coordinates[1])];
   }
-  check_(Array.isArray(coordinates) && coordinates.length >= 2 && coordinates.length <= 300 &&
-    coordinates.every(validPair), 'geometry', 'مسیر باید حداقل دو و حداکثر ۳۰۰ نقطۀ معتبر داشته باشد.');
+  if (geometryType === 'Polygon') {
+    check_(Array.isArray(coordinates) && coordinates.length === 1 && Array.isArray(coordinates[0]) && coordinates[0].length >= 4 && coordinates[0].length <= 501 && coordinates[0].every(validPair), 'geometry', 'حدود ساختمان باید حداقل سه نقطۀ معتبر و حلقۀ بسته داشته باشد.');
+    const ring = coordinates[0].map(pair=>[Number(pair[0]),Number(pair[1])]);
+    const first = ring[0], last = ring[ring.length-1];
+    check_(first[0] === last[0] && first[1] === last[1], 'geometry', 'خط پایانی حدود ساختمان باید به نقطۀ آغاز وصل باشد.');
+    check_(new Set(ring.slice(0,-1).map(pair=>pair.join(','))).size >= 3, 'geometry', 'برای حدود ساختمان حداقل سه نقطۀ جداگانه لازم است.');
+    return [ring];
+  }
+  check_(Array.isArray(coordinates) && coordinates.length >= 2 && coordinates.length <= 300 && coordinates.every(validPair), 'geometry', 'مسیر باید حداقل دو و حداکثر ۳۰۰ نقطۀ معتبر داشته باشد.');
   return coordinates.map(pair=>[Number(pair[0]),Number(pair[1])]);
 }
 
