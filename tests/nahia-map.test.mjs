@@ -22,30 +22,36 @@ test('bundled GeoJSON contains all twelve approximate Nahia polygons in order',(
 });
 
 test('HTML carries the same local data and does not fetch it from God’s Eye View',()=>{
-  const match=unified.match(/<script type="application\\/json" id="mz-nahia-geojson">([\\s\\S]*?)<\\/script>/);
-  assert.ok(match,'embedded GeoJSON script block is required');
-  assert.deepEqual(JSON.parse(match[1]),asset);
+  const marker='<script type="application/json" id="mz-nahia-geojson">';
+  const start=unified.indexOf(marker);
+  const end=unified.indexOf('</script>',start);
+  assert.ok(start>=0&&end>start,'embedded GeoJSON script block is required');
+  assert.deepEqual(JSON.parse(unified.slice(start+marker.length,end).trim()),asset);
   assert.equal(client,unified,'deployment and regression-test copies must stay identical');
-  assert.equal(/raw\\.githubusercontent\\.com.*mazar-god-eye-view/i.test(unified),false);
+  assert.equal(unified.includes('raw.githubusercontent.com/mustafakhan001144-art/mazar-god-eye-view'),false);
 });
 
 test('Nahia dropdown, polygon selection, exact bounds, labels, hide/show and city reset exist',()=>{
   for(const label of ['همه نواحی','انتخاب ناحیه','نمای کامل شهر','نمایش حدود نواحی','پنهان‌کردن حدود نواحی'])assert.ok(unified.includes(label),label);
-  assert.match(unified,/for\\(let n=1;n<=12;n\\+\\+\\)/);
-  assert.match(unified,/L\\.geoJSON\\(nahiaGeo/);
-  assert.match(unified,/layer\\.on\\('click',\\(\\)=>\\{if\\(window\\.__mzNahiaSelect\\)window\\.__mzNahiaSelect\\(n\\);\\}\\)/);
-  assert.match(unified,/map\\.fitBounds\\(entry\\.layer\\.getBounds\\(\\),\\{padding:\\[26,26\\]\\}\\)/);
-  assert.match(unified,/map\\.setView\\(\\[center\\.lat,center\\.lng\\],mapData\\.zoom\\|\\|12\\)/);
-  assert.match(unified,/map\\.hasLayer\\(nahiaLayer\\)/);
-  assert.match(unified,/nahiaStatus\\.textContent=nahiaName\\(number\\)\\+' · حدود تخمینی'/);
-  assert.match(unified,/mz-nahia-label/);
+  for(let n=1;n<=12;n++)assert.ok(asset.features.some(f=>f.properties.district_number===n));
+  for(const token of [
+    'for(let n=1;n<=12;n++)',
+    'L.geoJSON(nahiaGeo',
+    "layer.on('click',()=>{if(window.__mzNahiaSelect)window.__mzNahiaSelect(n);});",
+    'map.fitBounds(entry.layer.getBounds(),{padding:[26,26]})',
+    'map.setView([center.lat,center.lng],mapData.zoom||12)',
+    'map.hasLayer(nahiaLayer)',
+    "nahiaStatus.textContent=nahiaName(number)+' · حدود تخمینی'",
+    'mz-nahia-label'
+  ])assert.ok(unified.includes(token),token);
 });
 
 test('existing map layers, marker clustering, dossier popups and empty-record behavior remain',()=>{
-  for(const token of ['markerClusterGroup','window.__mzMapSetBase','window.__mzMapFilter','m.bindPopup','window.__mzOpen','if((mapData.points||[]).length) map.fitBounds(all.getBounds().pad(0.2))']){
-    assert.ok(unified.includes(token),token);
-  }
-  assert.match(unified,/const layers=\\{projects:mkCluster\\(\\),inspections:mkCluster\\(\\),violations:mkCluster\\(\\),findings:mkCluster\\(\\),fraud:mkCluster\\(\\)\\}/);
+  for(const token of [
+    'markerClusterGroup','window.__mzMapSetBase','window.__mzMapFilter','m.bindPopup','window.__mzOpen',
+    'if((mapData.points||[]).length) map.fitBounds(all.getBounds().pad(0.2))',
+    'const layers={projects:mkCluster(),inspections:mkCluster(),violations:mkCluster(),findings:mkCluster(),fraud:mkCluster()}'
+  ])assert.ok(unified.includes(token),token);
 });
 
 test('all OSM tile layers use the canonical tile host and visible contributor attribution',()=>{

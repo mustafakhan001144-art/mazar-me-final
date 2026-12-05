@@ -133,7 +133,7 @@ function mzLeafletMapHtml_(options) {
     '  var points = ' + pointsJson + ';',
     '  var map = L.map("mz-map").setView([' + center.lat + ',' + center.lng + '],' + zoom + ');',
     '  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{',
-    '    maxZoom:19, attribution:"&copy; <a href=\\"https://www.openstreetmap.org/copyright\\">OpenStreetMap contributors</a>"',
+    '    maxZoom:19, attribution:"&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>"',
     '  }).addTo(map);',
     '  var colors = {projects:"#0b3142",inspections:"#087f7a",violations:"#bd8100"};',
     '  var group = (typeof L.markerClusterGroup === "function")',
