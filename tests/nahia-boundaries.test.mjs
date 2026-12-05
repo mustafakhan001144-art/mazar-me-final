@@ -17,7 +17,7 @@ test('dashboard embeds local GeoJSON and exposes select, hide and city reset con
 });
 test('selection zooms and styles polygons while existing layers, Esri and dossier action remain',()=>{
  assert.match(html,/map\.fitBounds\(layer\.getBounds\(\)/);assert.match(html,/World_Imagery\/MapServer\/tile/);
- assert.match(html,/mapData\.points\|\|\[\]/);assert.match(html,/mzMapFilter=function/);assert.match(html,/mz-open-dossier/);
+ assert.match(html,/mapData\.points\|\|\[\]/);assert.match(html,/mzMapFilter=function/);assert.match(html,/gis-open-record/);
  assert.doesNotMatch(html,/p\.district\s*=|p\.nahia\s*=|district_number\s*=/);
 });
 test('OSM uses canonical tiles and contributor attribution',()=>{
