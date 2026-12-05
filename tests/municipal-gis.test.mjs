@@ -56,10 +56,12 @@ test('map offers Nahia selection, reset, boundaries, layers, labels, pins and li
   for(const text of ['همه نواحی','نمای کامل شهر','پین مکان / ساختمان','ترسیم قطعه سرک','برچسب‌ها: روشن','نقاط M&E: روشن','اماکن: روشن','مسیرها: روشن','محدود به ناحیۀ انتخاب‌شده','فقط ریسک','همه لایه‌ها']){
     assert.ok(root.includes(text),text);
   }
-  for(const token of ['__mzMapSelectNahia','__mzMapToggleBoundaries','__mzMapReset','__mzMapDrawPoint','__mzMapDrawLine','__mzMapFinish','__mzMapUndo','__mzMapCancel','__mzMapToggleLabels','__mzMapToggleScope']){
+  for(const token of ['__mzMapSelectNahia','__mzMapToggleBoundaries','__mzMapReset','__mzMapDrawPoint','__mzMapDrawLine','__mzMapDrawPolygon','__mzMapFinish','__mzMapUndo','__mzMapCancel','__mzMapToggleLabels','__mzMapToggleScope']){
     assert.ok(root.includes(token),token);
   }
   assert.match(root,/L\.polyline\(/);
+  assert.match(root,/L\.polygon\(/);
+  assert.match(root,/ترسیم حدود ساختمان/);
   assert.match(root,/L\.marker\(/);
   assert.match(root,/featureNames/);
   assert.match(root,/nahiaPopupHtml/);
