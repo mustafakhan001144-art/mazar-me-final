@@ -2031,6 +2031,8 @@
           nahiaSelect.value='';
           nahiaStatus.textContent='همه نواحی';
           districtByNumber.forEach(item=>item.setStyle({...districtBaseStyle}));
+          if(!map.hasLayer(districtLayer))districtLayer.addTo(map);
+          boundaryToggle.textContent='پنهان‌کردن حدود نواحی';
           map.setView([center.lat,center.lng],cityZoom);
         };
         const colors={projects:'#0b3142',inspections:'#087f7a',violations:'#bd8100',findings:'#6a1b9a',fraud:'#c62828'};
