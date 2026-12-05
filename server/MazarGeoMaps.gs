@@ -613,6 +613,7 @@ function mzGISMapData_(ctx) {
   const book = SpreadsheetApp.openById(ctx.config.book);
   const sheet = mzGISSheet_(book, false);
   const rows = mzGISReadRows_(sheet).filter(row => row.State !== 'archived');
+  const role = String(ctx.user.role || '').toLowerCase();
   const manager = isManager_(ctx.user);
   const features = rows.map(function(row) {
     const owner = String(row.Created_By || '');
@@ -622,7 +623,7 @@ function mzGISMapData_(ctx) {
       nahiaId:row.Nahia_ID, relatedKind:row.Related_Kind, relatedId:row.Related_ID,
       source:row.Source, confidence:row.Confidence, workStatus:row.Work_Status,
       state:row.State, notes:row.Notes, revision:Number(row.Revision || 1),
-      createdBy:owner, canEdit:manager || (ctx.user.role === 'expert' && owner === String(ctx.user.id) && row.State === 'draft'),
+      createdBy:owner, canEdit:manager || (role === 'expert' && owner === String(ctx.user.id) && row.State === 'draft'),
       canVerify:manager
     };
   }).filter(row => row.geometry && row.geometry.type && row.geometry.coordinates);
@@ -723,8 +724,9 @@ function mzGISFeatureById_(rows, id) {
 function mazarGISSaveFeature(input) {
   return locked_(function() {
     const ctx = mzGISContext_();
+    const role = String(ctx.user.role || '').toLowerCase();
     const manager = isManager_(ctx.user);
-    check_(manager || ctx.user.role === 'expert', 'access', 'ثبت مکان فقط برای آمر سیستم و کارشناسان مجاز است.');
+    check_(manager || role === 'expert', 'access', 'ثبت مکان فقط برای آمر سیستم و کارشناسان مجاز است.');
     const data = input || {};
     const featureType = String(data.featureType || '');
     const geometryType = String(data.geometryType || '');
@@ -757,7 +759,7 @@ function mazarGISSaveFeature(input) {
     if (id) {
       check_(current, 'missing', 'مکان مورد نظر پیدا نشد.');
       check_(Number(data.revision) === Number(current.Revision || 1), 'conflict', 'این مکان تغییر کرده است؛ فهرست را تازه کنید.');
-      check_(manager || (ctx.user.role === 'expert' && current.Created_By === actor && current.State === 'draft'),
+      check_(manager || (role === 'expert' && current.Created_By === actor && current.State === 'draft'),
         'access', 'کارشناس فقط می‌تواند پیش‌نویس مکان ثبت‌شدۀ خودش را ویرایش کند.');
     }
     const history = current ? (current.history || []) : [];
