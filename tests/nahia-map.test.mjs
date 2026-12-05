@@ -21,14 +21,15 @@ test('bundled GeoJSON contains all twelve approximate Nahia polygons in order',(
   for(const n of [11,12])assert.equal(asset.features.find(f=>f.properties.district_number===n).properties.confidence,'low');
 });
 
-test('HTML carries the same local data and does not fetch it from God’s Eye View',()=>{
-  const marker='<script type="application/json" id="mz-nahia-geojson">';
+test('HTML carries the same local data in JavaScript and has no private-repository runtime fetch',()=>{
+  const marker='const MZ_NAHIA_GEOJSON = ';
   const start=unified.indexOf(marker);
-  const end=unified.indexOf('</script>',start);
-  assert.ok(start>=0&&end>start,'embedded GeoJSON script block is required');
-  assert.deepEqual(JSON.parse(unified.slice(start+marker.length,end).trim()),asset);
+  const end=unified.indexOf(';',start);
+  assert.ok(start>=0&&end>start,'embedded JavaScript GeoJSON constant is required');
+  assert.deepEqual(JSON.parse(unified.slice(start+marker.length,end)),asset);
   assert.equal(client,unified,'deployment and regression-test copies must stay identical');
   assert.equal(unified.includes('raw.githubusercontent.com/mustafakhan001144-art/mazar-god-eye-view'),false);
+  assert.equal(unified.includes('id="mz-nahia-geojson"'),false);
 });
 
 test('Nahia dropdown, polygon selection, exact bounds, labels, hide/show and city reset exist',()=>{
