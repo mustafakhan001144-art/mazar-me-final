@@ -62,6 +62,8 @@ test('map offers Nahia selection, reset, boundaries, layers, labels, pins and li
   assert.match(root,/L\.polyline\(/);
   assert.match(root,/L\.polygon\(/);
   assert.match(root,/ترسیم حدود ساختمان/);
+  assert.match(server,/geometryType === 'Polygon'/);
+  assert.match(server,/خط پایانی حدود ساختمان باید به نقطۀ آغاز وصل باشد/);
   assert.match(root,/L\.marker\(/);
   assert.match(root,/featureNames/);
   assert.match(root,/nahiaPopupHtml/);
