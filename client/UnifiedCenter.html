@@ -1918,7 +1918,7 @@
     const cancelButton=button('لغو',()=>{if(window.__mzMapCancel)window.__mzMapCancel();},'warn');
     undoButton.style.display='none';finishButton.style.display='none';cancelButton.style.display='none';
     const setupGIS=(!gisData.ready&&S.boot.user.role==='ADMIN')?button('راه‌اندازی دفتر مکان‌ها',async()=>{try{const result=await call('mazarGISSetupRegister');toast(result.existing?'دفتر مکان‌ها قبلاً آماده است.':'دفتر GIS با پشتیبان قبلی ایجاد شد.');await loadDashboardAsync();}catch(err){toast(err.message||String(err),'error');}},'primary'):null;
-    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,riskOnly,allRecords,cityReset,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,setupGIS,nahiaStatus);
+    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,riskOnly,allRecords,cityReset,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم حدود ساختمان',()=>{if(window.__mzMapDrawPolygon)window.__mzMapDrawPolygon();},'primary'):null,setupGIS,nahiaStatus);
     const drawTools=e('div',{class:'mz-gis-tools'},drawStatus,undoButton,finishButton,cancelButton);
     nahiaSelect.addEventListener('change',()=>{if(window.__mzMapSelectNahia)window.__mzMapSelectNahia(nahiaSelect.value);});
     const inventory=e('div',{class:'mz-gis-inventory'});
@@ -2070,11 +2070,11 @@
         };
         let selectedNahia='';
         let scopeOnly=false,recordsVisible=true,placesVisible=true,linesVisible=true,labelsVisible=true;
-        let drawMode='',drawCoords=[],draftLine=null;
+        let drawMode='',drawCoords=[],draftLine=null,draftPolygon=null;
         const colors={projects:'#0b3142',inspections:'#087f7a',violations:'#bd8100',findings:'#6a1b9a',fraud:'#c62828'};
         const groupFor=()=>typeof L.markerClusterGroup==='function'?L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:48,disableClusteringAtZoom:17}):L.layerGroup();
         const groups={projects:groupFor(),inspections:groupFor(),violations:groupFor(),findings:groupFor(),fraud:groupFor()};
-        const recordRows=[],gisPointLayer=L.layerGroup(),gisLineLayer=L.layerGroup(),labelLayer=L.layerGroup(),gisLayers=new Map();
+        const recordRows=[],gisPointLayer=L.layerGroup(),gisLineLayer=L.layerGroup(),gisPolygonLayer=L.layerGroup(),labelLayer=L.layerGroup(),gisLayers=new Map();
         const districtsById=new Map((gisData.districts||[]).map(x=>[String(x.id),x]));
         const districtSelected=()=> (gisData.districts||[]).find(x=>String(x.number||'')===String(selectedNahia))||null;
         function recordInScope(x){if(!scopeOnly||!selectedNahia)return true;const d=districtSelected();return !!d&&(x.districtIds||[]).map(String).includes(String(d.id));}
@@ -2099,7 +2099,7 @@
           labelLayer.clearLayers();
           if(!labelsVisible||map.getZoom()<14){if(map.hasLayer(labelLayer))map.removeLayer(labelLayer);return;}
           recordRows.filter(x=>recordsVisible&&x.show!==false&&recordInScope(x)).forEach(x=>addLabel([x.point.lat,x.point.lng],x.point.title,true));
-          (gisData.features||[]).filter(featureInScope).forEach(x=>{const g=x.geometry;if(!g)return;let pos=null;if(g.type==='Point'&&placesVisible)pos=[g.coordinates[1],g.coordinates[0]];if(g.type==='LineString'&&linesVisible&&g.coordinates.length){const p=g.coordinates[Math.floor(g.coordinates.length/2)];pos=[p[1],p[0]];}if(pos)addLabel(pos,x.label||x.name,false);});
+          (gisData.features||[]).filter(featureInScope).forEach(x=>{const g=x.geometry;if(!g)return;let pos=null;if(g.type==='Point'&&placesVisible)pos=[g.coordinates[1],g.coordinates[0]];if(g.type==='LineString'&&linesVisible&&g.coordinates.length){const p=g.coordinates[Math.floor(g.coordinates.length/2)];pos=[p[1],p[0]];}if(g.type==='Polygon'&&placesVisible&&g.coordinates[0]?.length){const ring=g.coordinates[0];const p=ring[Math.floor((ring.length-1)/2)];pos=[p[1],p[0]];}if(pos)addLabel(pos,x.label||x.name,false);});
           if(!map.hasLayer(labelLayer))map.addLayer(labelLayer);
         }
         function refreshRecords(){
@@ -2129,7 +2129,7 @@
           });
         }
         function refreshGIS(){
-          gisPointLayer.clearLayers();gisLineLayer.clearLayers();gisLayers.clear();
+          gisPointLayer.clearLayers();gisLineLayer.clearLayers();gisPolygonLayer.clearLayers();gisLayers.clear();
           (gisData.features||[]).filter(featureInScope).forEach(feature=>{
             const g=feature.geometry;if(!g)return;let layer=null;
             if(g.type==='Point'){
@@ -2140,11 +2140,15 @@
               const coords=g.coordinates.map(p=>[p[1],p[0]]);
               const col=feature.featureType==='road_work'?(feature.workStatus==='completed'?'#27804b':'#d28a1d'):feature.featureType==='canal'?'#1680a0':'#64727b';
               layer=L.polyline(coords,{color:col,weight:feature.featureType==='road_work'?6:4,dashArray:feature.state==='verified'?null:'7 6',lineCap:'round'});gisLineLayer.addLayer(layer);
+            }else if(g.type==='Polygon'){
+              const rings=g.coordinates.map(ring=>ring.map(p=>[p[1],p[0]]));
+              layer=L.polygon(rings,{color:feature.state==='verified'?'#176b58':'#9b6d13',weight:2,fillColor:'#2b9b78',fillOpacity:0.18,dashArray:feature.state==='verified'?null:'5 4'});gisPolygonLayer.addLayer(layer);
             }
             if(layer){attachFeaturePopup(layer,feature);gisLayers.set(feature.id,layer);}
           });
           if(placesVisible&&gisPointLayer.getLayers().length)map.addLayer(gisPointLayer);else map.removeLayer(gisPointLayer);
           if(linesVisible&&gisLineLayer.getLayers().length)map.addLayer(gisLineLayer);else map.removeLayer(gisLineLayer);
+          if(placesVisible&&gisPolygonLayer.getLayers().length)map.addLayer(gisPolygonLayer);else map.removeLayer(gisPolygonLayer);
           refreshLabels();
         }
         function refreshMap(){refreshRecords();refreshGIS();}
@@ -2164,7 +2168,7 @@
           const field=(title,node,full)=>e('div',{class:'field'+(full?' full':'')},e('label',{text:title}),node);
           const grid=e('div',{class:'form-grid'},field('نوع مکان / مسیر *',type),field('ناحیۀ مرتبط *',district),field('نام مکان *',name,true),field('برچسب روی نقشه *',mapLabel,true),field('پروژۀ مرتبط',project,true),field('منبع',source),field('دقت / اطمینان',confidence),field('وضعیت اجرا',work),field('یادداشت',notes,true));
           const note=e('div',{class:'mz-gis-warning',text:'ناحیه دستی انتخاب می‌شود؛ سیستم آن را از مختصات حدس نمی‌زند. ثبت جدید تا تأیید آمر پیش‌نویس باقی می‌ماند.'});
-          const coordText=line?('تعداد نقاط مسیر: '+coordinates.length):('مختصات: '+Number(coordinates[1]).toFixed(6)+', '+Number(coordinates[0]).toFixed(6));
+          const coordText=line?('تعداد نقاط مسیر: '+coordinates.length):geometryType==='Polygon'?('تعداد نقاط حدود ساختمان: '+coordinates[0].length):('مختصات: '+Number(coordinates[1]).toFixed(6)+', '+Number(coordinates[0]).toFixed(6));
           let close=()=>{};
           const save=button(existing?'ذخیرۀ اصلاحات':'ثبت مکان',async()=>{
             try{
@@ -2195,18 +2199,23 @@
           layer.openPopup();
         };
         function syncDraw(){
-          const active=!!drawMode;drawStatus.textContent=drawMode==='point'?'برای ثبت مکان، یک‌بار روی محل کلیک کنید.':'برای ثبت مسیر چند نقطه انتخاب و سپس تکمیل کنید.';
-          drawStatus.classList.toggle('hidden',!active);undoButton.style.display=drawMode==='line'?'':'none';finishButton.style.display=drawMode==='line'?'':'none';cancelButton.style.display=active?'':'none';
+          const active=!!drawMode;drawStatus.textContent=drawMode==='point'?'برای ثبت مکان، یک‌بار روی محل کلیک کنید.':drawMode==='polygon'?'دور ساختمان کلیک کنید؛ حداقل سه گوشه و سپس تکمیل حدود.':'برای ثبت مسیر چند نقطه انتخاب و سپس تکمیل کنید.';
+          drawStatus.classList.toggle('hidden',!active);undoButton.style.display=(drawMode==='line'||drawMode==='polygon')?'':'none';finishButton.style.display=(drawMode==='line'||drawMode==='polygon')?'':'none';finishButton.textContent=drawMode==='polygon'?'تکمیل حدود ساختمان':'تکمیل مسیر';cancelButton.style.display=active?'':'none';
         }
         window.__mzMapDrawPoint=function(){drawMode='point';syncDraw();};
-        window.__mzMapDrawLine=function(){drawMode='line';drawCoords=[];if(draftLine)map.removeLayer(draftLine);draftLine=null;syncDraw();};
-        window.__mzMapUndo=function(){if(!drawCoords.length)return;drawCoords.pop();if(draftLine)draftLine.setLatLngs(drawCoords.map(p=>[p[1],p[0]]));};
-        window.__mzMapCancel=function(){if(draftLine)map.removeLayer(draftLine);draftLine=null;drawCoords=[];drawMode='';syncDraw();};
-        window.__mzMapFinish=function(){if(drawMode!=='line'||drawCoords.length<2){toast('برای مسیر حداقل دو نقطه لازم است.','error');return;}const coords=drawCoords.slice();window.__mzMapCancel();openGISForm('LineString',coords,null);};
+        window.__mzMapDrawLine=function(){drawMode='line';drawCoords=[];if(draftLine)map.removeLayer(draftLine);if(draftPolygon)map.removeLayer(draftPolygon);draftLine=null;draftPolygon=null;syncDraw();};
+        window.__mzMapDrawPolygon=function(){drawMode='polygon';drawCoords=[];if(draftLine)map.removeLayer(draftLine);if(draftPolygon)map.removeLayer(draftPolygon);draftLine=null;draftPolygon=null;syncDraw();};
+        window.__mzMapUndo=function(){if(!drawCoords.length)return;drawCoords.pop();const pts=drawCoords.map(p=>[p[1],p[0]]);if(draftLine)draftLine.setLatLngs(pts);if(draftPolygon)draftPolygon.setLatLngs(pts.length>=3?pts:[]);};
+        window.__mzMapCancel=function(){if(draftLine)map.removeLayer(draftLine);if(draftPolygon)map.removeLayer(draftPolygon);draftLine=null;draftPolygon=null;drawCoords=[];drawMode='';syncDraw();};
+        window.__mzMapFinish=function(){
+          if(drawMode==='line'){if(drawCoords.length<2){toast('برای مسیر حداقل دو نقطه لازم است.','error');return;}const coords=drawCoords.slice();window.__mzMapCancel();openGISForm('LineString',coords,null);return;}
+          if(drawMode==='polygon'){if(drawCoords.length<3){toast('برای حدود ساختمان حداقل سه گوشه لازم است.','error');return;}const ring=drawCoords.slice();ring.push(ring[0].slice());window.__mzMapCancel();openGISForm('Polygon',[ring],null);}
+        };
         function drawAt(latlng){
           const pair=[Number(latlng.lng.toFixed(7)),Number(latlng.lat.toFixed(7))];
           if(drawMode==='point'){window.__mzMapCancel();openGISForm('Point',pair,null);}
           else if(drawMode==='line'){drawCoords.push(pair);const pts=drawCoords.map(p=>[p[1],p[0]]);if(!draftLine)draftLine=L.polyline(pts,{color:'#d28a1d',weight:5,dashArray:'6 6'}).addTo(map);else draftLine.setLatLngs(pts);}
+          else if(drawMode==='polygon'){drawCoords.push(pair);const pts=drawCoords.map(p=>[p[1],p[0]]);if(!draftPolygon&&pts.length>=3)draftPolygon=L.polygon(pts,{color:'#176b58',weight:2,fillOpacity:0.15,dashArray:'5 4'}).addTo(map);else if(draftPolygon)draftPolygon.setLatLngs(pts.length>=3?pts:[]);}
         }
         window.__mzDrawMapClick=function(latlng){if(!drawMode)return false;drawAt(latlng);return true;};
         map.on('click',ev=>{if(drawMode)drawAt(ev.latlng);});
