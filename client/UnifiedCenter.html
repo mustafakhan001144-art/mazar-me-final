@@ -2730,6 +2730,13 @@
     try{
       const dash=await call('unifiedCenterDashboardFull');
       if(!boot || S.boot !== boot || request !== dashboardRequest) return;
+      try {
+        const gis=await call('mazarGISReadFeatures');
+        dash.map=dash.map||{};
+        dash.map.gis=gis;
+      } catch(gisError) {
+        console.warn('GIS feature data unavailable',gisError);
+      }
       S.dashboardError=false;
       S.boot.dashboard=dash;
       S.boot.map=dash.map||S.boot.map;
