@@ -2013,11 +2013,31 @@
             const name='ناحیه '+n+(p.name?' · '+p.name:'');
             layer.bindPopup('<div dir="rtl" style="text-align:right;min-width:170px"><b>'+escapeHtml(name)+'</b><br><small>حدود تقریبی؛ نه مرز رسمی شاروالی</small></div>');
             layer.bindTooltip('ناحیه '+n,{sticky:true});
+            layer.on('popupopen',ev=>{
+              const root=ev.popup.getElement();if(!root)return;
+              root.querySelectorAll('button.nahia-record-open').forEach(btn=>{
+                if(btn.dataset.bound)return;btn.dataset.bound='1';
+                btn.addEventListener('click',()=>{
+                  const kind=decodeURIComponent(btn.dataset.kind||''),id=decodeURIComponent(btn.dataset.id||'');
+                  if(kind==='gis'){if(window.__mzGISLocate)window.__mzGISLocate(id);}
+                  else window.__mzOpen(kind,id);
+                });
+              });
+            });
             districtByNumber.set(n,layer);
             layer.on('click',ev=>{if(window.__mzDrawMapClick&&window.__mzDrawMapClick(ev.latlng)){if(ev.originalEvent)L.DomEvent.stopPropagation(ev.originalEvent);return;}window.__mzMapSelectNahia(n);});
           }
         });
         districtLayer.addTo(map);
+        const nahiaRecordLabels={projects:'پروژه',letters:'مکاتیب',decisions:'هدایات / فیصله‌ها',tasks:'پیگیری‌ها',inspections:'بازدیدهای ساحوی',findings:'یافته‌ها',violations:'ساختمان‌ها / تخلفات',complaints:'شکایات',activities:'فعالیت‌ها',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',reports:'گزارش‌ها',contracts:'قراردادها',gis:'اماکن و مسیرهای GIS'};
+        function nahiaPopupHtml(n,layer){
+          const district=(gisData.districts||[]).find(x=>String(x.number||'')===String(n));
+          const summary=district&&district.relatedSummary?district.relatedSummary:{counts:{},records:[]};
+          const counts=summary.counts||{},records=summary.records||[];
+          const chips=Object.keys(nahiaRecordLabels).filter(k=>Number(counts[k]||0)>0).map(k=>'<span style="display:inline-block;background:#edf4f3;border-radius:7px;padding:3px 7px;margin:2px;font-size:11px">'+escapeHtml(nahiaRecordLabels[k])+' '+escapeHtml(counts[k])+'</span>').join('');
+          const rows=records.slice(0,35).map(r=>'<button type="button" class="btn small secondary nahia-record-open" data-kind="'+encodeURIComponent(r.kind)+'" data-id="'+encodeURIComponent(r.id)+'" style="display:block;width:100%;text-align:right;margin:3px 0;white-space:normal">'+escapeHtml(nahiaRecordLabels[r.kind]||r.kind)+' · '+escapeHtml(r.title||r.serial||r.id)+(r.serial?' · '+escapeHtml(r.serial):'')+'</button>').join('');
+          return '<div dir="rtl" style="min-width:220px;max-width:300px;text-align:right"><b>'+escapeHtml('ناحیه '+n+' · '+(layer.feature.properties.name||''))+'</b><br><small>حدود تقریبی؛ نه مرز رسمی شاروالی. ارتباطات فقط براساس ارجاع ثبت‌شده است.</small><div style="margin:6px 0">'+(chips||'<small>هنوز معلومات صریح مرتبط ثبت نشده است.</small>')+'</div><div style="max-height:220px;overflow:auto">'+(rows||'')+'</div></div>';
+        }
         window.__mzMapSelectNahia=function(value){
           const n=String(value||'');
           if(!n){window.__mzMapReset();return;}
@@ -2028,9 +2048,10 @@
           layer.setStyle({...districtSelectedStyle});
           if(!map.hasLayer(districtLayer))districtLayer.addTo(map);
           nahiaStatus.textContent='ناحیه '+num(n)+' · '+(layer.feature.properties.name||'');
+          layer.setPopupContent(nahiaPopupHtml(n,layer));
           map.fitBounds(layer.getBounds(),{padding:[22,22],maxZoom:16});
           layer.openPopup();
-          boundaryToggle.textContent='پنهان‌کردن حدود نواحی';
+          boundaryToggle.textContent='حدود نواحی: روشن';
         };
         window.__mzMapToggleBoundaries=function(){
           if(map.hasLayer(districtLayer)){map.removeLayer(districtLayer);boundaryToggle.textContent='نمایش حدود نواحی';}
