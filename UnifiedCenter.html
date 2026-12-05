@@ -2099,7 +2099,7 @@
           labelLayer.clearLayers();
           if(!labelsVisible||map.getZoom()<14){if(map.hasLayer(labelLayer))map.removeLayer(labelLayer);return;}
           recordRows.filter(x=>recordsVisible&&x.show!==false&&recordInScope(x)).forEach(x=>addLabel([x.point.lat,x.point.lng],x.point.title,true));
-          (gisData.features||[]).filter(featureInScope).forEach(x=>{const g=x.geometry;if(!g)return;let pos=null;if(g.type==='Point'&&placesVisible)pos=[g.coordinates[1],g.coordinates[0]];if(g.type==='LineString'&&linesVisible&&g.coordinates.length){const p=g.coordinates[Math.floor(g.coordinates.length/2)];pos=[p[1],p[0]];}if(g.type==='Polygon'&&placesVisible&&g.coordinates[0]?.length){const ring=g.coordinates[0];const p=ring[Math.floor((ring.length-1)/2)];pos=[p[1],p[0]];}if(pos)addLabel(pos,x.label||x.name,false);});
+          (gisData.features||[]).filter(featureInScope).forEach(x=>{const g=x.geometry;if(!g)return;let pos=null;if(g.type==='Point'&&placesVisible)pos=[g.coordinates[1],g.coordinates[0]];if(g.type==='LineString'&&linesVisible&&g.coordinates.length){const p=g.coordinates[Math.floor(g.coordinates.length/2)];pos=[p[1],p[0]];}if(g.type==='Polygon'&&placesVisible&&g.coordinates[0]?.length){const ring=g.coordinates[0].slice(0,-1);const center=ring.reduce((sum,p)=>[sum[0]+p[0]/ring.length,sum[1]+p[1]/ring.length],[0,0]);pos=[center[1],center[0]];}if(pos)addLabel(pos,x.label||x.name,false);});
           if(!map.hasLayer(labelLayer))map.addLayer(labelLayer);
         }
         function refreshRecords(){
@@ -2202,7 +2202,7 @@
           const active=!!drawMode;drawStatus.textContent=drawMode==='point'?'برای ثبت مکان، یک‌بار روی محل کلیک کنید.':drawMode==='polygon'?'دور ساختمان کلیک کنید؛ حداقل سه گوشه و سپس تکمیل حدود.':'برای ثبت مسیر چند نقطه انتخاب و سپس تکمیل کنید.';
           drawStatus.classList.toggle('hidden',!active);undoButton.style.display=(drawMode==='line'||drawMode==='polygon')?'':'none';finishButton.style.display=(drawMode==='line'||drawMode==='polygon')?'':'none';finishButton.textContent=drawMode==='polygon'?'تکمیل حدود ساختمان':'تکمیل مسیر';cancelButton.style.display=active?'':'none';
         }
-        window.__mzMapDrawPoint=function(){drawMode='point';syncDraw();};
+        window.__mzMapDrawPoint=function(){if(draftLine)map.removeLayer(draftLine);if(draftPolygon)map.removeLayer(draftPolygon);draftLine=null;draftPolygon=null;drawCoords=[];drawMode='point';syncDraw();};
         window.__mzMapDrawLine=function(){drawMode='line';drawCoords=[];if(draftLine)map.removeLayer(draftLine);if(draftPolygon)map.removeLayer(draftPolygon);draftLine=null;draftPolygon=null;syncDraw();};
         window.__mzMapDrawPolygon=function(){drawMode='polygon';drawCoords=[];if(draftLine)map.removeLayer(draftLine);if(draftPolygon)map.removeLayer(draftPolygon);draftLine=null;draftPolygon=null;syncDraw();};
         window.__mzMapUndo=function(){if(!drawCoords.length)return;drawCoords.pop();const pts=drawCoords.map(p=>[p[1],p[0]]);if(draftLine)draftLine.setLatLngs(pts);if(draftPolygon)draftPolygon.setLatLngs(pts.length>=3?pts:[]);};
