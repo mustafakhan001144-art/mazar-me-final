@@ -587,6 +587,12 @@ function mzGISProjects_(ctx) {
   }).sort((a,b)=>a.name.localeCompare(b.name,'fa')).slice(0,500);
 }
 
+/** Read-only map GIS payload for dashboard clients whose legacy bootstrap omits add-on fields. */
+function mazarGISReadFeatures() {
+  const ctx = mzGISContext_();
+  return mzGISMapData_(ctx);
+}
+
 function mzGISMapData_(ctx) {
   const book = SpreadsheetApp.openById(ctx.config.book);
   const sheet = mzGISSheet_(book, false);
