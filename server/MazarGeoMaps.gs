@@ -30,19 +30,27 @@ function mzCoordsOf_(row) {
 }
 
 /** District attribution comes only from stored references, never from point-in-polygon. */
-function mzExplicitDistrictIds_(ctx, row) {
+function mzExplicitDistrictIds_(ctx, row, kind) {
   const values = [];
+  const districtIds = new Set((ctx.db.units || []).filter(unit =>
+    unit && unit.id && (String(unit.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(unit.name || '')))
+  ).map(unit => String(unit.id)));
   const add = value => {
-    if (Array.isArray(value)) value.forEach(add);
-    else if (value != null && String(value).trim() && !values.includes(String(value))) values.push(String(value));
+    if (Array.isArray(value)) { value.forEach(add); return; }
+    const id = String(value == null ? '' : value).trim();
+    if (id && districtIds.has(id) && !values.includes(id)) values.push(id);
   };
   if (!row) return values;
   add(row.district); add(row.districtId); add(row.nahia); add(row.nahiaId);
-  add(row.districts); add(row.nahias);
-  let project = null;
-  if (row.kind === 'projects') project = row;
-  if (row.project) project = (ctx.db.projects || []).find(item => String(item.id) === String(row.project)) || null;
-  if (project && typeof projectDistrictIds_ === 'function') add(projectDistrictIds_(project));
+  add(row.districts); add(row.nahias); add(row.unit); add(row.unitId); add(row.Responsible_Unit);
+  let project = String(kind || '') === 'projects' ? row : null;
+  const projectId = row.project || row.projectId || row.relatedProjectId || row.Related_Project_ID ||
+    (row.sourceKind === 'projects' ? row.sourceId : '');
+  if (!project && projectId) project = (ctx.db.projects || []).find(item => String(item.id) === String(projectId)) || null;
+  if (project && typeof projectDistrictIds_ === 'function') {
+    const ids = projectDistrictIds_(project);
+    (Array.isArray(ids) ? ids : [ids]).forEach(add);
+  }
   return values;
 }
 
@@ -69,7 +77,7 @@ function mzMapPoints_(ctx) {
       lng: c.lng,
       location: String(row.location || '').slice(0, 160),
       state: row.state || row.phase || '',
-      districtIds: mzExplicitDistrictIds_(ctx, row),
+      districtIds: mzExplicitDistrictIds_(ctx, row, kind),
       color: risk ? '#c62828' : color,
       risk: risk,
       riskReason: (extra && extra.riskReason) || '',
@@ -109,7 +117,7 @@ function mzMapPoints_(ctx) {
           serial: (typeof ucSerial_ === 'function') ? ucSerial_(row) : '',
           lat: pc.lat, lng: pc.lng,
           location: String(proj.location || row.location || '').slice(0, 160),
-          state: row.state || '', districtIds: mzExplicitDistrictIds_(ctx, proj),
+          state: row.state || '', districtIds: mzExplicitDistrictIds_(ctx, proj, 'projects'),
           color: '#6a1b9a', risk: true,
           riskReason: 'یافته نیازمند اقدام / بررسی تقلب احتمالی',
           layer: 'fraud'
@@ -616,9 +624,35 @@ function mzGISMapData_(ctx) {
       canVerify:manager
     };
   }).filter(row => row.geometry && row.geometry.type && row.geometry.coordinates);
+  const districts = mzGISDistricts_(ctx);
+  const projects = mzGISProjects_(ctx);
+  const relatedKinds = ['projects','letters','decisions','tasks','inspections','findings','violations','complaints','activities','requests','receipts','reports','contracts'];
+  const kindLabels = {projects:'پروژه',letters:'مکتوب',decisions:'هدایت / فیصله',tasks:'پیگیری',inspections:'بازدید ساحوی',findings:'یافته',violations:'ساختمان / تخلف',complaints:'شکایت',activities:'فعالیت',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',reports:'گزارش',contracts:'قرارداد'};
+  districts.forEach(function(district) {
+    const counts = {}, records = [];
+    relatedKinds.forEach(function(kind) {
+      (ctx.db[kind] || []).forEach(function(row) {
+        if (!row || !row.id || (typeof ucCanRead_ === 'function' && !ucCanRead_(ctx,kind,row))) return;
+        if (!mzExplicitDistrictIds_(ctx,row,kind).includes(String(district.id))) return;
+        counts[kind] = (counts[kind] || 0) + 1;
+        if (records.length < 80) {
+          const title = typeof ucTitle_ === 'function' ? ucTitle_(kind,row) : row.name || row.subject || row.title || row.id;
+          records.push({kind:kind,id:String(row.id),title:String(title || row.id).slice(0,160),
+            serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
+            state:String(row.state || row.phase || '')});
+        }
+      });
+    });
+    const linked = features.filter(feature => String(feature.nahiaId) === String(district.id));
+    counts.gis = linked.length;
+    linked.forEach(feature => {
+      if (records.length < 80) records.push({kind:'gis',id:feature.id,title:feature.label || feature.name,serial:'',state:feature.state});
+    });
+    district.relatedSummary = {counts:counts,records:records};
+  });
   return {
     ready:!!sheet, features:features,
-    districts:mzGISDistricts_(ctx), projects:mzGISProjects_(ctx),
+    districts:districts, projects:projects,
     counts:{
       total:features.length,
       pending:features.filter(row=>row.state==='draft').length,
