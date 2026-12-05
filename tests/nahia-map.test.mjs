@@ -24,7 +24,7 @@ test('bundled GeoJSON contains all twelve approximate Nahia polygons in order',(
 test('HTML carries the same local data in JavaScript and has no private-repository runtime fetch',()=>{
   const marker='const MZ_NAHIA_GEOJSON = ';
   const start=unified.indexOf(marker);
-  const end=unified.indexOf(';',start);
+  const end=unified.indexOf(';\\n',start);
   assert.ok(start>=0&&end>start,'embedded JavaScript GeoJSON constant is required');
   assert.deepEqual(JSON.parse(unified.slice(start+marker.length,end)),asset);
   assert.equal(client,unified,'deployment and regression-test copies must stay identical');
