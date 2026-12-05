@@ -29,6 +29,23 @@ function mzCoordsOf_(row) {
   };
 }
 
+/** District attribution comes only from stored references, never from point-in-polygon. */
+function mzExplicitDistrictIds_(ctx, row) {
+  const values = [];
+  const add = value => {
+    if (Array.isArray(value)) value.forEach(add);
+    else if (value != null && String(value).trim() && !values.includes(String(value))) values.push(String(value));
+  };
+  if (!row) return values;
+  add(row.district); add(row.districtId); add(row.nahia); add(row.nahiaId);
+  add(row.districts); add(row.nahias);
+  let project = null;
+  if (row.kind === 'projects') project = row;
+  if (row.project) project = (ctx.db.projects || []).find(item => String(item.id) === String(row.project)) || null;
+  if (project && typeof projectDistrictIds_ === 'function') add(projectDistrictIds_(project));
+  return values;
+}
+
 /**
  * Collect map points from projects, inspections (field visits), and violations (buildings).
  * Returns a clean array suitable for Leaflet markers.
@@ -52,6 +69,7 @@ function mzMapPoints_(ctx) {
       lng: c.lng,
       location: String(row.location || '').slice(0, 160),
       state: row.state || row.phase || '',
+      districtIds: mzExplicitDistrictIds_(ctx, row),
       color: risk ? '#c62828' : color,
       risk: risk,
       riskReason: (extra && extra.riskReason) || '',
@@ -91,7 +109,8 @@ function mzMapPoints_(ctx) {
           serial: (typeof ucSerial_ === 'function') ? ucSerial_(row) : '',
           lat: pc.lat, lng: pc.lng,
           location: String(proj.location || row.location || '').slice(0, 160),
-          state: row.state || '', color: '#6a1b9a', risk: true,
+          state: row.state || '', districtIds: mzExplicitDistrictIds_(ctx, proj),
+          color: '#6a1b9a', risk: true,
           riskReason: 'یافته نیازمند اقدام / بررسی تقلب احتمالی',
           layer: 'fraud'
         });
