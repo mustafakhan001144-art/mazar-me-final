@@ -92,7 +92,7 @@ test('GIS register is additive, manager-initialized with a backup, and review-ga
 
 test('geometry validation accepts point/line features and rejects invalid coordinates',()=>{
   const fn=extractFunction(server,'mzGISValidateGeometry_');
-  const context=vm.createContext({check_(ok,code,message){if(!ok){const err=new Error(message);err.code=code;throw err;}}});
+  const context=vm.createContext({MZ_GIS_LINE_TYPES_:['road_work','road','canal','drainage'],MZ_GIS_POINT_TYPES_:['residential','commercial','government','municipal','market','school','health','service','other'],check_(ok,code,message){if(!ok){const err=new Error(message);err.code=code;throw err;}}});
   vm.runInContext(fn+'; this.validateGeometry=mzGISValidateGeometry_;',context);
   assert.deepEqual(Array.from(context.validateGeometry('residential','Point',[67.1,36.7])),[67.1,36.7]);
   const line=context.validateGeometry('road_work','LineString',[[67.1,36.7],[67.11,36.71]]);
