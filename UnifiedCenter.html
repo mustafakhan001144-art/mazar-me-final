@@ -2014,7 +2014,7 @@
             layer.bindPopup('<div dir="rtl" style="text-align:right;min-width:170px"><b>'+escapeHtml(name)+'</b><br><small>حدود تقریبی؛ نه مرز رسمی شاروالی</small></div>');
             layer.bindTooltip('ناحیه '+n,{sticky:true});
             districtByNumber.set(n,layer);
-            layer.on('click',()=>window.__mzMapSelectNahia(n));
+            layer.on('click',ev=>{if(window.__mzDrawMapClick&&window.__mzDrawMapClick(ev.latlng)){if(ev.originalEvent)L.DomEvent.stopPropagation(ev.originalEvent);return;}window.__mzMapSelectNahia(n);});
           }
         });
         districtLayer.addTo(map);
@@ -2181,7 +2181,7 @@
           if(drawMode==='point'){window.__mzMapCancel();openGISForm('Point',pair,null);}
           else if(drawMode==='line'){drawCoords.push(pair);const pts=drawCoords.map(p=>[p[1],p[0]]);if(!draftLine)draftLine=L.polyline(pts,{color:'#d28a1d',weight:5,dashArray:'6 6'}).addTo(map);else draftLine.setLatLngs(pts);}
         }
-        window.__mzDrawMapClick=function(latlng){if(drawMode)drawAt(latlng);};
+        window.__mzDrawMapClick=function(latlng){if(!drawMode)return false;drawAt(latlng);return true;};
         map.on('click',ev=>{if(drawMode)drawAt(ev.latlng);});
         map.on('zoomend',refreshLabels);
         window.__mzMapToggleLabels=function(){labelsVisible=!labelsVisible;labelsToggle.textContent='برچسب‌ها: '+(labelsVisible?'روشن':'خاموش');refreshLabels();};
