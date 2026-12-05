@@ -30,10 +30,11 @@ function mzCoordsOf_(row) {
 }
 
 /** District attribution comes only from stored references, never from point-in-polygon. */
-function mzExplicitDistrictIds_(ctx, row, kind) {
+function mzExplicitDistrictIds_(ctx, row, kind, allowedDistrictIds) {
   const values = [];
-  const districtIds = new Set((ctx.db.units || []).filter(unit =>
-    unit && unit.id && (String(unit.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(unit.name || '')))
+  const districtIds = allowedDistrictIds || new Set((ctx.db.units || []).filter(unit =>
+    unit && unit.id && unit.state !== 'archived' && unit.state !== 'draft' && unit.state !== 'removed' &&
+      (String(unit.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(unit.name || '')))
   ).map(unit => String(unit.id)));
   const add = value => {
     if (Array.isArray(value)) { value.forEach(add); return; }
@@ -573,7 +574,8 @@ function mzGISReadRows_(sheet) {
 function mzGISDistricts_(ctx) {
   const persianDigits = '۰۱۲۳۴۵۶۷۸۹', arabicDigits = '٠١٢٣٤٥٦٧٨٩';
   return (ctx.db.units || []).filter(function(row) {
-    return row && row.id && (String(row.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(row.name || '')));
+    return row && row.id && row.state !== 'archived' && row.state !== 'draft' && row.state !== 'removed' &&
+      (String(row.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(row.name || '')));
   }).map(function(row) {
     const name = String(row.name || '').trim();
     const ascii = name.replace(/[۰-۹٠-٩]/g, ch => {
@@ -626,6 +628,7 @@ function mzGISMapData_(ctx) {
   }).filter(row => row.geometry && row.geometry.type && row.geometry.coordinates);
   const districts = mzGISDistricts_(ctx);
   const projects = mzGISProjects_(ctx);
+  const explicitDistrictIds = new Set(districts.map(d=>String(d.id)));
   const relatedKinds = ['projects','letters','decisions','tasks','inspections','findings','violations','complaints','activities','requests','receipts','reports','contracts'];
   const kindLabels = {projects:'پروژه',letters:'مکتوب',decisions:'هدایت / فیصله',tasks:'پیگیری',inspections:'بازدید ساحوی',findings:'یافته',violations:'ساختمان / تخلف',complaints:'شکایت',activities:'فعالیت',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',reports:'گزارش',contracts:'قرارداد'};
   districts.forEach(function(district) {
@@ -633,7 +636,7 @@ function mzGISMapData_(ctx) {
     relatedKinds.forEach(function(kind) {
       (ctx.db[kind] || []).forEach(function(row) {
         if (!row || !row.id || (typeof ucCanRead_ === 'function' && !ucCanRead_(ctx,kind,row))) return;
-        if (!mzExplicitDistrictIds_(ctx,row,kind).includes(String(district.id))) return;
+        if (!mzExplicitDistrictIds_(ctx,row,kind,explicitDistrictIds).includes(String(district.id))) return;
         counts[kind] = (counts[kind] || 0) + 1;
         if (records.length < 80) {
           const title = typeof ucTitle_ === 'function' ? ucTitle_(kind,row) : row.name || row.subject || row.title || row.id;
