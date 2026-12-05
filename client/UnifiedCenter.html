@@ -2095,14 +2095,15 @@
         function refreshLabels(){
           labelLayer.clearLayers();
           if(!labelsVisible||map.getZoom()<14){if(map.hasLayer(labelLayer))map.removeLayer(labelLayer);return;}
-          recordRows.filter(recordInScope).forEach(x=>addLabel([x.point.lat,x.point.lng],x.point.title,true));
-          (gisData.features||[]).filter(featureInScope).forEach(x=>{const g=x.geometry;if(!g)return;let pos=null;if(g.type==='Point')pos=[g.coordinates[1],g.coordinates[0]];if(g.type==='LineString'&&g.coordinates.length){const p=g.coordinates[Math.floor(g.coordinates.length/2)];pos=[p[1],p[0]];}if(pos)addLabel(pos,x.label||x.name,false);});
+          recordRows.filter(x=>recordsVisible&&x.show!==false&&recordInScope(x)).forEach(x=>addLabel([x.point.lat,x.point.lng],x.point.title,true));
+          (gisData.features||[]).filter(featureInScope).forEach(x=>{const g=x.geometry;if(!g)return;let pos=null;if(g.type==='Point'&&placesVisible)pos=[g.coordinates[1],g.coordinates[0]];if(g.type==='LineString'&&linesVisible&&g.coordinates.length){const p=g.coordinates[Math.floor(g.coordinates.length/2)];pos=[p[1],p[0]];}if(pos)addLabel(pos,x.label||x.name,false);});
           if(!map.hasLayer(labelLayer))map.addLayer(labelLayer);
         }
         function refreshRecords(){
           Object.keys(groups).forEach(k=>map.removeLayer(groups[k]));
           if(recordsVisible)recordRows.forEach(x=>{if(x.show!==false&&recordInScope(x))groups[x.group].addLayer(x.marker);});
           if(recordsVisible)Object.keys(groups).forEach(k=>map.addLayer(groups[k]));
+          refreshLabels();
         }
         function featureProject(feature){return (gisData.projects||[]).find(x=>x.id===feature.relatedId)||null;}
         function featurePopup(feature){
