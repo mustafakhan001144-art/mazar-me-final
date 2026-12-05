@@ -1803,7 +1803,7 @@
     const mapData=(d.map||S.boot.map||{});
     const gisData=mapData.gis||{ready:false,features:[],districts:[],projects:[],counts:{total:0,pending:0}};
     const gisFeatures=gisData.features||[];
-    const canMapWrite=S.boot.user.role!=='MAYOR'&&!S.boot.user.readOnly;
+    const canMapWrite=['ADMIN','EXPERT'].includes(S.boot.user.role)&&!S.boot.user.readOnly;
     const rows=commandQueueRows(d.followUps?.length?d.followUps:d.priority?.length?d.priority:d.overdueList,isoToday());
     const num=value=>typeof value==='number'&&Number.isFinite(value)?String(value):'—';
     const open=kind=>{if(formOf(kind))loadRecords(kind);};
@@ -2114,6 +2114,7 @@
           if(project)extra+='<br>پروژه: '+escapeHtml(project.serial||'')+' · '+escapeHtml(project.name)+'<br><button class="btn small primary gis-open-project" data-id="'+encodeURIComponent(project.id)+'">بازکردن دوسیۀ پروژه</button><button class="btn small secondary gis-related" data-id="'+encodeURIComponent(project.id)+'">اسناد و یافته‌های مرتبط</button>';
           if(feature.canEdit)extra+='<button class="btn small secondary gis-edit">ویرایش</button>';
           if(feature.canVerify&&feature.state==='draft')extra+='<button class="btn small warn gis-verify">تأیید مکان</button>';
+          if(feature.canVerify)extra+='<button class="btn small secondary gis-archive">آرشیف</button>';
           return '<div dir="rtl" style="min-width:180px;text-align:right"><b>'+escapeHtml(feature.label||feature.name)+'</b><br>'+escapeHtml(featureNames[feature.featureType]||feature.featureType)+'<br>ناحیه: '+escapeHtml(d?d.name:'نامشخص')+'<br>منبع: '+escapeHtml(feature.source)+' · دقت: '+escapeHtml(feature.confidence)+' · وضعیت: '+escapeHtml(feature.workStatus)+extra+'</div>';
         }
         function attachFeaturePopup(layer,feature){
@@ -2122,6 +2123,7 @@
             const root=ev.popup.getElement();if(!root)return;
             const edit=root.querySelector('.gis-edit');if(edit)edit.addEventListener('click',()=>openGISForm(feature.geometryType,feature.geometry.coordinates,feature));
             const verify=root.querySelector('.gis-verify');if(verify)verify.addEventListener('click',async()=>{try{await call('mazarGISReviewFeature',{id:feature.id,revision:Number(feature.revision),action:'verify'});toast('مکان تثبیت شد.');await loadDashboardAsync();}catch(err){toast(err.message||String(err),'error');}});
+            const archive=root.querySelector('.gis-archive');if(archive)archive.addEventListener('click',async()=>{if(!confirm('این مکان از نقشۀ عملیاتی آرشیف شود؟'))return;try{await call('mazarGISReviewFeature',{id:feature.id,revision:Number(feature.revision),action:'archive'});toast('مکان آرشیف شد.');await loadDashboardAsync();}catch(err){toast(err.message||String(err),'error');}});
             const projectButton=root.querySelector('.gis-open-project');if(projectButton)projectButton.addEventListener('click',()=>window.__mzOpen('projects',decodeURIComponent(projectButton.dataset.id||'')));
             const related=root.querySelector('.gis-related');if(related)related.addEventListener('click',()=>window.__mzGISRelated(decodeURIComponent(related.dataset.id||'')));
           });
