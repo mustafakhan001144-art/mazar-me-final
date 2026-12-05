@@ -1909,13 +1909,16 @@
     const placesToggle=button('اماکن: روشن',()=>{if(window.__mzMapTogglePlaces)window.__mzMapTogglePlaces();},'secondary');
     const linesToggle=button('مسیرها: روشن',()=>{if(window.__mzMapToggleLines)window.__mzMapToggleLines();},'secondary');
     const scopeToggle=button('محدود به ناحیۀ انتخاب‌شده',()=>{if(window.__mzMapToggleScope)window.__mzMapToggleScope();},'secondary');
+    const riskOnly=button('فقط ریسک',()=>{if(window.__mzMapFilter)window.__mzMapFilter('fraud');},'warn');
+    const allRecords=button('همه لایه‌ها',()=>{if(window.__mzMapFilter)window.__mzMapFilter('all');},'secondary');
+    const cityReset=button('نمای کامل شهر',()=>{if(window.__mzMapReset)window.__mzMapReset();},'secondary');
     const drawStatus=e('span',{class:'mz-gis-draw-status hidden',text:'حالت ثبت فعال است'});
     const undoButton=button('حذف نقطۀ آخر',()=>{if(window.__mzMapUndo)window.__mzMapUndo();},'secondary');
     const finishButton=button('تکمیل مسیر',()=>{if(window.__mzMapFinish)window.__mzMapFinish();},'primary');
     const cancelButton=button('لغو',()=>{if(window.__mzMapCancel)window.__mzMapCancel();},'warn');
     undoButton.style.display='none';finishButton.style.display='none';cancelButton.style.display='none';
     const setupGIS=(!gisData.ready&&S.boot.user.role==='ADMIN')?button('راه‌اندازی دفتر مکان‌ها',async()=>{try{const result=await call('mazarGISSetupRegister');toast(result.existing?'دفتر مکان‌ها قبلاً آماده است.':'دفتر GIS با پشتیبان قبلی ایجاد شد.');await loadDashboardAsync();}catch(err){toast(err.message||String(err),'error');}},'primary'):null;
-    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,setupGIS,nahiaStatus);
+    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,riskOnly,allRecords,cityReset,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,setupGIS,nahiaStatus);
     const drawTools=e('div',{class:'mz-gis-tools'},drawStatus,undoButton,finishButton,cancelButton);
     nahiaSelect.addEventListener('change',()=>{if(window.__mzMapSelectNahia)window.__mzMapSelectNahia(nahiaSelect.value);});
     const inventory=e('div',{class:'mz-gis-inventory'});
