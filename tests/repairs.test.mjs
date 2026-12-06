@@ -1,4 +1,4 @@
-﻿import { fileURLToPath } from "node:url";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Module } from "node:module";
@@ -62,8 +62,8 @@ function extractFunction(source, name) {
 }
 
 test("dashboard copy is Persian, not mixed with a stray CJK glyph", () => {
-  assert.equal(unified.includes("Ù†Ù…Ø§ÛŒçž¬æ—¶"), false);
-  assert.equal(unified.includes("Ù†Ù…Ø§ÛŒ Ù„Ø­Ø¸Ù‡â€ŒØ§ÛŒ ÙˆØ¶Ø¹ÛŒØª"), true);
+  assert.equal(unified.includes("نمای瞬时"), false);
+  assert.equal(unified.includes("نمای لحظه‌ای وضعیت"), true);
 });
 
 test("map dossier control is bound without injecting record text into script", () => {
@@ -120,8 +120,8 @@ test("both print surfaces declare A4 and do not hide the sheet header", () => {
     assert.match(html, /#printArea \.print-head, #printRecord \.print-head/);
   }
   assert.match(workflow, /print-kicker/);
-  assert.match(workflow, /Ú†Ú©â€ŒÙ„ÛŒØ³Øªâ€ŒÙ‡Ø§ Ùˆ ÙÙˆØ±Ù…â€ŒÙ‡Ø§/);
-  assert.match(workflow, /Ù†Ø¸Ø§Ø±Øª Ù…Ø±Ø¯Ù…ÛŒ Â· Ù†Ø§Ø­ÛŒÙ‡ /);
+  assert.match(workflow, /چک‌لیست‌ها و فورم‌ها/);
+  assert.match(workflow, /نظارت مردمی · ناحیه /);
 });
 
 test("solar calendar round-trips official new-year and a leap day", () => {
@@ -130,7 +130,7 @@ test("solar calendar round-trips official new-year and a leap day", () => {
   assert.ok(start > 0 && end > start);
   const MZCAL = new Function(`${unified.slice(start, end + 5)}; return MZCAL;`)();
   assert.equal(MZCAL.toISO("1404/01/01", "solar"), "2025-03-21");
-  assert.equal(MZCAL.toISO("Û±Û´Û°Û´/Û°Û±/Û°Û±", "solar"), "2025-03-21");
+  assert.equal(MZCAL.toISO("۱۴۰۴/۰۱/۰۱", "solar"), "2025-03-21");
   assert.equal(MZCAL.toISO("1405/01/01", "solar"), "2026-03-21");
   const leap = MZCAL.convert("1403/12/30", "solar");
   assert.equal(leap.solar, "1403/12/30");
@@ -142,12 +142,12 @@ test("solar calendar round-trips official new-year and a leap day", () => {
 
 test("record lists stay complete and search text survives a redraw", () => {
   assert.equal(unified.includes("desk-filters"), false);
-  assert.equal(unified.includes("button('Ù…Ø­ÛŒØ· Ú©Ø§Ù…Ù„'"), false);
+  assert.equal(unified.includes("button('محیط کامل'"), false);
   assert.match(unified, /if\(S\.query\)input\.value=S\.query/);
   assert.match(unified, /rows\.slice\(0,8\)/);
   assert.equal(workflow.includes("desk-filter"), false);
-  assert.equal(unified.includes("Ù†Ú¯Ø§Ù‡ Ø¢Ù…Ø±"), false);
-  assert.equal(workflow.includes("Ù†Ú¯Ø§Ù‡ Ø¢Ù…Ø±"), false);
+  assert.equal(unified.includes("نگاه آمر"), false);
+  assert.equal(workflow.includes("نگاه آمر"), false);
 });
 
 test("field form, authority follow-up, and citizen CAPA stay linked through closure", async () => {
@@ -162,20 +162,20 @@ test("field form, authority follow-up, and citizen CAPA stay linked through clos
 
   const made = await call("workflowHubCreateFieldForm", {
     category: "project",
-    target: "Ø¨Ø§Ø²Ø¯ÛŒØ¯ Ø¢Ø²Ù…Ø§ÛŒØ´ÛŒ",
+    target: "بازدید آزمایشی",
     unit: "U-08",
     scheduledDate: "2026-11-30",
-    location: "Ù†Ø§Ø­ÛŒÙ‡ Û¸",
-    purpose: "Ú©Ù†ØªØ±ÙˆÙ„",
+    location: "ناحیه ۸",
+    purpose: "کنترول",
   });
   const submitted = await call("workflowHubSubmitFieldForm", {
     serial: made.serial,
-    observations: "Ú©ÛŒÙÛŒØª Ù‚Ø§Ø¨Ù„ Ù‚Ø¨ÙˆÙ„ Ø§Ø³Øª",
-    answers: [{ questionId: "q1", score: "4", text: "Ù…Ø·Ø§Ø¨Ù‚ Ù†Ù‚Ø´Ù‡", evidence: "Ø¹Ú©Ø³" }],
+    observations: "کیفیت قابل قبول است",
+    answers: [{ questionId: "q1", score: "4", text: "مطابق نقشه", evidence: "عکس" }],
   });
   assert.equal(submitted.serial, made.serial);
   const dossier = await call("workflowHubChecklistDossier", made.serial);
-  assert.equal(dossier.form.Status, "Ø§Ø±Ø³Ø§Ù„ Ø¨Ø±Ø§ÛŒ Ø¨Ø±Ø±Ø³ÛŒ");
+  assert.equal(dossier.form.Status, "ارسال برای بررسی");
   assert.equal(dossier.answers.length, 1);
   assert.equal(dossier.canComplete, false);
 
@@ -187,67 +187,67 @@ test("field form, authority follow-up, and citizen CAPA stay linked through clos
   assert.equal(full.mayReview, true);
   await call("unifiedCenterAction", { action: "approve", kind: "inspections", id: linked.id, rev: full.rev });
   const approved = await call("workflowHubChecklistDossier", made.serial);
-  assert.equal(approved.form.Status, "ØªØ£ÛŒÛŒØ¯ Ø´Ø¯Ù‡");
+  assert.equal(approved.form.Status, "تأیید شده");
   const closed = await call("unifiedCenterDossier", "inspections", linked.id);
   await call("unifiedCenterAction", { action: "archive", kind: "inspections", id: linked.id, rev: closed.rev });
   const archived = await call("workflowHubChecklistDossier", made.serial);
-  assert.equal(archived.form.Status, "Ø®ØªÙ… Ø´Ø¯Ù‡");
+  assert.equal(archived.form.Status, "ختم شده");
 
   const bundle = await call("workflowHubCreateAuthorityBundle", {
     type: "decision",
-    master: { officialNumber: "Û´Û´", issueDate: "2026-11-20", unit: "U-ME", subject: "Ù‡Ù…Ø§Ù‡Ù†Ú¯ÛŒ Ù†ÙˆØ§Ø­ÛŒ", details: "Ù¾ÛŒÚ¯ÛŒØ±ÛŒ" },
-    items: [{ clauseNo: "Û±", subject: "Ø§Ø±Ø³Ø§Ù„ Ù¾Ù„Ø§Ù†", unit: "U-03", deadline: "2026-12-01", details: "Ù‡ÙØªÚ¯ÛŒ" }],
+    master: { officialNumber: "۴۴", issueDate: "2026-11-20", unit: "U-ME", subject: "هماهنگی نواحی", details: "پیگیری" },
+    items: [{ clauseNo: "۱", subject: "ارسال پلان", unit: "U-03", deadline: "2026-12-01", details: "هفتگی" }],
   });
   assert.equal(bundle.instructions.length, 1);
   const authority = await call("workflowHubAuthorityDossier", bundle.authorityId);
-  assert.equal(authority.instructions[0].Subject, "Ø§Ø±Ø³Ø§Ù„ Ù¾Ù„Ø§Ù†");
+  assert.equal(authority.instructions[0].Subject, "ارسال پلان");
   await call("workflowHubUpdateAuthorityInstruction", {
     instructionId: authority.instructions[0].Instruction_ID,
-    status: "Ø®ØªÙ… ØªØ£ÛŒÛŒØ¯ Ø´Ø¯Ù‡",
-    managerClosureNote: "Ø§Ø¬Ø±Ø§ ØªØ£ÛŒÛŒØ¯ Ø´Ø¯",
+    status: "ختم تأیید شده",
+    managerClosureNote: "اجرا تأیید شد",
   });
   const after = await call("workflowHubAuthorityDossier", bundle.authorityId);
-  assert.equal(after.authority.Status, "Ø®ØªÙ… ØªØ£ÛŒÛŒØ¯ Ø´Ø¯Ù‡");
+  assert.equal(after.authority.Status, "ختم تأیید شده");
   const tasks = await call("unifiedCenterRecords", "tasks");
   const task = tasks.rows.find((row) => row.serial === authority.instructions[0].Linked_Task);
   assert.equal(task.state, "verified");
 
   const capa = await call("workflowHubCreateCapa", {
-    name: "Ù¾ÛŒÚ¯ÛŒØ±ÛŒ Ø´Ú©Ø§ÛŒØª FB-1405-001",
+    name: "پیگیری شکایت FB-1405-001",
     unit: "U-03",
     deadline: "2026-12-05",
-    description: "Ø¢Ø¨â€ŒÙ…Ø§Ù†Ø¯Ú¯ÛŒ",
-    recommendation: "Ù„Ø§ÛŒØ±ÙˆØ¨ÛŒ",
+    description: "آب‌ماندگی",
+    recommendation: "لایروبی",
     feedbackId: "FB-1405-001",
   });
   assert.match(capa.capaId, /^FND-/);
   const boot = await call("workflowHubBootstrap");
   const feedback = boot.feedback.find((row) => row.Feedback_ID === "FB-1405-001");
   assert.equal(feedback.Linked_CAPA_ID, capa.capaId);
-  assert.equal(feedback.Status, "Ø¯Ø± Ø­Ø§Ù„ Ù¾ÛŒÚ¯ÛŒØ±ÛŒ");
+  assert.equal(feedback.Status, "در حال پیگیری");
 });
 
 test("follow-up list keeps one row when a task repeats its letter or decision", () => {
   const fn = extractFunction(unified, "foldFollowUps");
   const foldFollowUps = new Function(`${fn}; return foldFollowUps;`)();
   const rows = [
-    {id: "t1", kind: "tasks", title: "Ø§Ø±Ø³Ø§Ù„ Ú¯Ø²Ø§Ø±Ø´ Ù†ØªØ§ÛŒØ¬ Ø¨Ø±Ø±Ø³ÛŒ Ø³Ø§Ù„ 1402 Ù‡ Ø´ Ø´Ø§Ø±ÙˆØ§Ù„ÛŒ Ø´Ù‡Ø± Ù…Ø²Ø§Ø±Ø´Ø±ÛŒÙ", due: "2026-11-07"},
-    {id: "d1", kind: "decisions", title: "Ø§Ø±Ø³Ø§Ù„ Ú¯Ø²Ø§Ø±Ø´ Ù†ØªØ§ÛŒØ¬ Ø¨Ø±Ø±Ø³ÛŒ Ø³Ø§Ù„ 1402 Ù‡ Ø´ Ø´Ø§Ø±ÙˆØ§Ù„ÛŒ Ø´Ù‡Ø± Ù…Ø²Ø§Ø±Ø´Ø±ÛŒÙ", due: "2026-11-07"},
-    {id: "t2", kind: "tasks", title: "Ù¾ÛŒØ±Ø§Ù…ÙˆÙ† Ù…Ø¹Ù„ÙˆÙ…Ø§Øª Ø¯Ø± Ø§Ø±ØªØ¨Ø§Ø· Ú¯Ø²Ø§Ø±Ø´ ÙØ¹Ø§Ù„ÛŒØª Ù‡Ø§ Ùˆ Ø§Ø¬Ø±Ø§Ø¢Øª", due: "2026-11-12"},
-    {id: "l1", kind: "letters", title: "Ù¾ÛŒØ±Ø§Ù…ÙˆÙ† Ù…Ø¹Ù„ÙˆÙ…Ø§Øª Ø¯Ø± Ø§Ø±ØªØ¨Ø§Ø· Ú¯Ø²Ø§Ø±Ø´ ÙØ¹Ø§Ù„ÛŒØª Ù‡Ø§ Ùˆ Ø§Ø¬Ø±Ø§Ø¢Øª", due: "2026-11-12"},
-    {id: "l2", kind: "letters", title: "Ù¾ÛŒØ±Ø§Ù…ÙˆÙ† Ù…Ø¹Ù„ÙˆÙ…Ø§Øª Ø¯Ø± Ø§Ø±ØªØ¨Ø§Ø· Ú¯Ø²Ø§Ø±Ø´ ÙØ¹Ø§Ù„ÛŒØª Ù‡Ø§ Ùˆ Ø§Ø¬Ø±Ø§Ø¢Øª", due: "2026-11-12"},
-    {id: "l3", kind: "letters", title: "Ù¾ÛŒØ±Ø§Ù…ÙˆÙ† Ù…Ø¹Ù„ÙˆÙ…Ø§Øª Ø¯Ø± Ø§Ø±ØªØ¨Ø§Ø· Ù…Ø´Ø®ØµØ§Øª ØªØ®Ù†ÛŒÚ©ÛŒ Ùˆ Ù…Ø¹ÛŒØ§Ø± Ù‡Ø§ÛŒ ØªØ¹ÛŒÛŒÙ† Ø´Ø¯Ù‡", due: "2026-11-12"},
+    {id: "t1", kind: "tasks", title: "ارسال گزارش نتایج بررسی سال 1402 ه ش شاروالی شهر مزارشریف", due: "2026-11-07"},
+    {id: "d1", kind: "decisions", title: "ارسال گزارش نتایج بررسی سال 1402 ه ش شاروالی شهر مزارشریف", due: "2026-11-07"},
+    {id: "t2", kind: "tasks", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
+    {id: "l1", kind: "letters", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
+    {id: "l2", kind: "letters", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
+    {id: "l3", kind: "letters", title: "پیرامون معلومات در ارتباط مشخصات تخنیکی و معیار های تعیین شده", due: "2026-11-12"},
   ];
   const folded = foldFollowUps(rows);
   assert.equal(folded.length, 3);
   assert.equal(folded[0].id, "t1");
-  assert.equal(folded[0].kindLabel, "ÙˆØ¸ÛŒÙÙ‡ Â· ÙÛŒØµÙ„Ù‡");
+  assert.equal(folded[0].kindLabel, "وظیفه · فیصله");
   assert.equal(folded[1].id, "t2");
   assert.equal(folded[2].kind, "letters");
   assert.equal(unified.includes("searchParams.set('index','1')"), false);
-  assert.equal(unified.includes("ÙˆÛŒØ±Ø§ÛŒØ´ Ø¯Ø± Ù…Ø­ÛŒØ· Ú©Ø§Ù…Ù„"), false);
+  assert.equal(unified.includes("ویرایش در محیط کامل"), false);
   assert.match(unified, /function chartPanel/);
-  assert.match(unified, /Ø¨Ø§Ø²Ø¯ÛŒØ¯ØŒ ÛŒØ§ÙØªÙ‡ Ùˆ Ù¾ÛŒÚ¯ÛŒØ±ÛŒ Ù‡Ù…ÛŒÙ† Ù¾Ø±ÙˆÚ˜Ù‡/);
+  assert.match(unified, /بازدید، یافته و پیگیری همین پروژه/);
   assert.equal(workflow.includes("window.open"), false);
 });
 
@@ -271,7 +271,7 @@ test("citizen text is sealed with AES-256-CBC and a separate HMAC", () => {
   const cipher = loaded.exports;
   const key = randomBytes(64);
   const iv = randomBytes(16);
-  const plain = "Ù¾ÛŒØ§Ù… Ø´Ù‡Ø±ÙˆÙ†Ø¯ 0700000000";
+  const plain = "پیام شهروند 0700000000";
   const token = cipher.seal(plain, Array.from(key), Array.from(iv));
   assert.equal(cipher.open(token, Array.from(key)), plain);
   assert.equal(token.includes(plain), false);
@@ -283,7 +283,7 @@ test("citizen text is sealed with AES-256-CBC and a separate HMAC", () => {
   assert.equal(mac.equals(Buffer.from(parts[3], "base64")), true);
   assert.throws(() => cipher.open(token, Array.from(randomBytes(64))));
   assert.match(unified, /async function mzClientSeal/);
-  assert.match(unified, /Ø¬ÙˆØ§Ø² Ùˆ Ù†Ù‚Ø´Ù‡ ØªØ£ÛŒÛŒØ¯Ø´Ø¯Ù‡/);
+  assert.match(unified, /جواز و نقشه تأییدشده/);
   assert.match(readFileSync(new URL("../server/OfficeOps.gs", import.meta.url), "utf8"), /1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI/);
   assert.match(workflow, /mazarSaveFormQuestions/);
 });
@@ -319,7 +319,7 @@ test("dashboard queue ranks urgent work, separates deadlines, and never hides di
     {kind:'decisions',id:'today',due:'2026-12-02'},
     {kind:'findings',id:'week-end',due:'2026-12-09'},
     {kind:'findings',id:'later',due:'2026-12-10'},
-    {kind:'findings',id:'no-date',due:'ØªØ¹ÛŒÛŒÙ† Ù†Ø´Ø¯Ù‡'},
+    {kind:'findings',id:'no-date',due:'تعیین نشده'},
     {kind:'tasks',id:'old',due:''},
     {kind:'tasks',title:'No dossier'}
   ];
@@ -331,4 +331,3 @@ test("dashboard queue ranks urgent work, separates deadlines, and never hides di
   assert.equal(result[7].due,'');
   assert.equal(make(undefined,'2026-12-02').length,0);
 });
-
