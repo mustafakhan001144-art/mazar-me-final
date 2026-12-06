@@ -34,7 +34,7 @@ test('supplemental organization registers are additive and contain 12 district e
 });
 
 test('organizational page scripts parse and include interactive and printable workflows', () => {
-  const scripts = [...page.matchAll(/<script>([\s\S]*?)<\\/script>/g)].map(x => x[1]);
+  const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]);
   assert.ok(scripts.length);
   for (const script of scripts) assert.doesNotThrow(() => new vm.Script(script));
   for (const token of ['چارت تشکیلاتی','کارکنان و بست‌ها','ارزیابی عملکرد','چاپ چارت کامل',
