@@ -10,7 +10,7 @@
 button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:9px;padding:9px 14px;background:var(--navy);color:#fff;font-weight:700}button.secondary{background:#e8eef2;color:var(--navy);border:1px solid var(--line)}button.danger{background:#fff0ef;color:var(--red);border:1px solid #efceca}button:disabled{opacity:.5;cursor:not-allowed}
 .shell{max-width:1500px;margin:auto;padding:18px}.mast{display:flex;align-items:center;justify-content:space-between;gap:18px;background:linear-gradient(120deg,#102f43,#205c75);color:white;padding:18px 22px;border-radius:16px;box-shadow:0 7px 22px #143b501a}
 .mast .identity{display:flex;align-items:center;gap:15px}.mast img{width:66px;height:66px;object-fit:contain;background:#fff;border-radius:9px;padding:4px}.mast .title{text-align:center;flex:1}.mast h1{font-size:20px;margin:0}.mast p{margin:3px 0 0;color:#d9e8ef;font-size:12px}
-.toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:16px 0}.tabs{display:flex;gap:7px;flex-wrap:wrap}.tabs button{background:#e8eef2;color:var(--navy)}.tabs button.active{background:var(--navy);color:white}.actions{display:flex;gap:7px;flex-wrap:wrap}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:16px 0}.tabs{display:flex;gap:7px;flex-wrap:wrap}.tabs button{background:#e8eef2;color:var(--navy)}.tabs button.active{background:var(--navy);color:white}.actions{display:flex;gap:7px;flex-wrap:wrap}.dashboard-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 14px;border-radius:9px;background:#e8f3ed;border:1px solid #b8d7c5;color:#205b3b;text-decoration:none;font-weight:800;white-space:nowrap}.dashboard-link:hover{background:#d9ecdf}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:10px;margin-bottom:14px}.metric,.panel,.unit-card,.tree-node{background:white;border:1px solid var(--line);border-radius:13px;padding:14px}.metric strong{display:block;font-size:25px;color:var(--navy);line-height:1.3}.metric span,.muted{color:var(--muted);font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.panel h2,.panel h3{margin:0 0 10px}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .search{min-width:220px;max-width:360px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff}
@@ -36,7 +36,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-
  <div class="tabs" id="tabs">
   <button data-tab="chart" class="active">چارت تشکیلاتی</button><button data-tab="units">واحدهای اداری</button><button data-tab="people">کارکنان و بست‌ها</button><button data-tab="evaluations">ارزیابی عملکرد</button><button data-tab="reports">گزارش‌ها</button>
  </div>
- <div class="actions"><button class="secondary" id="refreshBtn">تازه‌سازی</button><button id="printBtn">چاپ صفحه</button></div>
+ <div class="actions"><a class="dashboard-link" id="dashboardBtn" href="https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec" target="_top" rel="noopener">↩ بازگشت به داشبورد اصلی</a><button class="secondary" id="refreshBtn">تازه‌سازی</button><button id="printBtn">چاپ صفحه</button></div>
 </div>
 <div class="metrics" id="metrics"></div>
 <div id="content"></div>
