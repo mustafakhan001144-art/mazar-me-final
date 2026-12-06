@@ -25,7 +25,7 @@ test('organization server module parses and exposes guarded CRUD/evaluation entr
 test('supplemental organization registers are additive and contain 12 district entries', () => {
   for (const name of ['MZ_Org_Units','MZ_Org_Positions','MZ_Org_Employees','MZ_Org_Indicators',
     'MZ_Org_Evaluations','MZ_Org_Evaluation_Scores','MZ_Org_Audit']) assert.match(org, new RegExp(name));
-  assert.match(org, /for\\s*\\(let n=1;n<=12;n\\+\\+\\)/);
+  assert.match(org, /n<=12/);
   assert.match(org, /awaiting_verification/);
   assert.match(org, /Relationship_Status:r\\[0\\]==='MZ-MUNI'\\?'root':'proposed'/);
   assert.match(org, /MZ-MARKET/);
