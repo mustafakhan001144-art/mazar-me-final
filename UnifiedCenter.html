@@ -1126,7 +1126,14 @@
   function refName(ref,id){if(!id)return '—';const row=(S.boot.references[ref]||[]).find(x=>x.id===id);return row?row.name:id;}
   function groupOf(id){return S.boot.groups.find(x=>x.id===id);}
   function currentTitle(){if(S.view==='dashboard')return ['داشبورد اجرایی','اولویت‌های امروز، کارهای باز و شاخص‌های اصلی در یک صفحه.'];if(S.view==='admin')return ['مدیریت سیستم','کاربران، واحدها و فهرست‌های پایه فقط برای مدیر سیستم.'];const g=groupOf(S.group);return [g?g.label:'ثبت‌ها','ثبت، جست‌وجو و پیگیری معلومات مرتبط در یک مسیر.'];}
-  function render(){const [title,desc]=currentTitle();app.replaceChildren(header(),nav(),e('main',{},e('div',{class:'toolbar'},e('div',{class:'page-title'},e('h2',{text:title}),e('p',{text:desc})),searchBox()),viewNode()));}
+  function render(){
+    const [title,desc]=currentTitle(),previous=app.querySelector('.cmd-nav-menu[open]');
+    const taskFocus=app.querySelector('#mz-staff-todo')?.contains(document.activeElement)?document.activeElement:null;
+    const restore=previous&&Array.from(previous.querySelectorAll('summary,button')).indexOf(document.activeElement);
+    app.replaceChildren(header(),nav(),e('main',{},e('div',{class:'toolbar'},e('div',{class:'page-title'},e('h2',{text:title}),e('p',{text:desc})),searchBox()),viewNode()));
+    if(previous){const next=app.querySelector('.cmd-nav-menu');next.open=true;if(restore>=0)next.querySelectorAll('summary,button')[restore]?.focus({preventScroll:true});}
+    if(taskFocus?.isConnected)taskFocus.focus({preventScroll:true});
+  }
   function header(){const role=S.boot.user.role==='ADMIN'?'مدیر سیستم / آمر':S.boot.user.role==='MAYOR'?'مقام رهبری · فقط مشاهده':'کاربر ثبت و پیگیری';return e('header',{class:'mast'},e('div',{class:'brand'},e('div',{class:'seal',text:'◆'}),e('div',{},e('h1',{text:'شاروالی شهر مزار شریف · آمریت نظارت و ارزیابی'}),e('p',{text:'مرکز عملیات، ثبت اسناد، پیگیری و نظارت ساحوی'}))),e('div',{class:'identity'},e('b',{text:S.boot.user.name||'کاربر مجاز'}),e('span',{text:role+' · '+S.boot.today})));}
 
   async function loadEvalSettings(){
@@ -1376,7 +1383,40 @@
       openModal(unit.name,button('فهرست ادارات',departmentDirectory),content);
     }catch(err){toast(err.message,'error');}
   }
-  function nav(){const items=[['dashboard','داشبورد'],...S.boot.groups.map(g=>[g.id,g.label])];if(S.boot.user.role==='ADMIN')items.push(['admin','مدیریت سیستم']);return e('nav',{class:'nav'},items.map(([id,name])=>button(name,()=>{S.view=id==='dashboard'||id==='admin'?id:'group';S.group=id==='dashboard'||id==='admin'?null:id;S.kind=null;S.records=[];render();if(S.view==='dashboard')loadDashboardAsync();},(S.view===id||(S.view==='group'&&S.group===id))?'active':''),button('مرکز ارزیابی و بهبود شهری',evaluationCentre,'secondary'),button('اسکن QR',()=>openQrScanner(),'primary'),button('فورم‌ها و چک‌لیست‌ها',()=>{if(window.MZSTAFF)window.MZSTAFF.open('hub');},'secondary'),button('گردش‌کار تکمیلی',()=>{window.location.assign((S.boot.webAppUrl || location.href.split('?')[0])+'?workflow=1');},'secondary')));}
+  function dashboardMenu(){
+    const menu=e('details',{class:'cmd-nav-menu'});
+    const summary=e('summary',{class:'btn secondary'},'گردش‌کار روزانه');
+    const readOnly=S.boot.user.readOnly||S.boot.user.role==='MAYOR';
+    const action=(title,mode)=>button(title,()=>{
+      menu.open=false;summary.focus();
+      if(window.MZSTAFF)window.MZSTAFF.open(mode);
+      else toast('گردش‌کار هنوز آماده نیست.','error');
+    });
+    menu.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&menu.open){ev.preventDefault();menu.open=false;summary.focus();}});
+    menu.append(summary,e('div',{class:'cmd-nav-actions'},
+      readOnly?null:action('چاپ فورم','print'),
+      readOnly?null:action('ثبت معلومات با شماره / QR','entry'),
+      action('تعقیب و پیگیری','follow'),
+      S.boot.user.role==='ADMIN'&&!readOnly?action('تنظیم سوالات فورم‌ها','settings'):null));
+    return menu;
+  }
+  function nav(){
+    const items=[['dashboard','داشبورد'],...S.boot.groups.map(g=>[g.id,g.label])];
+    if(S.boot.user.role==='ADMIN')items.push(['admin','مدیریت سیستم']);
+    const links=items.flatMap(([id,name])=>{
+      const active=S.view===id||(S.view==='group'&&S.group===id);
+      const link=button(name,()=>{
+        S.view=id==='dashboard'||id==='admin'?id:'group';S.group=S.view==='group'?id:null;
+        S.kind=null;S.records=[];render();if(S.view==='dashboard')loadDashboardAsync();
+      },active?'active':'');
+      return id==='dashboard'?[link,dashboardMenu()]:[link];
+    });
+    return e('nav',{class:'nav'},links,
+      button('مرکز ارزیابی و بهبود شهری',evaluationCentre,'secondary'),
+      button('اسکن QR',()=>openQrScanner(),'primary'),
+      button('فورم‌ها و چک‌لیست‌ها',()=>{if(window.MZSTAFF)window.MZSTAFF.open('hub');},'secondary'),
+      button('گردش‌کار تکمیلی',()=>{window.location.assign((S.boot.webAppUrl||location.href.split('?')[0])+'?workflow=1');},'secondary'));
+  }
   function searchBox(){const input=e('input',{type:'search',placeholder:'جست‌وجو با کد داخلی، شماره مکتوب یا موضوع'});if(S.query)input.value=S.query;const run=async()=>{const q=input.value.trim();S.query=q;if(q.length<2){toast('حداقل دو حرف یا رقم وارد کنید.','error');return;}try{const result=await call('unifiedCenterSearch',q);S.records=Array.isArray(result)?result:(result&&result.rows)||[];S.kind=null;S.view='search';renderResults(`نتایج جست‌وجو برای «${q}»`);}catch(err){toast(err.message,'error');}};input.addEventListener('keydown',ev=>{if(ev.key==='Enter')run();});return e('div',{class:'search'},input,button('جست‌وجو',run,'primary'));}
   function viewNode(){if(S.view==='dashboard')return dashboard();if(S.view==='admin')return adminPanel();if(S.view==='search'||S.view==='records')return resultsPanel();return groupPanel();}
   function kindLabelOf(kind){
@@ -3219,6 +3259,12 @@ var MZCAL = (function () {
 <style id="mz-staff-style">
 .mz-staff-bar{max-width:1248px;margin:14px auto;padding:14px;background:#fff;border:1px solid #cbd8db;border-radius:12px;direction:rtl;font:15px/1.7 Tahoma,Arial}.mz-staff-actions{display:flex;gap:10px;flex-wrap:wrap}.mz-staff-bar button,.mz-staff-dialog button{padding:9px 15px;border:1px solid #b7c9ce;border-radius:8px;background:#eef5f5;color:#123e48;font:inherit;cursor:pointer}.mz-staff-dialog button:disabled{opacity:.5;cursor:wait}.mz-staff-layer{position:fixed;inset:0;z-index:10000;background:#001c36aa;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:20px}.mz-staff-dialog{background:#fff;border-radius:14px;padding:20px;width:min(900px,100%);direction:rtl;font:15px/1.7 Tahoma,Arial;color:#18333f}.mz-staff-dialog h2{margin:0 0 12px}.mz-staff-dialog [hidden]{display:none!important}.mz-staff-dialog label{display:block;margin:10px 0}.mz-staff-dialog input:not([type=checkbox]),.mz-staff-dialog select,.mz-staff-dialog textarea{width:100%;padding:9px;border:1px solid #afc4ca;border-radius:7px;font:inherit;background:#fff;color:#18333f}.mz-staff-dialog textarea{min-height:65px}.mz-staff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mz-staff-q{border-top:1px solid #d7e1e4;padding:12px 0}.mz-staff-error{color:#a32939;white-space:pre-wrap}.mz-staff-table{width:100%;border-collapse:collapse}.mz-staff-table td,.mz-staff-table th{padding:8px;border-bottom:1px solid #d7e1e4;text-align:right}.mz-staff-scroll{overflow-x:auto}.mz-staff-muted{color:#536f77;font-size:13px}#mz-staff-print{display:none}@media(max-width:600px){.mz-staff-layer{padding:5px}.mz-staff-dialog{padding:12px}.mz-staff-grid{grid-template-columns:1fr}.mz-staff-bar{margin:8px}.mz-staff-actions button{flex:1}}@media print{body[data-mz-staff-print]>*{display:none!important}body[data-mz-staff-print]>#mz-staff-print{display:block!important;position:static!important;padding:0!important;margin:0!important;direction:rtl;font:11pt/1.5 Tahoma,Arial;color:#000}#mz-staff-print .mz-staff-head{display:flex!important;position:static!important;inset:auto!important;width:100%!important;max-width:100%!important;height:auto!important;justify-content:space-between!important;align-items:center!important;margin:0 0 8mm!important;transform:none!important;direction:ltr!important;background:#fff!important;color:#000!important;padding:0!important;border-radius:0!important;box-shadow:none!important}#mz-staff-print .mz-staff-head *{color:#000!important}#mz-staff-print .mz-staff-head img{max-height:24mm!important;max-width:27mm!important;object-fit:contain}#mz-staff-print .mz-staff-head .mz-official-titles,#mz-staff-print .mz-staff-head .official-copy{text-align:center;direction:rtl}#mz-staff-print table{width:100%;border-collapse:collapse}#mz-staff-print th,#mz-staff-print td{border:1px solid #777;padding:5px;text-align:right}#mz-staff-print tr{break-inside:avoid}#mz-staff-print .mz-staff-receipt{border-top:2px dashed #333;margin-top:8mm;padding-top:4mm;break-inside:avoid;display:flex;align-items:center;justify-content:space-between;gap:10mm}#mz-staff-print canvas{width:24mm;height:24mm}#mz-staff-print h2,#mz-staff-print h3{margin:3mm 0}#mz-staff-print p{margin:2mm 0}.mz-staff-layer{display:none!important}}
 .mz-staff-todo{margin-top:10px;border-top:1px solid #d7e1e4;padding-top:8px}.mz-staff-todo .mz-staff-actions{align-items:center;margin:4px 0}
+
+.cmd-nav-menu{position:relative;display:inline-block;vertical-align:middle}
+.cmd-nav-menu>summary{list-style:none;cursor:pointer}
+.cmd-nav-menu>summary::-webkit-details-marker{display:none}
+.cmd-nav-actions{position:absolute;z-index:1200;top:calc(100% + 6px);right:0;min-width:220px;display:grid;gap:6px;padding:10px;background:#fff;border:1px solid #d8e0e8;border-radius:12px;box-shadow:0 12px 30px rgba(15,35,60,.18)}
+.cmd-nav-actions button{width:100%;text-align:right;justify-content:flex-start;white-space:normal}
 </style>
 <script>
 (function(){
