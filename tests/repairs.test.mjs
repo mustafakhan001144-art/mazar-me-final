@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Module } from "node:module";
@@ -265,7 +266,7 @@ test("office channels notify without storing a secret in the page", () => {
 
 test("citizen text is sealed with AES-256-CBC and a separate HMAC", () => {
   const loaded = new Module("mzcipher");
-  loaded.filename = new URL("../server/mzcipher.js", import.meta.url).pathname;
+  loaded.filename = fileURLToPath(new URL("../server/mzcipher.js", import.meta.url));
   loaded._compile(readFileSync(loaded.filename, "utf8"), loaded.filename);
   const cipher = loaded.exports;
   const key = randomBytes(64);

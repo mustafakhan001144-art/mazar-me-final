@@ -29,6 +29,32 @@ function mzCoordsOf_(row) {
   };
 }
 
+/** District attribution comes only from stored references, never from point-in-polygon. */
+function mzExplicitDistrictIds_(ctx, row, kind, allowedDistrictIds) {
+  const values = [];
+  const districtIds = allowedDistrictIds || new Set((ctx.db.units || []).filter(unit =>
+    unit && unit.id && unit.state !== 'archived' && unit.state !== 'draft' && unit.state !== 'removed' &&
+      (String(unit.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(unit.name || '')))
+  ).map(unit => String(unit.id)));
+  const add = value => {
+    if (Array.isArray(value)) { value.forEach(add); return; }
+    const id = String(value == null ? '' : value).trim();
+    if (id && districtIds.has(id) && !values.includes(id)) values.push(id);
+  };
+  if (!row) return values;
+  add(row.district); add(row.districtId); add(row.nahia); add(row.nahiaId);
+  add(row.districts); add(row.nahias); add(row.unit); add(row.unitId); add(row.Responsible_Unit);
+  let project = String(kind || '') === 'projects' ? row : null;
+  const projectId = row.project || row.projectId || row.relatedProjectId || row.Related_Project_ID ||
+    (row.sourceKind === 'projects' ? row.sourceId : '');
+  if (!project && projectId) project = (ctx.db.projects || []).find(item => String(item.id) === String(projectId)) || null;
+  if (project && typeof projectDistrictIds_ === 'function') {
+    const ids = projectDistrictIds_(project);
+    (Array.isArray(ids) ? ids : [ids]).forEach(add);
+  }
+  return values;
+}
+
 /**
  * Collect map points from projects, inspections (field visits), and violations (buildings).
  * Returns a clean array suitable for Leaflet markers.
@@ -52,6 +78,7 @@ function mzMapPoints_(ctx) {
       lng: c.lng,
       location: String(row.location || '').slice(0, 160),
       state: row.state || row.phase || '',
+      districtIds: mzExplicitDistrictIds_(ctx, row, kind),
       color: risk ? '#c62828' : color,
       risk: risk,
       riskReason: (extra && extra.riskReason) || '',
@@ -91,7 +118,8 @@ function mzMapPoints_(ctx) {
           serial: (typeof ucSerial_ === 'function') ? ucSerial_(row) : '',
           lat: pc.lat, lng: pc.lng,
           location: String(proj.location || row.location || '').slice(0, 160),
-          state: row.state || '', color: '#6a1b9a', risk: true,
+          state: row.state || '', districtIds: mzExplicitDistrictIds_(ctx, proj, 'projects'),
+          color: '#6a1b9a', risk: true,
           riskReason: 'یافته نیازمند اقدام / بررسی تقلب احتمالی',
           layer: 'fraud'
         });
@@ -132,8 +160,8 @@ function mzLeafletMapHtml_(options) {
     '(function(){',
     '  var points = ' + pointsJson + ';',
     '  var map = L.map("mz-map").setView([' + center.lat + ',' + center.lng + '],' + zoom + ');',
-    '  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{',
-    '    maxZoom:19, attribution:"&copy; OpenStreetMap"',
+    '  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{',
+    '    maxZoom:19, attribution:"&copy; <a href=\\\"https://www.openstreetmap.org/copyright\\\" target=\\\"_blank\\\" rel=\\\"noopener\\\">OpenStreetMap contributors</a>"',
     '  }).addTo(map);',
     '  var colors = {projects:"#0b3142",inspections:"#087f7a",violations:"#bd8100"};',
     '  var group = (typeof L.markerClusterGroup === "function")',
@@ -271,6 +299,7 @@ function mzProfessionalOverview_(ctx) {
   });
 
   const mapPoints = mzMapPoints_(ctx);
+  const gis = mzGISMapData_(ctx);
 
   return {
     today: (typeof solar_ === 'function' ? solar_(today) : today),
@@ -315,7 +344,8 @@ function mzProfessionalOverview_(ctx) {
     map: {
       points: mapPoints,
       center: { lat: 36.7069, lng: 67.1109 },
-      zoom: 12
+      zoom: 12,
+      gis: gis
     }
   };
 }
@@ -333,6 +363,7 @@ function mazarEnhancedDashboard() {
   const base = (typeof ucDashboard_ === 'function') ? ucDashboard_(reportingCtx) : {};
   const overview = mzProfessionalOverview_(reportingCtx);
   const spatial = (typeof mzSpatialIntelligence_ === 'function') ? mzSpatialIntelligence_(reportingCtx) : null;
+  if (overview.map) overview.map.gis = mzGISMapData_(ctx);
   let executive=null;
   try { executive=mzExecutiveAnalytics_(reportingCtx); } catch (error) { executive={unavailable:true}; console.error('Executive dashboard analytics unavailable'); }
   return Object.assign({}, base, {
@@ -495,3 +526,336 @@ function mzExecutiveAnalytics_(ctx) {
     openRequests:openRequests.length,overdueRequests:openRequests.filter(r=>dateOK(r.due)&&r.due<today).length,
     undatedVisits:visits.filter(r=>!dateOK(r.date)).length,org:mzExecutiveOrg_(ctx)};
 }
+
+/* ─── Municipal GIS feature register (additive; existing core registers untouched) ─── */
+
+const MZ_GIS_SHEET_ = 'MZ_GIS_Features';
+const MZ_GIS_HEADERS_ = Object.freeze([
+  'Feature_ID','Feature_Type','Geometry_Type','Name','Map_Label','Geometry_JSON',
+  'Nahia_ID','Related_Kind','Related_ID','Source','Confidence','Work_Status','State',
+  'Notes','Created_By','Created_At','Updated_By','Updated_At','Revision','History_JSON'
+]);
+const MZ_GIS_POINT_TYPES_ = Object.freeze([
+  'residential','commercial','government','municipal','market','school','health','service','other'
+]);
+const MZ_GIS_LINE_TYPES_ = Object.freeze(['road_work','road','canal','drainage']);
+
+function mzGISContext_() {
+  if (typeof workflowHubContext_ === 'function') return workflowHubContext_();
+  const ctx = typeof ucContext_ === 'function' ? ucContext_() : mzRequireStaff_();
+  return ctx;
+}
+
+function mzGISSheet_(book, required) {
+  const sheet = book.getSheetByName(MZ_GIS_SHEET_);
+  if (!sheet) {
+    check_(!required, 'setup', 'دفتر مکان‌ها هنوز آماده نشده است؛ ابتدا مدیر سیستم آن را راه‌اندازی کند.');
+    return null;
+  }
+  check_(sheet.getLastRow() >= 1, 'setup', 'سرستون‌های دفتر مکان‌ها موجود نیست.');
+  const current = sheet.getRange(1, 1, 1, MZ_GIS_HEADERS_.length).getDisplayValues()[0];
+  check_(JSON.stringify(current) === JSON.stringify(MZ_GIS_HEADERS_),
+    'setup', 'ساختار دفتر مکان‌ها با نسخۀ مورد انتظار یکسان نیست؛ هیچ معلوماتی تغییر نکرد.');
+  return sheet;
+}
+
+function mzGISReadRows_(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, MZ_GIS_HEADERS_.length).getDisplayValues();
+  return values.map(function(values, index) {
+    const row = {_row:index + 2};
+    MZ_GIS_HEADERS_.forEach(function(key, col) { row[key] = values[col] || ''; });
+    try { row.geometry = JSON.parse(row.Geometry_JSON || 'null'); } catch (_) { row.geometry = null; }
+    try { row.history = JSON.parse(row.History_JSON || '[]'); } catch (_) { row.history = []; }
+    return row;
+  }).filter(row => row.Feature_ID);
+}
+
+function mzGISDistricts_(ctx) {
+  const persianDigits = '۰۱۲۳۴۵۶۷۸۹', arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+  return (ctx.db.units || []).filter(function(row) {
+    return row && row.id && row.state !== 'archived' && row.state !== 'draft' && row.state !== 'removed' &&
+      (String(row.type || '').toLowerCase() === 'district' || /ناحیه/.test(String(row.name || '')));
+  }).map(function(row) {
+    const name = String(row.name || '').trim();
+    const ascii = name.replace(/[۰-۹٠-٩]/g, ch => {
+      const p = persianDigits.indexOf(ch);
+      return String(p >= 0 ? p : arabicDigits.indexOf(ch));
+    });
+    const nameMatch = ascii.match(/(?:ناحیه|district|pd)\s*0*(\d{1,2})/i);
+    const idMatch = String(row.id).match(/(?:nahia|district|pd|d)[-_ ]*0*(\d{1,2})$/i);
+    const number = nameMatch ? Number(nameMatch[1]) : (idMatch ? Number(idMatch[1]) : null);
+    return {id:String(row.id),name:name,number:number};
+  }).sort((a,b)=>(a.number || 99)-(b.number || 99) || a.name.localeCompare(b.name,'fa'));
+}
+
+function mzGISProjects_(ctx) {
+  return (ctx.db.projects || []).filter(function(row) {
+    return row && row.id && row.state !== 'draft' &&
+      (typeof ucCanRead_ !== 'function' || ucCanRead_(ctx,'projects',row));
+  }).map(function(row) {
+    return {
+      id:String(row.id),
+      name:String((typeof ucTitle_ === 'function' ? ucTitle_('projects',row) : row.name || row.title) || row.id).slice(0,180),
+      serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
+      state:String(row.state || row.phase || '')
+    };
+  }).sort((a,b)=>a.name.localeCompare(b.name,'fa')).slice(0,500);
+}
+
+/** Read-only map GIS payload for dashboard clients whose legacy bootstrap omits add-on fields. */
+function mazarGISReadFeatures() {
+  const ctx = mzGISContext_();
+  return mzGISMapData_(ctx);
+}
+
+function mzGISMapData_(ctx) {
+  const book = SpreadsheetApp.openById(ctx.config.book);
+  const sheet = mzGISSheet_(book, false);
+  const rows = mzGISReadRows_(sheet).filter(row => row.State !== 'archived');
+  const role = String(ctx.user.role || '').toLowerCase();
+  const manager = isManager_(ctx.user);
+  const features = rows.map(function(row) {
+    const owner = String(row.Created_By || '');
+    return {
+      id:row.Feature_ID, featureType:row.Feature_Type, geometryType:row.Geometry_Type,
+      name:row.Name, label:row.Map_Label, geometry:row.geometry,
+      nahiaId:row.Nahia_ID, relatedKind:row.Related_Kind, relatedId:row.Related_ID,
+      source:row.Source, confidence:row.Confidence, workStatus:row.Work_Status,
+      state:row.State, notes:row.Notes, revision:Number(row.Revision || 1),
+      createdBy:owner, canEdit:manager || (role === 'expert' && owner === String(ctx.user.id) && row.State === 'draft'),
+      canVerify:manager
+    };
+  }).filter(row => row.geometry && row.geometry.type && row.geometry.coordinates);
+  const districts = mzGISDistricts_(ctx);
+  const projects = mzGISProjects_(ctx);
+  const explicitDistrictIds = new Set(districts.map(d=>String(d.id)));
+  const relatedKinds = ['projects','letters','decisions','tasks','inspections','findings','violations','complaints','activities','requests','receipts','reports','contracts'];
+  const kindLabels = {projects:'پروژه',letters:'مکتوب',decisions:'هدایت / فیصله',tasks:'پیگیری',inspections:'بازدید ساحوی',findings:'یافته',violations:'ساختمان / تخلف',complaints:'شکایت',activities:'فعالیت',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',reports:'گزارش',contracts:'قرارداد'};
+  districts.forEach(function(district) {
+    const counts = {}, records = [];
+    relatedKinds.forEach(function(kind) {
+      (ctx.db[kind] || []).forEach(function(row) {
+        if (!row || !row.id || (typeof ucCanRead_ === 'function' && !ucCanRead_(ctx,kind,row))) return;
+        if (!mzExplicitDistrictIds_(ctx,row,kind,explicitDistrictIds).includes(String(district.id))) return;
+        counts[kind] = (counts[kind] || 0) + 1;
+        if (records.length < 80) {
+          const title = typeof ucTitle_ === 'function' ? ucTitle_(kind,row) : row.name || row.subject || row.title || row.id;
+          records.push({kind:kind,id:String(row.id),title:String(title || row.id).slice(0,160),
+            serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
+            state:String(row.state || row.phase || '')});
+        }
+      });
+    });
+    const linked = features.filter(feature => String(feature.nahiaId) === String(district.id));
+    counts.gis = linked.length;
+    linked.forEach(feature => {
+      if (records.length < 80) records.push({kind:'gis',id:feature.id,title:feature.label || feature.name,serial:'',state:feature.state});
+    });
+    district.relatedSummary = {counts:counts,records:records};
+  });
+  return {
+    ready:!!sheet, features:features,
+    districts:districts, projects:projects,
+    counts:{
+      total:features.length,
+      pending:features.filter(row=>row.state==='draft').length,
+      verified:features.filter(row=>row.state==='verified').length,
+      roadSegments:features.filter(row=>row.geometryType==='LineString').length
+    }
+  };
+}
+
+/** One-time manager-only setup. Creates only MZ_GIS_Features; does not touch existing tabs or records. */
+function mazarGISSetupRegister() {
+  return locked_(function() {
+    const ctx = mzGISContext_();
+    check_(isManager_(ctx.user), 'access', 'آماده‌سازی دفتر GIS فقط برای آمر سیستم مجاز است.');
+    const book = SpreadsheetApp.openById(ctx.config.book);
+    let sheet = book.getSheetByName(MZ_GIS_SHEET_);
+    if (sheet) {
+      mzGISSheet_(book, true);
+      return {ok:true,existing:true,sheet:MZ_GIS_SHEET_};
+    }
+    check_(ctx.config.backups, 'setup', 'پوشۀ پشتیبان سیستم مشخص نیست؛ پیش از ایجاد دفتر GIS آن را تنظیم کنید.');
+    const backup = DriveApp.getFileById(ctx.config.book).makeCopy(
+      'Mazar M&E — before GIS feature register — ' + ctx.now.now,
+      DriveApp.getFolderById(ctx.config.backups)
+    );
+    sheet = book.insertSheet(MZ_GIS_SHEET_);
+    sheet.getRange(1,1,1,MZ_GIS_HEADERS_.length).setValues([MZ_GIS_HEADERS_])
+      .setFontWeight('bold').setBackground('#dcefee');
+    sheet.setFrozenRows(1);
+    sheet.setRightToLeft(true);
+    sheet.autoResizeColumns(1, Math.min(MZ_GIS_HEADERS_.length, 12));
+    SpreadsheetApp.flush();
+    return {ok:true,existing:false,sheet:MZ_GIS_SHEET_,backupId:backup.getId()};
+  });
+}
+
+function mzGISValidateGeometry_(featureType, geometryType, coordinates) {
+  const expected = MZ_GIS_LINE_TYPES_.includes(featureType) ? 'LineString' :
+    MZ_GIS_POINT_TYPES_.includes(featureType) ? (geometryType === 'Polygon' ? 'Polygon' : 'Point') : '';
+  check_(expected && geometryType === expected, 'geometry', 'نوع مکان با شکل هندسی انتخاب‌شده همخوان نیست.');
+  const validPair = pair => Array.isArray(pair) && pair.length === 2 &&
+    Number.isFinite(Number(pair[0])) && Number.isFinite(Number(pair[1])) &&
+    Number(pair[0]) >= -180 && Number(pair[0]) <= 180 &&
+    Number(pair[1]) >= -90 && Number(pair[1]) <= 90;
+  if (geometryType === 'Point') {
+    check_(validPair(coordinates), 'geometry', 'مختصات نقطه معتبر نیست.');
+    return [Number(coordinates[0]), Number(coordinates[1])];
+  }
+  if (geometryType === 'Polygon') {
+    check_(Array.isArray(coordinates) && coordinates.length === 1 && Array.isArray(coordinates[0]) && coordinates[0].length >= 4 && coordinates[0].length <= 501 && coordinates[0].every(validPair), 'geometry', 'حدود ساختمان باید حداقل سه نقطۀ معتبر و حلقۀ بسته داشته باشد.');
+    const ring = coordinates[0].map(pair=>[Number(pair[0]),Number(pair[1])]);
+    const first = ring[0], last = ring[ring.length-1];
+    check_(first[0] === last[0] && first[1] === last[1], 'geometry', 'خط پایانی حدود ساختمان باید به نقطۀ آغاز وصل باشد.');
+    check_(new Set(ring.slice(0,-1).map(pair=>pair.join(','))).size >= 3, 'geometry', 'برای حدود ساختمان حداقل سه نقطۀ جداگانه لازم است.');
+    return [ring];
+  }
+  check_(Array.isArray(coordinates) && coordinates.length >= 2 && coordinates.length <= 300 && coordinates.every(validPair), 'geometry', 'مسیر باید حداقل دو و حداکثر ۳۰۰ نقطۀ معتبر داشته باشد.');
+  return coordinates.map(pair=>[Number(pair[0]),Number(pair[1])]);
+}
+
+function mzGISCell_(value) {
+  if (value == null) return '';
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return text.startsWith('=') ? "'" + text : text;
+}
+
+function mzGISFeatureById_(rows, id) {
+  return rows.find(row=>String(row.Feature_ID)===String(id)) || null;
+}
+
+/** Create a map-only place or road segment, or revise an owned draft. */
+function mazarGISSaveFeature(input) {
+  return locked_(function() {
+    const ctx = mzGISContext_();
+    const role = String(ctx.user.role || '').toLowerCase();
+    const manager = isManager_(ctx.user);
+    check_(manager || role === 'expert', 'access', 'ثبت مکان فقط برای آمر سیستم و کارشناسان مجاز است.');
+    const data = input || {};
+    const featureType = String(data.featureType || '');
+    const geometryType = String(data.geometryType || '');
+    const geometry = mzGISValidateGeometry_(featureType, geometryType, data.coordinates);
+    const name = String(data.name || '').trim().slice(0,180);
+    const label = String(data.label || name).trim().slice(0,100);
+    check_(name.length >= 2 && label.length >= 1, 'input', 'نام و برچسب مکان را وارد کنید.');
+    const note = String(data.notes || '').trim().slice(0,2000);
+    const source = ['field_gps','map_digitized','official_document','reported'].includes(data.source) ? data.source : 'map_digitized';
+    const confidence = ['surveyed','gps','approximate','document','unverified'].includes(data.confidence) ? data.confidence : 'unverified';
+    const workStatus = ['planned','active','suspended','completed','not_applicable'].includes(data.workStatus) ? data.workStatus : 'not_applicable';
+    const book = SpreadsheetApp.openById(ctx.config.book);
+    const sheet = mzGISSheet_(book, true);
+    const rows = mzGISReadRows_(sheet);
+    const districts = mzGISDistricts_(ctx);
+    const nahiaId = String(data.nahiaId || '').trim();
+    check_(nahiaId && districts.some(row=>row.id===nahiaId), 'nahia', 'ناحیۀ مرتبط را از فهرست ادارات ناحیه انتخاب کنید؛ مختصات به تنهایی ناحیه را تعیین نمی‌کند.');
+    const relatedKind = String(data.relatedKind || '').trim();
+    const relatedId = String(data.relatedId || '').trim();
+    if (featureType === 'road_work') check_(relatedKind === 'projects' && relatedId, 'project', 'هر قطعه سرک ساختمانی باید به دوسیۀ یک پروژه مرتبط شود.');
+    if (relatedId) {
+      check_(relatedKind === 'projects', 'related', 'فعلاً ارتباط مکان با دوسیۀ پروژه پشتیبانی می‌شود.');
+      const project = (ctx.db.projects || []).find(row=>String(row.id)===relatedId);
+      check_(project && (typeof ucCanRead_ !== 'function' || ucCanRead_(ctx,'projects',project)), 'related', 'دوسیۀ پروژه پیدا نشد یا دسترسی ندارید.');
+    }
+    const now = ctx.now && ctx.now.now ? ctx.now.now : new Date().toISOString();
+    const actor = String(ctx.user.id || 'unknown');
+    const id = String(data.id || '').trim();
+    let current = id ? mzGISFeatureById_(rows,id) : null;
+    if (id) {
+      check_(current, 'missing', 'مکان مورد نظر پیدا نشد.');
+      check_(Number(data.revision) === Number(current.Revision || 1), 'conflict', 'این مکان تغییر کرده است؛ فهرست را تازه کنید.');
+      check_(manager || (role === 'expert' && current.Created_By === actor && current.State === 'draft'),
+        'access', 'کارشناس فقط می‌تواند پیش‌نویس مکان ثبت‌شدۀ خودش را ویرایش کند.');
+    }
+    const history = current ? (current.history || []) : [];
+    history.push({at:now,by:actor,action:id?'update':'create',name:name,geometryType:geometryType});
+    const next = {
+      Feature_ID:current ? current.Feature_ID : 'GIS-' + Utilities.getUuid().replace(/-/g,'').slice(0,20).toUpperCase(),
+      Feature_Type:featureType, Geometry_Type:geometryType, Name:name, Map_Label:label,
+      Geometry_JSON:JSON.stringify({type:geometryType,coordinates:geometry}),
+      Nahia_ID:nahiaId, Related_Kind:relatedKind, Related_ID:relatedId,
+      Source:source, Confidence:confidence, Work_Status:workStatus,
+      State:current ? current.State : 'draft', Notes:note,
+      Created_By:current ? current.Created_By : actor,
+      Created_At:current ? current.Created_At : now,
+      Updated_By:actor, Updated_At:now, Revision:current ? Number(current.Revision || 1)+1 : 1,
+      History_JSON:JSON.stringify(history.slice(-50))
+    };
+    const values = MZ_GIS_HEADERS_.map(key=>mzGISCell_(next[key]));
+    if (current) sheet.getRange(current._row,1,1,MZ_GIS_HEADERS_.length).setValues([values]);
+    else sheet.getRange(sheet.getLastRow()+1,1,1,MZ_GIS_HEADERS_.length).setValues([values]);
+    SpreadsheetApp.flush();
+    return {ok:true,id:next.Feature_ID,revision:next.Revision,state:next.State};
+  });
+}
+
+/** Manager review gate for spatial records. */
+function mazarGISReviewFeature(input) {
+  return locked_(function() {
+    const ctx = mzGISContext_();
+    check_(isManager_(ctx.user), 'access', 'تأیید یا آرشیف مکان فقط برای آمر سیستم مجاز است.');
+    const data = input || {};
+    const action = String(data.action || '');
+    check_(['verify','archive'].includes(action), 'input', 'عملیات بازبینی معتبر نیست.');
+    const book = SpreadsheetApp.openById(ctx.config.book);
+    const sheet = mzGISSheet_(book, true);
+    const rows = mzGISReadRows_(sheet);
+    const current = mzGISFeatureById_(rows,data.id);
+    check_(current, 'missing', 'مکان مورد نظر پیدا نشد.');
+    check_(Number(data.revision) === Number(current.Revision || 1), 'conflict', 'این مکان تغییر کرده است؛ دوباره تازه‌سازی کنید.');
+    const now = ctx.now && ctx.now.now ? ctx.now.now : new Date().toISOString();
+    const history = current.history || [];
+    history.push({at:now,by:String(ctx.user.id || ''),action:action});
+    const patch = Object.assign({}, current, {
+      State:action==='verify'?'verified':'archived',
+      Updated_By:String(ctx.user.id || ''), Updated_At:now,
+      Revision:Number(current.Revision || 1)+1, History_JSON:JSON.stringify(history.slice(-50))
+    });
+    const values = MZ_GIS_HEADERS_.map(key=>mzGISCell_(patch[key]));
+    sheet.getRange(current._row,1,1,MZ_GIS_HEADERS_.length).setValues([values]);
+    SpreadsheetApp.flush();
+    return {ok:true,state:patch.State,revision:patch.Revision};
+  });
+}
+
+/** Return only explicitly linked M&E records; never match by distance or similar text. */
+function mazarGISRelatedRecords(kind, id) {
+  const ctx = mzGISContext_();
+  check_(kind === 'projects', 'input', 'نمایش روابط مکانی فعلاً از دوسیۀ پروژه آغاز می‌شود.');
+  const project = (ctx.db.projects || []).find(row=>String(row.id)===String(id));
+  check_(project && (typeof ucCanRead_ !== 'function' || ucCanRead_(ctx,'projects',project)), 'access', 'دوسیه پیدا نشد یا دسترسی ندارید.');
+  const relations = [
+    ['inspections',['project','projectId','Project_Record_ID']],
+    ['findings',['project','projectId','Project_Record_ID']],
+    ['violations',['project','projectId','Project_Record_ID']],
+    ['letters',['project','projectId','relatedProjectId','Related_Project_ID']],
+    ['tasks',['project','projectId','relatedProjectId']],
+    ['decisions',['project','projectId','relatedProjectId']],
+    ['requests',['project','projectId','relatedProjectId']],
+    ['receipts',['project','projectId','relatedProjectId']],
+    ['reports',['project','projectId','relatedProjectId']],
+    ['contracts',['project','projectId','relatedProjectId']]
+  ];
+  const result = [];
+  relations.forEach(function(pair) {
+    const register = pair[0];
+    (ctx.db[register] || []).forEach(function(row) {
+      if (!row || !row.id || (typeof ucCanRead_ === 'function' && !ucCanRead_(ctx,register,row))) return;
+      const direct = pair[1].some(key=>String(row[key] || '')===String(id));
+      const source = String(row.sourceKind || '')==='projects' && String(row.sourceId || '')===String(id);
+      if (!direct && !source) return;
+      const title = (typeof ucTitle_ === 'function' ? ucTitle_(register,row) : row.name || row.subject || row.title || row.id);
+      result.push({kind:register,id:String(row.id),title:String(title || row.id).slice(0,180),
+        serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
+        state:String(row.state || row.phase || '')});
+    });
+  });
+  const book = SpreadsheetApp.openById(ctx.config.book);
+  const gisSheet = mzGISSheet_(book,false);
+  mzGISReadRows_(gisSheet).filter(row=>row.State!=='archived'&&row.Related_Kind==='projects'&&String(row.Related_ID)===String(id))
+    .forEach(row=>result.push({kind:'gis',id:row.Feature_ID,title:String(row.Name),serial:'',state:String(row.State)}));
+  return {records:result};
+}
+

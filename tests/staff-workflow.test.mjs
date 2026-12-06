@@ -49,7 +49,7 @@ test('follow-up appends canonical history rather than editing the original findi
 });
 test('all modified browser scripts and server parse',()=>{
  new vm.Script(source);
- for(const name of ['StaffWorkflow.html','UnifiedCenter.html','Workflow.html']){const html=readFileSync(new URL('../'+name,import.meta.url),'utf8');for(const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){if(!match[1].includes('<?'))new vm.Script(match[1]);}}
+ for(const name of ['StaffWorkflow.html','UnifiedCenter.html','Workflow.html']){const html=readFileSync(new URL('../'+name,import.meta.url),'utf8');for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){const attrs=match[1]||'',body=match[2]||'';if(attrs.includes('application/json'))continue;if(!body.includes('<?'))new vm.Script(body);}}
 });
 
 
