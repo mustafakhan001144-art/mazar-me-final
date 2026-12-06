@@ -3483,5 +3483,34 @@ var MZCAL = (function () {
 })();
 </script>
 
+
+<script>
+(function(){
+  function addOrganizationLink(){
+    var nav=document.querySelector('#app nav.nav');
+    if(!nav||nav.querySelector('[data-org-link="1"]'))return;
+    var link=document.createElement('a');
+    link.href=window.location.origin+window.location.pathname+'?organization=1';
+    link.target='_top';
+    link.className='btn secondary';
+    link.textContent='چارت تشکیلاتی';
+    link.setAttribute('data-org-link','1');
+    link.style.textDecoration='none';
+    link.style.display='inline-flex';
+    link.style.alignItems='center';
+    nav.appendChild(link);
+  }
+  function start(){
+    addOrganizationLink();
+    var app=document.getElementById('app');
+    if(app&&window.MutationObserver){
+      new MutationObserver(addOrganizationLink).observe(app,{childList:true,subtree:true});
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);
+  else start();
+})();
+</script>
+
 </body>
 </html>
