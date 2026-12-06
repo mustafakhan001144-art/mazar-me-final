@@ -2027,12 +2027,21 @@
         mountIsoBoard(boardSlot).catch(err=>boardSlot.replaceChildren(notice(err.message,'error')));
       }
     };
-    const root=e('div',{class:'mz-command'},
-      hero,metrics,
+    const extraMetrics=e('details',{class:'cmd-panel cmd-more'},
+      e('summary',{text:'شاخص‌های بیشتر و وضعیت بخش‌ها'}),
+      secPanel);
+    const more=e('details',{class:'cmd-panel cmd-more'},
+      e('summary',{text:'تحلیل، نقشه و ابزارهای تکمیلی'}),
       d.executive?executiveIntelligence(d.executive):null,
-      e('div',{class:'cmd-split'},queue,secPanel),
       canWrite?e('section',{class:'cmd-panel'},registerLead,e('div',{class:'module-grid'},quickModules())):null,
       mapPanel,spatialPanel,extras);
+    more.addEventListener('toggle',()=>{
+      if(more.open)setTimeout(()=>{if(window.__mzDashMap)window.__mzDashMap.invalidateSize();},120);
+    });
+    const root=e('div',{class:'mz-command'},
+      hero,metrics,
+      e('div',{class:'cmd-split'},queue,extraMetrics),
+      more);
 
     setTimeout(()=>{
       try{
@@ -2043,6 +2052,7 @@
         const center=mapData.center||{lat:36.7069,lng:67.1109};
         const cityZoom=mapData.zoom||12;
         const map=L.map(el).setView([center.lat,center.lng],cityZoom);
+        window.__mzDashMap=map;
         const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'});
         const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
         street.addTo(map);
