@@ -64,14 +64,16 @@ jobs:
             fi
           }
           cp "$GITHUB_WORKSPACE/UnifiedCenter.html" ./UnifiedCenter.html
+          cp "$GITHUB_WORKSPACE/OrganizationChart.html" ./OrganizationChart.html
           cp "$GITHUB_WORKSPACE/Workflow.html" ./Workflow.html
           overlay "$GITHUB_WORKSPACE/StaffWorkflow.gs" StaffWorkflow
           overlay "$GITHUB_WORKSPACE/OfficeOps.gs" OfficeOps
           overlay "$GITHUB_WORKSPACE/server/MazarProductionCore.gs" MazarProductionCore
           overlay "$GITHUB_WORKSPACE/server/WorkflowHubServer.gs" WorkflowHubServer
           overlay "$GITHUB_WORKSPACE/server/MazarGeoMaps.gs" MazarGeoMaps
+          overlay "$GITHUB_WORKSPACE/server/MazarOrganization.gs" MazarOrganization
           overlay "$GITHUB_WORKSPACE/server/MazarNotifySpatial.gs" MazarNotifySpatial
-          for f in UnifiedCenter.html Workflow.html appsscript.json; do
+          for f in UnifiedCenter.html OrganizationChart.html Workflow.html appsscript.json; do
             test -s "$f"
           done
           if [ ! -s StaffWorkflow.gs ] && [ ! -s StaffWorkflow.js ]; then
