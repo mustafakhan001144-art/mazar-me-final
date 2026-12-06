@@ -51,7 +51,9 @@ const MZ_ORG_SEED_INDICATORS_ = [
 ];
 function mazarOrgContext_() {
   // Leadership may read the chart and reports; all mutation endpoints apply their own role guard.
-  return workflowHubContext_();
+  const ctx=workflowHubContext_();
+  check_(ctx.user && ctx.user.active==='yes','access','حساب فعال و مجاز برای این بخش شناسایی نشد.');
+  return ctx;
 }
 function mazarOrgManager_(ctx) { check_(isManager_(ctx.user), 'access', 'این عملیات فقط برای آمر سیستم مجاز است.'); }
 function mazarOrgSheet_(book,name) {
@@ -126,8 +128,13 @@ function mazarOrgGetData() {
   const ctx=mazarOrgContext_(), book=SpreadsheetApp.openById(ctx.config.book);
   const ready=Object.keys(MZ_ORG_TABLES_).every(n=>book.getSheetByName(n));
   if(!ready)return {ready:false,role:ctx.user.role,user:ctx.user.name||'',setupRequired:isManager_(ctx.user)};
+  const allPositions=mazarOrgRows_(book,'MZ_Org_Positions'),allEmployees=mazarOrgRows_(book,'MZ_Org_Employees');
+  const scoped=String(ctx.user.role||'').toLowerCase()==='department';
+  const allowedOrg=scoped?String(ctx.user.unit||''):'';
+  const visiblePositions=scoped?allPositions.filter(r=>r.Org_ID===allowedOrg):allPositions;
+  const visibleEmployees=scoped?allEmployees.filter(r=>r.Org_ID===allowedOrg):allEmployees;
   const data={ready:true,role:ctx.user.role,user:ctx.user.name||'',units:mazarOrgRows_(book,'MZ_Org_Units'),
-    positions:mazarOrgRows_(book,'MZ_Org_Positions'),employees:mazarOrgRows_(book,'MZ_Org_Employees'),
+    positions:visiblePositions,employees:visibleEmployees,
     indicators:mazarOrgRows_(book,'MZ_Org_Indicators'),evaluations:mazarOrgRows_(book,'MZ_Org_Evaluations'),
     scores:mazarOrgRows_(book,'MZ_Org_Evaluation_Scores')};
   return data;
