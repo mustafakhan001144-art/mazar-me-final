@@ -52,8 +52,8 @@ test('existing M&E shell links to the separate organizational module without rep
   assert.doesNotThrow(() => new vm.Script(core));
   assert.equal(shell, clientShell);
   assert.match(shell, /data-org-link/);
-  assert.match(shell, /https:\/\/script\\.google\\.com\/macros\/s\/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA\/exec\\?organization=1/);
-  assert.doesNotMatch(shell, /window\\.location\\.origin\\+window\\.location\\.pathname/);
+  assert.ok(shell.includes('https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec?organization=1'));
+  assert.equal(shell.includes('window.location.origin+window.location.pathname'), false);
   assert.match(core, /params\.organization === '1'/);
   assert.match(core, /out\('OrganizationChart'/);
   assert.match(deploy, /OrganizationChart\.html/);
