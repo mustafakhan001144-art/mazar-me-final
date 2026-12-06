@@ -50,9 +50,8 @@ const MZ_ORG_SEED_INDICATORS_ = [
   ['ORG-D06','district','هماهنگی و اقدامات اصلاحی','Coordination and corrective actions','همکاری با ادارات و پیگیری یافته‌ها',15]
 ];
 function mazarOrgContext_() {
-  const ctx = workflowHubContext_();
-  check_(ctx.user && ctx.user.role !== 'leadership', 'access', 'دسترسی مقام رهبری فقط برای مشاهده گزارش‌های مجاز است.');
-  return ctx;
+  // Leadership may read the chart and reports; all mutation endpoints apply their own role guard.
+  return workflowHubContext_();
 }
 function mazarOrgManager_(ctx) { check_(isManager_(ctx.user), 'access', 'این عملیات فقط برای آمر سیستم مجاز است.'); }
 function mazarOrgSheet_(book,name) {
@@ -177,7 +176,7 @@ function mazarOrgSaveEmployee(input) {
     const ctx=mazarOrgContext_();mazarOrgManager_(ctx);const book=SpreadsheetApp.openById(ctx.config.book),sh=mazarOrgSheet_(book,'MZ_Org_Employees'),rows=mazarOrgRows_(book,'MZ_Org_Employees'),d=input||{};
     const id=mazarOrgText_(d.id,80)||uuid_('EMP'),org=mazarOrgText_(d.orgId,80),name=mazarOrgText_(d.name,160);
     check_(name&&mazarOrgRows_(book,'MZ_Org_Units').some(x=>x.Org_ID===org),'required','نام کارمند و واحد اداری را انتخاب کنید.');
-    const pos=mazarOrgText_(d.positionId,80);check_(!pos||mazarOrgRows_(book,'MZ_Org_Positions').some(x=>x.Position_ID===pos),'position','بست انتخاب‌شده پیدا نشد.');
+    const pos=mazarOrgText_(d.positionId,80);check_(!pos||mazarOrgRows_(book,'MZ_Org_Positions').some(x=>x.Position_ID===pos&&x.Org_ID===org),'position','بست انتخاب‌شده پیدا نشد یا مربوط به واحد دیگری است.');
     const old=rows.find(x=>x.Employee_ID===id),now=ctx.now.now;
     const row={Employee_ID:id,Position_ID:pos,Org_ID:org,Full_Name:name,Title_Dari:mazarOrgText_(d.titleDari,160),Phone:mazarOrgText_(d.phone,50),Email:mazarOrgText_(d.email,160),
       Appointment_Number:mazarOrgText_(d.appointmentNumber,100),Appointment_Date:mazarOrgText_(d.appointmentDate,30),Grade:mazarOrgText_(d.grade,50),
