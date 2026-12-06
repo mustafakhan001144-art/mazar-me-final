@@ -25,9 +25,9 @@ test('organization server module parses and exposes guarded CRUD/evaluation entr
 test('supplemental organization registers are additive and contain 12 district entries', () => {
   for (const name of ['MZ_Org_Units','MZ_Org_Positions','MZ_Org_Employees','MZ_Org_Indicators',
     'MZ_Org_Evaluations','MZ_Org_Evaluation_Scores','MZ_Org_Audit']) assert.match(org, new RegExp(name));
-  assert.match(org, /n<=12/);
+  assert.ok(org.includes('for (let n=1;n<=12;n++)'));
   assert.match(org, /awaiting_verification/);
-  assert.match(org, /Relationship_Status:r\\[0\\]==='MZ-MUNI'\\?'root':'proposed'/);
+  assert.match(org, /Relationship_Status:r\[0\]==='MZ-MUNI'\?'root':'proposed'/);
   assert.match(org, /MZ-MARKET/);
   assert.match(org, /MZ-URBAN-PLANNING/);
   assert.match(org, /MZ-CLEAN-GREEN/);
@@ -36,11 +36,14 @@ test('supplemental organization registers are additive and contain 12 district e
 test('organizational page scripts parse and include interactive and printable workflows', () => {
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]);
   assert.ok(scripts.length);
-  for (const script of scripts) assert.doesNotThrow(() => new vm.Script(script));
+  for (const script of scripts) {
+    try { new vm.Script(script); }
+    catch (error) { console.error(error.stack); throw error; }
+  }
   for (const token of ['چارت تشکیلاتی','کارکنان و بست‌ها','ارزیابی عملکرد','چاپ چارت کامل',
     'mazarOrgGetData','mazarOrgSaveUnit','mazarOrgSaveEmployee','mazarOrgSaveEvaluation',
     'mazarOrgApproveEvaluation','@page{size:A4 landscape']) assert.ok(page.includes(token), token);
-  assert.ok(page.includes('{{') === false);
+  assert.equal(page.includes('{{'), false);
 });
 
 test('existing M&E shell links to the separate organizational module without replacing existing navigation', () => {
@@ -52,4 +55,3 @@ test('existing M&E shell links to the separate organizational module without rep
   assert.match(deploy, /MazarOrganization/);
   assert.match(deploy, /workflow_dispatch/);
 });
-
