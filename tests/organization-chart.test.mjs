@@ -19,6 +19,8 @@ test('organization server module parses and exposes guarded CRUD/evaluation entr
   }
   assert.match(org, /mazarOrgManager_\(ctx\)/);
   assert.match(org, /MZ_ORG_REGISTER_BACKUP/);
+  assert.match(org, /ctx\.user && ctx\.user\.active==='yes'/);
+  assert.match(org, /allEmployees\.filter\(r=>r\.Org_ID===allowedOrg\)/);
   assert.match(org, /All validation is complete before the first write/);
 });
 
@@ -47,6 +49,7 @@ test('organizational page scripts parse and include interactive and printable wo
 });
 
 test('existing M&E shell links to the separate organizational module without replacing existing navigation', () => {
+  assert.doesNotThrow(() => new vm.Script(core));
   assert.equal(shell, clientShell);
   assert.match(shell, /data-org-link/);
   assert.match(core, /params\.organization === '1'/);
