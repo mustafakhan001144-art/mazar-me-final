@@ -219,25 +219,45 @@ function mazarOrgSaveEvaluation(input) {
     const id=mazarOrgText_(d.id,100)||uuid_('ORGEVAL'),evSheet=mazarOrgSheet_(book,'MZ_Org_Evaluations'),evRows=mazarOrgRows_(book,'MZ_Org_Evaluations'),old=evRows.find(x=>x.Evaluation_ID===id);
     const requested=mazarOrgText_(d.status,30)==='approved';if(requested)check_(manager&&allApproved,'approval','تأیید نهایی فقط توسط آمر سیستم و پس از تصویب وزن شاخص‌ها مجاز است.');
     const scoreSheet=mazarOrgSheet_(book,'MZ_Org_Evaluation_Scores'),scoreRows=mazarOrgRows_(book,'MZ_Org_Evaluation_Scores'),inputScores=Array.isArray(d.scores)?d.scores:[];
-    const byId=new Map(inputScores.map(x=>[String(x.indicatorId),x]));let total=0,weightTotal=0,complete=true;
+    const byId=new Map(inputScores.map(x=>[String(x.indicatorId),x])),pending=[];let total=0,weightTotal=0,complete=true;
     indicators.forEach(ind=>{
-      const s=byId.get(ind.Indicator_ID);if(!s||s.score===''||s.score==null){complete=false;return;}
-      const val=Number(s.score),weight=Number(ind.Weight_Pct);check_(Number.isFinite(val)&&val>=0&&val<=100,'score','نمرۀ هر شاخص باید بین صفر تا ۱۰۰ باشد.');
-      const evidence=mazarOrgText_(s.evidence,2000);check_(evidence.length>0,'evidence','برای هر نمره، مرجع یا شواهد مستند درج کنید.');
+      const scoreInput=byId.get(ind.Indicator_ID);
+      if(!scoreInput||scoreInput.score===''||scoreInput.score==null){complete=false;return;}
+      const val=Number(scoreInput.score),weight=Number(ind.Weight_Pct);check_(Number.isFinite(val)&&val>=0&&val<=100,'score','نمرۀ هر شاخص باید بین صفر تا ۱۰۰ باشد.');
+      const evidence=mazarOrgText_(scoreInput.evidence,2000);check_(evidence.length>0,'evidence','برای هر نمره، مرجع یا شواهد مستند درج کنید.');
       total+=val*weight/100;weightTotal+=weight;
       const sid=id+':'+ind.Indicator_ID,oldScore=scoreRows.find(x=>x.Score_ID===sid);
-      const row={Score_ID:sid,Evaluation_ID:id,Indicator_ID:ind.Indicator_ID,Indicator_Name:ind.Name_Dari,Weight_Pct:String(weight),Score_Pct:String(val),Weighted_Score:String((val*weight/100).toFixed(2)),
-        Evidence:evidence,Finding:mazarOrgText_(s.finding,1500),Corrective_Action:mazarOrgText_(s.action,1500),Due_Date:mazarOrgText_(s.dueDate,20),Updated_At:ctx.now.now,Updated_By:ctx.user.id};
-      const vals=MZ_ORG_TABLES_.MZ_Org_Evaluation_Scores.map(h=>mazarOrgCell_(row[h]));
-      if(oldScore)scoreSheet.getRange(oldScore._row,1,1,vals.length).setValues([vals]);else scoreSheet.getRange(scoreSheet.getLastRow()+1,1,1,vals.length).setValues([vals]);
+      pending.push({old:oldScore,row:{Score_ID:sid,Evaluation_ID:id,Indicator_ID:ind.Indicator_ID,Indicator_Name:ind.Name_Dari,Weight_Pct:String(weight),Score_Pct:String(val),Weighted_Score:String((val*weight/100).toFixed(2)),
+        Evidence:evidence,Finding:mazarOrgText_(scoreInput.finding,1500),Corrective_Action:mazarOrgText_(scoreInput.action,1500),Due_Date:mazarOrgText_(scoreInput.dueDate,20),Updated_At:ctx.now.now,Updated_By:ctx.user.id}});
     });
-    if(requested)check_(complete&&Math.abs(weightTotal-100)<0.001,'incomplete','برای تأیید نهایی، تمام شاخص‌ها و شواهد آن‌ها تکمیل باشد.');
+    if(requested)check_(complete&&Math.abs(weightTotal-100)<0.001,'incomplete','برای تأیید نهایی، تمام شاخص‌ها و شواهد آن‌ها تکمیل باشد و مجموع وزن‌ها ۱۰۰ باشد.');
+    // All validation is complete before the first write.
+    pending.forEach(item=>{const vals=MZ_ORG_TABLES_.MZ_Org_Evaluation_Scores.map(h=>mazarOrgCell_(item.row[h]));if(item.old)scoreSheet.getRange(item.old._row,1,1,vals.length).setValues([vals]);else scoreSheet.getRange(scoreSheet.getLastRow()+1,1,1,vals.length).setValues([vals]);});
     const now=ctx.now.now,classification=total>=90?'excellent':total>=80?'very_good':total>=70?'good':total>=60?'improvement':'unsatisfactory';
     const row={Evaluation_ID:id,Org_ID:unit.Org_ID,Evaluation_Type:unit.Unit_Type==='district'?'district':'department',Period_From:from,Period_To:to,Title:mazarOrgText_(d.title,180)||('ارزیابی '+unit.Name_Dari),Status:requested?'approved':'draft',
-      Total_Score:complete?total.toFixed(2):'',Classification:complete?classification:'',Evaluator_ID:ctx.user.id,Created_At:old?old.Created_At:now,Created_By:old?old.Created_By:ctx.user.id,Updated_At:now,Updated_By:ctx.user.id,
+      Total_Score:complete&&Math.abs(weightTotal-100)<0.001?total.toFixed(2):'',Classification:complete?classification:'',Evaluator_ID:old?old.Evaluator_ID:ctx.user.id,Created_At:old?old.Created_At:now,Created_By:old?old.Created_By:ctx.user.id,Updated_At:now,Updated_By:ctx.user.id,
       Approved_At:requested?now:(old?old.Approved_At:''),Approved_By:requested?ctx.user.id:(old?old.Approved_By:'')};
     const vals=MZ_ORG_TABLES_.MZ_Org_Evaluations.map(h=>mazarOrgCell_(row[h]));if(old)evSheet.getRange(old._row,1,1,vals.length).setValues([vals]);else evSheet.getRange(evSheet.getLastRow()+1,1,1,vals.length).setValues([vals]);
     mazarOrgAudit_(book,ctx,old?'updateEvaluation':'createEvaluation','evaluation',id,{org:unit.Name_Dari,status:row.Status,score:row.Total_Score});return {ok:true,id:id,status:row.Status,score:row.Total_Score};
+  });
+}
+function mazarOrgApproveEvaluation(id) {
+  return locked_(function(){
+    const ctx=mazarOrgContext_();mazarOrgManager_(ctx);
+    const book=SpreadsheetApp.openById(ctx.config.book),sh=mazarOrgSheet_(book,'MZ_Org_Evaluations');
+    const ev=mazarOrgRows_(book,'MZ_Org_Evaluations').find(x=>x.Evaluation_ID===String(id));
+    check_(ev,'missing','ارزیابی پیدا نشد.');check_(ev.Status==='draft','state','فقط ارزیابی پیش‌نویس قابل تأیید است.');
+    const unit=mazarOrgRows_(book,'MZ_Org_Units').find(x=>x.Org_ID===ev.Org_ID);
+    const type=unit&&unit.Unit_Type==='district'?'district':'department';
+    const indicators=mazarOrgRows_(book,'MZ_Org_Indicators').filter(x=>x.Active==='TRUE'&&x.Target_Type===type);
+    check_(indicators.length&&indicators.every(x=>x.Approval_Status==='approved'),'policy','شاخص‌های این نوع ارزیابی هنوز تصویب نشده‌اند.');
+    const scores=mazarOrgRows_(book,'MZ_Org_Evaluation_Scores').filter(x=>x.Evaluation_ID===String(id));
+    check_(scores.length===indicators.length&&scores.every(x=>x.Evidence&&x.Score_Pct!==''),'evidence','تمام شاخص‌ها باید نمره و شواهد داشته باشند.');
+    const weight=scores.reduce((a,x)=>a+Number(x.Weight_Pct||0),0),total=scores.reduce((a,x)=>a+Number(x.Weighted_Score||0),0);
+    check_(Math.abs(weight-100)<0.001,'weights','مجموع وزن‌های ثبت‌شده ۱۰۰ نیست.');
+    const classification=total>=90?'excellent':total>=80?'very_good':total>=70?'good':total>=60?'improvement':'unsatisfactory';
+    sh.getRange(ev._row,7,1,10).setValues([['approved',total.toFixed(2),classification,ev.Evaluator_ID,ev.Created_At,ev.Created_By,ctx.now.now,ctx.user.id,ctx.now.now,ctx.user.id]]);
+    mazarOrgAudit_(book,ctx,'approveEvaluation','evaluation',id,{score:total.toFixed(2)});return {ok:true,score:total.toFixed(2)};
   });
 }
 function mazarOrgArchiveUnit(id) {
