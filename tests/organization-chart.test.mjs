@@ -60,3 +60,13 @@ test('existing M&E shell links to the separate organizational module without rep
   assert.match(deploy, /MazarOrganization/);
   assert.match(deploy, /workflow_dispatch/);
 });
+
+ test('progressive 1405 import preserves existing rows and blocks conflicts',()=>{
+ const ctx=vm.createContext({});vm.runInContext(org,ctx);
+ const plan=vm.runInContext("mazarOrg1405Plan_([{Org_ID:'MZ-MAYOR',Name_Dari:'existing',Parent_ID:'MZ-MUNI',Verification_Status:'verified'}],[])",ctx);
+ assert.equal(plan.length,28);assert.equal(plan.find(x=>x.id==='MZ-MAYOR').unitAction,'conflict');
+ assert.equal(new Set(plan.map(x=>x.positionId)).size,28);
+ assert.equal(plan.filter(x=>x.type==='district').length,12);
+ assert.match(org,/Filled_Count:''/);assert.match(org,/makeCopy\('Mazar M&E — 1405 import/);
+ for(const token of ['mazarOrg1405Preview','mazarOrg1405Import','employeeProfile','positionProfile','نیازمند تکمیل','بست خالی'])assert.ok(page.includes(token),token);
+ });
