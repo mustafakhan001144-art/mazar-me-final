@@ -203,3 +203,13 @@ test('supervisor writes reject self-reporting, circular reporting and missing ma
   staff[1].Employment_Status='archived';
   assert.throws(()=>env.mazarOrgValidateSupervisor_(staff,'NEW','E'),{code:'supervisor'});
 });
+
+test('district intake distinguishes zero from blank and treats gaps as verification prompts',()=>{
+  const {env}=fixture();
+  const result=env.mzDistrictSourceFlags_({Homes:'8',Sanitation_Registered:'0',High_Rises:'4',Taxed_And_Visa:'5',Shops:'12',Licenses_Q1_Q2_1405:''});
+  assert.equal(result.sanitation,8);
+  assert.equal(result.tax,-1);
+  assert.equal(result.licensing,null);
+  assert.equal(result.inconsistent,true);
+  assert.ok(result.missing.includes('Reported_Violations'));
+});
