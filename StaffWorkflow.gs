@@ -862,8 +862,10 @@ function mazarStaffAddTask(input) {
     check_(owner && owner.active === 'yes', 'access', 'مسئول وظیفه معتبر نیست.');
     const unit = getRow_(ctx.db, 'units', String(data.unit || owner.unit || ctx.user.unit || ''));
     check_(unit && unit.active !== 'no' && writable_(ctx.db, ctx.user, 'tasks', null) && (ctx.user.role !== 'department' || unit.id === ctx.user.unit), 'access', 'اداره مسئول معتبر نیست.');
+    const priority = data.priority == null ? '' : String(data.priority);
+    check_(!priority || ['low','normal','high','urgent'].includes(priority),'input','اولویت نامعتبر است.');
     const changes = [], env = mzStaffEnvironment_(ctx, changes);
-    const saved = mutation_(env, ctx.db, ctx.user, {action:'save', kind:'tasks', nonce:key, intent:'open', data:{name, unit:unit.id, owner:owner.id, due, details:workflowHubText_(data.details, 1200)}}).row;
+    const saved = mutation_(env, ctx.db, ctx.user, {action:'save', kind:'tasks', nonce:key, intent:'open', data:{name, unit:unit.id, owner:owner.id, due, ...(priority ? {priority} : {}), details:workflowHubText_(data.details, 1200)}}).row;
     const row = getRow_(ctx.db, 'tasks', saved.id);
     row.snapshot = {...(row.snapshot || {}), staffTodoKey:key};
     batch_(ctx.config, ctx.indexes, changes);
@@ -1171,4 +1173,57 @@ function mazarTemplateHistory(id){
   const row=rows.find(r=>r.Audit_ID===id);
   check_(row,'missing','نسخه پیدا نشد.');
   return mzStaffValidateTemplates_(JSON.parse(row.Details_JSON).previous);
+}
+
+function mzTaskCenterLane_(task, checks) {
+  if (terminal_(task)) return 'closed';
+  if (task.state === 'review') return 'review';
+  return checks.has(task.id) ? 'progress' : 'open';
+}
+
+function mazarTaskCenter() {
+  const ctx = mzStaffReadContext_();
+  const checks = new Set(ctx.db.checks.filter(row => row.stage === 'progress' &&
+    readable_(ctx.db, ctx.user, 'checks', row)).map(row => row.task));
+  const units = new Map(ctx.db.units.map(row => [row.id, row.name]));
+  const people = new Map(ctx.db.users.map(row => [row.id, row.name]));
+  const rows = mzStaffTaskRows_(ctx).map(task => {
+    const source = task.sourceKind && ['projects','letters','meetings','decisions','inspections','findings'].includes(task.sourceKind) &&
+      getRow_(ctx.db, task.sourceKind, task.sourceId);
+    return {
+      id:task.id, rev:task.rev, name:task.name, unit:task.unit, unitName:units.get(task.unit) || task.unit,
+      owner:task.owner, ownerName:people.get(task.owner) || '', due:task.due || '', priority:task.priority || '',
+      lane:mzTaskCenterLane_(task, checks), state:taskState_(ctx.db, task, ctx.now.today),
+      source:source && readable_(ctx.db, ctx.user, task.sourceKind, source) ?
+        {kind:task.sourceKind, id:source.id, label:source.name || source.subject || source.serial || source.id} : null
+    };
+  });
+  return {today:ctx.now.today, user:{id:ctx.user.id, unit:ctx.user.unit || '', manager:isManager_(ctx.user),
+    readOnly:ctx.user.role==='leadership'}, rows,
+    units:ctx.db.units.filter(unit=>unit.active!=='no'&&(isManager_(ctx.user)||unit.id===ctx.user.unit))
+      .map(unit=>({id:unit.id,name:unit.name})),
+    assignees:isManager_(ctx.user)?ctx.db.users.filter(user=>user.active==='yes'&&user.role!=='leadership')
+      .map(user=>({id:user.id,name:user.name,unit:user.unit || ''})):[]};
+}
+
+function mazarTaskCenterAssign(input) {
+  return locked_(() => {
+    const ctx = mzStaffContext_(), data = input || {};
+    workflowHubManager_(ctx);
+    const task = getRow_(ctx.db, 'tasks', String(data.id || ''));
+    check_(task && readable_(ctx.db,ctx.user,'tasks',task) && !terminal_(task) &&
+      !['draft','review'].includes(task.state),'state','این وظیفه قابل واگذاری نیست.');
+    check_(task.rev===Number(data.rev),'conflict','وظیفه تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
+    const owner = getRow_(ctx.db, 'users', String(data.owner || ''));
+    check_(owner && owner.active==='yes' && owner.role!=='leadership' &&
+      (owner.unit===task.unit || ['admin','expert','manager'].includes(owner.role)),
+      'access','مسئول فعال و مجاز را انتخاب کنید.');
+    if (task.owner===owner.id) return {ok:true,rev:task.rev};
+    const updated = {...task,owner:owner.id,rev:task.rev+1,updated:ctx.now.now,updatedBy:ctx.user.id};
+    batch_(ctx.config,ctx.indexes,[{kind:'tasks',row:updated},{kind:'audit',row:{
+      id:uuid_('AUD'),at:ctx.now.now,by:ctx.user.id,action:'reassignTask',kind:'tasks',record:task.id,
+      detail:{from:task.owner || '',to:owner.id}
+    }}]);
+    return {ok:true,rev:updated.rev};
+  });
 }

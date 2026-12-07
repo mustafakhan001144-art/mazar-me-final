@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fa-AF" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مرکز وظایف و پیگیری</title>
+<style>
+:root{color-scheme:light;--ink:#172e3b;--muted:#48616b;--line:#cfdedc;--green:#006454;--paper:#f3f7f6}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px Bzar,Tahoma,sans-serif}
+header{background:#102e36;color:white;padding:22px max(16px,calc((100vw - 1300px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1,h2,h3,p{margin:0}h1{font-size:25px}h2{font-size:18px}h3{font-size:15px}header a{color:white;white-space:nowrap}main{max-width:1330px;margin:auto;padding:16px}
+button,input,select,textarea{font:inherit;border:1px solid #9aafac;border-radius:8px;padding:8px 11px;background:white;color:var(--ink);min-height:42px}
+button{cursor:pointer}button[aria-pressed=true],.primary{color:white;background:var(--green);border-color:var(--green)}button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:3px solid #2164c2;outline-offset:2px}.bar,.metrics,.tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar{justify-content:space-between;margin-bottom:12px}
+.tabs{margin:12px 0}.metrics button{text-align:start;min-width:132px}.metrics strong{display:block;font-size:23px}
+#status{min-height:22px;color:var(--muted);margin:8px 0}.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.lane{background:#e8f0ee;border:1px solid var(--line);border-radius:11px;padding:9px;min-height:170px}.lane h2{margin-bottom:8px}.lane[data-over=true]{outline:3px solid var(--green)}
+.card{background:white;border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px;overflow-wrap:anywhere}.meta{color:var(--muted);font-size:13px;margin:6px 0}.late{color:#982a22;font-weight:bold}
+.card button{min-height:35px;font-size:14px}.list{display:grid;gap:6px}.list .card{margin:0}.date-group{padding:9px 0}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.day{background:#fff;min-height:85px;padding:5px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere}.day button{max-width:100%;margin:2px 0;font-size:12px;padding:3px;text-align:right}
+dialog{max-width:min(620px,96vw);width:100%;border:1px solid var(--line);border-radius:12px;color:var(--ink)}dialog::backdrop{background:#102e3680}.dialog-body{display:grid;gap:10px}.dialog-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}label{display:grid;gap:4px}textarea{width:100%;min-height:65px}.history{border-inline-start:2px solid var(--line);padding-inline-start:8px}
+@media(max-width:850px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.board,.calendar{grid-template-columns:1fr}header{padding:12px}h1{font-size:20px}main{padding:10px}.day{min-height:42px}}
+</style>
+</head>
+<body>
+<header><h1>مرکز وظایف و پیگیری</h1><a target="_top" href="https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec">داشبورد اصلی</a></header>
+<main>
+<div class="bar"><div class="bar"><label>جست‌وجو<input id="search" type="search" placeholder="وظیفه، مسئول یا مرجع"></label>
+<label>دامنه<select id="scope"><option value="all">همه وظایف مجاز</option><option value="mine">وظایف من</option><option value="unit">وظایف اداره من</option></select></label></div>
+<div class="bar"><button id="create" class="primary" hidden>وظیفۀ جدید</button><button id="refresh">تازه‌سازی</button></div></div>
+<div id="metrics" class="metrics" aria-label="خلاصه وظایف"></div>
+<div id="tabs" class="tabs" aria-label="نمایش وظایف"></div>
+<div id="status" role="status">در حال بارگذاری…</div>
+<section id="content" aria-label="فهرست وظایف"></section>
+</main>
+<dialog id="detail"><div class="dialog-head"><h2 id="detailTitle"></h2><button id="close" type="button" aria-label="بستن گفتگو">بستن</button></div>
+<div id="detailError" role="alert"></div><div id="body" class="dialog-body"></div></dialog>
+<script>
+'use strict';
+const dom=id=>document.getElementById(id);
+const lanes={open:'آمادۀ اجرا',progress:'در جریان',review:'آمادۀ بررسی آمر',closed:'ختم‌شده'};
+const modes={board:'کانبان',list:'فهرست',calendar:'تقویم',timeline:'خط زمانی',workload:'توزیع کار'};
+const kinds={projects:'پروژه',letters:'مکتوب',meetings:'جلسه',decisions:'هدایت',inspections:'بازدید',findings:'یافته'};
+const priorities={urgent:'عاجل',high:'بلند',normal:'عادی',low:'پایین'};
+let data=null, view='board', focus='', calendarMonth='', loading=false, dialogVersion=0;
+function node(tag,text){const el=document.createElement(tag);if(text!=null)el.textContent=text;return el}
+function button(text,run,primary=false){const el=node('button',text);el.type='button';el.onclick=run;if(primary)el.className='primary';return el}
+function label(text,input){const el=node('label',text);el.append(input);return el}
+function input(type){const el=node('input');el.type=type;return el}
+function select(rows,selected,empty){
+  const el=node('select');
+  if(empty){const option=node('option',empty);option.value='';el.append(option)}
+  rows.forEach(row=>{const option=node('option',row.name||row.id);option.value=row.id;el.append(option)});
+  if(selected)el.value=selected;
+  return el;
+}
+function rpc(name,...args){return new Promise((ok,fail)=>{
+  if(!window.google?.script?.run){fail(Error('اتصال به وب‌اپ برقرار نیست.'));return}
+  google.script.run.withSuccessHandler(ok).withFailureHandler(e=>fail(Error(e.message||String(e))))[name](...args);
+})}
+const isOverdue=t=>t.lane!=='closed'&&t.due&&t.due<data.today;
+function scoped(){
+  const q=dom('search').value.trim().toLowerCase(),scope=dom('scope').value;
+  return data.rows.filter(t=>(scope!=='mine'||t.owner===data.user.id)&&(scope!=='unit'||t.unit===data.user.unit)&&
+    (!q||[t.name,t.ownerName,t.unitName,t.id,t.source?.label].join(' ').toLowerCase().includes(q)));
+}
+function filter(key){focus=focus===key?'':key;render()}
+function makeCard(t){
+  const card=node('article');card.className='card';card.append(node('h3',t.name));
+  const owner=node('p',[t.ownerName||'بدون مسئول',t.unitName].filter(Boolean).join(' · '));owner.className='meta';
+  const date=node('p',[t.due||'بدون مهلت',priorities[t.priority]||null,lanes[t.lane]].filter(Boolean).join(' · '));date.className=isOverdue(t)?'meta late':'meta';
+  card.append(owner,date);
+  if(t.source){const source=node('p',kinds[t.source.kind]+' · '+t.source.label);source.className='meta';card.append(source)}
+  card.append(button('باز کردن وظیفه',()=>openTask(t.id)));
+  if(!data.user.readOnly&&['open','progress'].includes(t.lane)){card.draggable=true;card.ondragstart=e=>e.dataTransfer.setData('text/plain',t.id)}
+  return card;
+}
+function list(rows,parent){const section=node('div');section.className='list';rows.forEach(t=>section.append(makeCard(t)));parent.append(section)}
+function board(rows,parent){
+  const section=node('div');section.className='board';
+  Object.entries(lanes).forEach(([key,title])=>{
+    const col=node('section');col.className='lane';const tasks=rows.filter(t=>t.lane===key);col.append(node('h2',title+' · '+tasks.length));
+    if(!data.user.readOnly&&['progress','review'].includes(key)){
+      col.ondragover=e=>{e.preventDefault();col.dataset.over='true'};
+      col.ondragleave=()=>delete col.dataset.over;
+      col.ondrop=e=>{e.preventDefault();delete col.dataset.over;const task=data.rows.find(t=>t.id===e.dataTransfer.getData('text/plain'));
+        if(task&&['open','progress'].includes(task.lane)&&task.lane!==key)openTask(task.id,key)};
+    }
+    tasks.forEach(t=>col.append(makeCard(t)));section.append(col);
+  });
+  parent.append(section);
+}
+function timeline(rows,parent){
+  const groups=new Map();
+  rows.forEach(t=>{const key=t.due||'بدون مهلت';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t)});
+  groups.forEach((tasks,key)=>{const title=node('h2',key);title.className='date-group';parent.append(title);list(tasks,parent)});
+}
+function calendar(rows,parent){
+  const month=input('month');month.value=calendarMonth||data.today.slice(0,7);calendarMonth=month.value;
+  month.onchange=()=>{calendarMonth=month.value;render()};
+  parent.append(label('ماه میلادی',month));
+  const grid=node('div');grid.className='calendar';const parts=calendarMonth.split('-').map(Number);
+  const max=new Date(Date.UTC(parts[0],parts[1],0)).getUTCDate();
+  const start=(new Date(Date.UTC(parts[0],parts[1]-1,1)).getUTCDay()+1)%7;
+  ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].forEach(day=>grid.append(node('h3',day)));
+  for(let i=0;i<start;i++)grid.append(node('span'));
+  for(let day=1;day<=max;day++){
+    const cell=node('div');cell.className='day';cell.append(node('strong',day));
+    rows.filter(t=>t.due===calendarMonth+'-'+String(day).padStart(2,'0')).forEach(t=>cell.append(button(t.name,()=>openTask(t.id))));
+    grid.append(cell);
+  }
+  parent.append(grid);
+}
+function workload(rows,parent){
+  const counts=new Map();
+  rows.filter(t=>t.lane!=='closed').forEach(t=>{const owner=t.owner||'';const entry=counts.get(owner)||{label:t.ownerName||'بدون مسئول',count:0,late:0};entry.count++;if(isOverdue(t))entry.late++;counts.set(owner,entry)});
+  counts.forEach((value,id)=>{const row=button(value.label+' · '+value.count+' باز · '+value.late+' گذشته از مهلت',()=>{focus='owner:'+id;view='list';render()});parent.append(row)});
+}
+function render(){
+  const rows=scoped();
+  dom('metrics').replaceChildren();
+  [['active','وظایف باز',rows.filter(t=>t.lane!=='closed').length],['late','گذشته از مهلت',rows.filter(isOverdue).length],
+   ['review','در انتظار بررسی آمر',rows.filter(t=>t.lane==='review').length]].forEach(([key,title,total])=>{
+    const item=button(title,()=>filter(key));item.prepend(node('strong',total));item.setAttribute('aria-pressed',String(focus===key));dom('metrics').append(item);
+  });
+  dom('tabs').replaceChildren(...Object.entries(modes).map(([key,title])=>{const b=button(title,()=>{view=key;render()});b.setAttribute('aria-pressed',String(view===key));return b}));
+  const visible=rows.filter(t=>!focus||focus==='active'&&t.lane!=='closed'||focus==='late'&&isOverdue(t)||
+    focus==='review'&&t.lane==='review'||focus.startsWith('owner:')&&'owner:'+(t.owner||'')===focus);
+  const content=dom('content');content.replaceChildren();
+  if(focus)content.append(button('پاک کردن فلتر',()=>{focus='';render()}));
+  if(!visible.length){content.append(node('p','وظیفه‌ای در این نما وجود ندارد.'));return}
+  ({board,list,calendar,timeline,workload})[view](visible,content);
+}
+async function load(){
+  if(loading)return;loading=true;
+  dom('status').textContent='در حال بارگذاری…';
+  try{data=await rpc('mazarTaskCenter');dom('create').hidden=data.user.readOnly;render();dom('status').textContent='';}
+  catch(e){dom('status').textContent=e.message}finally{loading=false}
+}
+function dialog(title){
+  dialogVersion++;
+  dom('detailTitle').textContent=title;dom('detailError').textContent='';const body=dom('body');body.replaceChildren();
+  if(!dom('detail').open)dom('detail').showModal();return body;
+}
+function submit(body,title,run){
+  const action=button(title,async()=>{action.disabled=true;dom('detailError').textContent='';
+    try{await run();dom('detail').close();await load()}catch(e){dom('detailError').textContent=e.message}finally{action.disabled=false}
+  },true);body.append(action);
+}
+async function attachments(files){
+  if(files.length>2||[...files].some(file=>file.size>3*1024*1024))throw Error('حداکثر دو فایل، هرکدام تا 3 MB.');
+  return Promise.all([...files].map(file=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));
+    reader.onload=()=>resolve({name:file.name,mime:file.type,base64:String(reader.result).split(',')[1]});reader.readAsDataURL(file);
+  })));
+}
+async function openTask(id,move){
+  const body=dialog('وظیفه'),version=dialogVersion;body.append(node('p','در حال بارگذاری…'));
+  try{
+    const detail=await rpc('mazarStaffTask',id);if(!dom('detail').open||version!==dialogVersion)return;
+    const task=detail.task;dom('detailTitle').textContent=task.name;body.replaceChildren();
+    body.append(node('p',[task.id,task.due||'بدون مهلت'].join(' · ')));
+    if(task.details)body.append(node('p',task.details));
+    detail.history.forEach(row=>{const history=node('p',row.date+' · '+row.summary);history.className='history';body.append(history)});
+    if(detail.readOnly||detail.closed)return;
+    if(task.state==='review'){
+      if(detail.manager){const note=node('textarea'),requestId=crypto.randomUUID();body.append(label('نتیجۀ بررسی آمر',note));
+        submit(body,'ختم و تأیید',()=>rpc('mazarStaffClose',{id,rev:task.rev,note:note.value,requestId}));}
+      return;
+    }
+    if(detail.manager){
+      const owner=select(data.assignees,task.owner,'انتخاب مسئول');
+      body.append(label('مسئول تطبیق',owner));
+      body.append(button('واگذاری',async e=>{const action=e.currentTarget;action.disabled=true;
+        try{await rpc('mazarTaskCenterAssign',{id,rev:task.rev,owner:owner.value});await load();await openTask(id)}
+        catch(err){dom('detailError').textContent=err.message}finally{action.disabled=false}}));
+    }
+    const notes=node('textarea'), proof=input('file'),close=input('checkbox'),requestId=crypto.randomUUID();
+    proof.multiple=true;proof.accept='.pdf,.jpg,.jpeg,.png';close.checked=move==='review';
+    body.append(label('اجراآت یا توضیح',notes),label('شواهد',proof),label('ارسال برای بررسی ختم',close));
+    submit(body,'ثبت اجراآت',async()=>rpc('mazarStaffFollow',{id,rev:task.rev,notes:notes.value,
+      files:await attachments(proof.files),requestClosure:close.checked,requestId}));
+  }catch(e){if(version===dialogVersion){body.replaceChildren();dom('detailError').textContent=e.message}}
+}
+function create(){
+  const body=dialog('وظیفۀ جدید'),name=input('text'),due=input('date'),details=node('textarea');
+  const unit=select(data.units,data.user.unit,'ادارۀ مسئول'),owner=select(data.assignees,'','پیش‌فرض');
+  const priority=select(Object.entries(priorities).map(([id,name])=>({id,name})),'normal');
+  const requestId=crypto.randomUUID();due.min=data.today;
+  body.append(label('عنوان',name),label('اداره',unit),label('مهلت',due),label('اولویت',priority),label('توضیح',details));
+  if(data.user.manager)body.append(label('مسئول تطبیق',owner));
+  submit(body,'ثبت وظیفه',()=>rpc('mazarStaffAddTask',{name:name.value,unit:unit.value,due:due.value,details:details.value,owner:owner.value,priority:priority.value,requestId}));
+}
+dom('close').onclick=()=>dom('detail').close();dom('search').oninput=()=>data&&render();dom('scope').onchange=()=>{focus='';if(data)render()};
+dom('refresh').onclick=load;dom('create').onclick=create;
+load();
+</script>
+</body>
+</html>
