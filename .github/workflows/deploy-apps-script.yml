@@ -3,6 +3,20 @@ name: Deploy Apps Script
 # Manual release only. A push to main must not publish the operational staff system.
 on:
   workflow_dispatch:
+    inputs:
+      action:
+        description: Stage a candidate or switch production to an existing version
+        type: choice
+        options: [candidate, promote]
+        default: candidate
+      expected_live:
+        description: Expected production version
+        type: string
+        required: true
+      target_version:
+        description: Existing version to promote or restore
+        type: string
+        required: false
 
 concurrency:
   group: apps-script-deploy
@@ -13,6 +27,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      RELEASE_ACTION: ${{ inputs.action }}
+      EXPECTED_LIVE: ${{ inputs.expected_live }}
+      TARGET_VERSION: ${{ inputs.target_version }}
       DEPLOYMENT_ID: AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA
     steps:
       - uses: actions/checkout@v4
@@ -33,13 +50,28 @@ jobs:
           fi
           umask 077
           printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
-      - name: Pull live project, overlay release files, update the same web app
+      - name: Verify the production pin and stage or promote
         run: |
           set -euo pipefail
           WORK="$(mktemp -d)"
           cd "$WORK"
           printf '%s\n' "{\"scriptId\":\"${SCRIPT_ID}\",\"rootDir\":\".\"}" > .clasp.json
-          clasp pull
+          [[ "$EXPECTED_LIVE" =~ ^[1-9][0-9]*$ ]]
+          live_version() {
+            clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" '
+              map(select(.deploymentId == $id)) | if length == 1 then .[0].versionNumber else error("Expected one production deployment") end'
+          }
+          current="$(live_version)"
+          [[ "$current" == "$EXPECTED_LIVE" ]]
+          echo "Verified production and rollback version: $current"
+          if [[ "$RELEASE_ACTION" == promote ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$TARGET_VERSION" =~ ^[1-9][0-9]*$ ]]
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V "$TARGET_VERSION" -d "GitHub $GITHUB_SHA"
+            [[ "$(live_version)" == "$TARGET_VERSION" ]]
+            exit 0
+          fi
+          [[ "$RELEASE_ACTION" == candidate && -z "$TARGET_VERSION" ]]
+          clasp pull --versionNumber "$current"
           echo "Pulled files:"
           find . -type f ! -name '.clasp.json' -printf '%P\n' | sort
           test -s appsscript.json
@@ -82,4 +114,5 @@ jobs:
             exit 1
           fi
           clasp push
-          clasp create-deployment --json -i "$DEPLOYMENT_ID" -d "GitHub ${GITHUB_SHA}"
+          clasp create-deployment --json -d "Candidate $GITHUB_SHA"
+          [[ "$(live_version)" == "$current" ]]
