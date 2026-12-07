@@ -990,21 +990,42 @@ function mazarDistrictIntakeRead() {
   })};
 }
 
+function mzDistrictIntakeScope_(ctx,book,key) {
+  check_(/^(0[1-9]|1[0-2])$/.test(key),'district','ناحیۀ معتبر را انتخاب کنید.');
+  const orgId='MZ-NAHIA-'+key;
+  const unit=mazarOrgRows_(book,'MZ_Org_Units').find(row=>row.Org_ID===orgId&&row.Active!=='FALSE');
+  check_(unit,'district','تطبیق این ناحیه نیازمند تکمیل است.');
+  const canonical=getRow_(ctx.db,'units',unit.Canonical_Unit_ID||'U08-'+key);
+  check_(canonical&&canonical.active!=='no'&&canonical.type==='district','district','تطبیق این ناحیه در بانک معلومات نیازمند تکمیل است.');
+  const manager=isManager_(ctx.user);
+  check_(manager||ctx.user.role==='department'&&ctx.user.unit===canonical.id,
+    'access','دسترسی به فورم همین ناحیه برای حساب مجاز لازم است.');
+  return {unit,canonical,manager};
+}
+
+function mazarDistrictIntakeOpen(key) {
+  const ctx=mazarOrgContext_(),book=SpreadsheetApp.openById(ctx.config.book);
+  const scope=mzDistrictIntakeScope_(ctx,book,String(key));
+  const sh=mzDistrictIntakeSheet_(book);
+  check_(sh,'setup','دفتر جواب نواحی هنوز فعال نشده است.');
+  const row=mzDistrictIntakeRows_(sh).filter(r=>r.District_Key===String(key)).pop();
+  const fields=['Version','Response_Status','Source','Issue_Date','Received_Date','Remarks',
+    ...MZ_DISTRICT_RESPONSE_HEADERS_.slice(10,17)];
+  return {district:String(key),name:scope.unit.Name_Dari,manager:scope.manager,
+    row:row?Object.fromEntries(fields.map(field=>[field,row[field]])):{Version:'0'}};
+}
+
 function mazarDistrictIntakeSave(input) {
   return locked_(()=>{
-    const ctx=mazarOrgContext_();mazarOrgManager_(ctx);
-    const d=input||{},key=String(d.District_Key||'');
-    check_(/^(0[1-9]|1[0-2])$/.test(key),'district','ناحیۀ معتبر را انتخاب کنید.');
-    const book=SpreadsheetApp.openById(ctx.config.book),sheet=mzDistrictIntakeSheet_(book);
+    const ctx=mazarOrgContext_(),d=input||{},key=String(d.District_Key||'');
+    const book=SpreadsheetApp.openById(ctx.config.book);
+    const {unit,canonical,manager}=mzDistrictIntakeScope_(ctx,book,key),sheet=mzDistrictIntakeSheet_(book);
     check_(sheet,'setup','ابتدا از بانک معلومات پشتیبان بگیرید و دفتر را فعال کنید.');
-    const unit=mazarOrgSubject_(ctx,book,'MZ-NAHIA-'+key).unit;
-    const canonical=mazarOrgCanonicalUnit_(ctx,unit);
-    check_(canonical.type==='district','district','تطبیق این ناحیه در بانک معلومات نیازمند تکمیل است.');
     const old=mzDistrictIntakeRows_(sheet).filter(row=>row.District_Key===key).pop();
     check_(String(d.Version||'0')===(old?.Version||'0'),'conflict','ثبت تغییر کرده است؛ صفحه را تازه‌سازی کنید.');
     const row={District_Key:key,Org_ID:unit.Org_ID,Canonical_Unit_ID:canonical.id,Version:String(Number(old?.Version||0)+1),
       Previous_ID:old?.Response_ID||'',Response_ID:uuid_('DISTRESP'),Updated_By:ctx.user.id,Updated_At:ctx.now.now,
-      Response_Status:mazarOrgText_(d.Response_Status,80)};
+      Response_Status:manager?mazarOrgText_(d.Response_Status,80):'جواب ثبت شده'};
     check_(['جواب ثبت شده','جواب ثبت نشده','منبع ناقص · نیازمند تکمیل'].includes(row.Response_Status),'status','وضعیت جواب نامعتبر است.');
     ['Source','Issue_Date','Received_Date','Remarks','Letter_ID','Inspection_ID','Evidence_ID']
       .forEach(field=>{row[field]=mazarOrgText_(d[field],field==='Remarks'?3000:240)});
@@ -1014,9 +1035,10 @@ function mazarDistrictIntakeSave(input) {
       check_(!value||/^\d+$/.test(value)&&Number.isSafeInteger(Number(value)),'number','ارقام را به شکل عدد صحیح انگلیسی وارد کنید.');
       row[field]=value;
     });
-    if(row.Letter_ID)mazarOrgCanonicalRecord_(ctx,'letters',row.Letter_ID,canonical.id);
-    const inspections=row.Inspection_ID?mazarOrgCanonicalRecord_(ctx,'inspections',row.Inspection_ID,canonical.id):null;
-    if(row.Evidence_ID)mazarOrgEvidence_(ctx,row.Evidence_ID,canonical.id,inspections?{inspections}:undefined);
+    if(!manager)['Letter_ID','Inspection_ID','Evidence_ID'].forEach(field=>{row[field]=old?.[field]||''});
+    if(manager&&row.Letter_ID)mazarOrgCanonicalRecord_(ctx,'letters',row.Letter_ID,canonical.id);
+    const inspections=manager&&row.Inspection_ID?mazarOrgCanonicalRecord_(ctx,'inspections',row.Inspection_ID,canonical.id):null;
+    if(manager&&row.Evidence_ID)mazarOrgEvidence_(ctx,row.Evidence_ID,canonical.id,inspections?{inspections}:undefined);
     const requests=[];
     workflowHubSheetWrite_(requests,sheet,MZ_DISTRICT_RESPONSE_HEADERS_,[row]);
     workflowHubSheetWrite_(requests,mazarOrgSheet_(book,'MZ_Org_Audit'),MZ_ORG_TABLES_.MZ_Org_Audit,[{

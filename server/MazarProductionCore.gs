@@ -86,6 +86,7 @@ function doGet(event) {
   try {
     if (params.card === '1' && params.kind && params.id) return mzPublicCardPage(String(params.kind), String(params.id));
     if (params.mode === 'public' || params.public === '1' || params.citizen === '1') return out('PublicCitizenForm','نظارت مردمی و ثبت شکایات');
+    if (params.districtIntake) return out('DistrictIntake','فورم رسمی جواب ناحیه');
     if (params.taskCenter === '1') return out('TaskCenter','مرکز وظایف و پیگیری');
     if (params.organization === '1') return out('OrganizationChart','مرکز تشکیلات و ارزیابی اداری');
     if (params.workflow === '1') return mzOfficialPrintWrapOutput_(out('Workflow','گردش‌کار تکمیلی نظارت و ارزیابی'));

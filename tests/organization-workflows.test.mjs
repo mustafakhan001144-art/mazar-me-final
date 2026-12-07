@@ -213,3 +213,18 @@ test('district intake distinguishes zero from blank and treats gaps as verificat
   assert.equal(result.inconsistent,true);
   assert.ok(result.missing.includes('Reported_Violations'));
 });
+
+test('district QR intake requires an active exact-unit account or manager',()=>{
+  const {env,ctx,register,book}=fixture();
+  register.MZ_Org_Units.push({Org_ID:'MZ-NAHIA-02',Name_Dari:'Two',Active:'TRUE'},
+    {Org_ID:'MZ-NAHIA-03',Name_Dari:'Three',Active:'TRUE'});
+  ctx.db.units.push({id:'U08-02',type:'district',active:'yes'},{id:'U08-03',type:'district',active:'yes'});
+  ctx.user.role='department';ctx.user.unit='U08-02';
+  assert.equal(env.mzDistrictIntakeScope_(ctx,book,'02').canonical.id,'U08-02');
+  assert.throws(()=>env.mzDistrictIntakeScope_(ctx,book,'03'),{code:'access'});
+  assert.throws(()=>env.mzDistrictIntakeScope_(ctx,book,'13'),{code:'district'});
+  ctx.user.role='admin';
+  assert.equal(env.mzDistrictIntakeScope_(ctx,book,'03').manager,true);
+  ctx.db.units.at(-1).active='no';
+  assert.throws(()=>env.mzDistrictIntakeScope_(ctx,book,'03'),{code:'district'});
+});
