@@ -1,0 +1,145 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../server/MazarOrganization.gs', import.meta.url), 'utf8');
+const workflows = readFileSync(new URL('../server/WorkflowHubServer.gs', import.meta.url), 'utf8');
+
+function fixture() {
+  const unit = {Org_ID:'O',Canonical_Unit_ID:'U',Name_Dari:'Unit',Responsibilities_JSON:'[]'};
+  const employee = {Employee_ID:'E',Position_ID:'P',Org_ID:'O',Email:'worker@example.test'};
+  const position = {Position_ID:'P',Org_ID:'O',Responsibilities:'Shared position duty'};
+  const register = {
+    MZ_Org_Units:[unit],
+    MZ_Org_Employees:[employee],
+    MZ_Org_Positions:[position],
+    MZ_Org_Indicators:['employee','department'].flatMap(type=>[{
+      Indicator_ID:type+'-1',Target_Type:type,Active:'TRUE',Approval_Status:'approved',Weight_Pct:'60'
+    },{
+      Indicator_ID:type+'-2',Target_Type:type,Active:'TRUE',Approval_Status:'approved',Weight_Pct:'40'
+    }]),
+    MZ_Org_Evaluations:[],
+    MZ_Org_Evaluation_Scores:[],
+    MZ_Org_Audit:[],
+    MZ_Org_Responsibility_Links:[
+      {Record_ID:'R1',Responsibility_ID:'Q1',Org_ID:'O',Official_Wording:'Unit duty',Required_Data:'Monthly report',Status:'recorded'},
+      {Record_ID:'R2',Responsibility_ID:'Q2',Org_ID:'O',Employee_ID:'E',Required_Data:'Employee log',Status:'incomplete'}
+    ]
+  };
+  const tables = Object.keys(register);
+  const sheets = tables.map((name,id)=>({getName:()=>name,getSheetId:()=>id}));
+  const book = {getSheetByName:name=>sheets[tables.indexOf(name)]};
+  const ctx = {config:{book:'test'},now:{now:'2026-12-07T12:00:00Z',today:'2026-12-07'},
+    user:{id:'manager',role:'admin',active:'yes'},db:{
+      units:[{id:'U',active:'yes'}],
+      users:[{id:'manager',active:'yes'},{id:'worker',unit:'U',email:employee.Email,active:'yes'}],
+      projects:[{id:'project',unit:'U',state:'open'},{id:'foreign',unit:'X',state:'open'}],
+      letters:[{id:'letter',unit:'U',state:'open'},{id:'draft',unit:'U',state:'draft'}],
+      files:[{id:'proof',kind:'inspections',record:'visit',driveId:'file'},
+        {id:'other-proof',kind:'inspections',record:'foreign-visit',driveId:'file'},
+        {id:'manager-proof',kind:'inspections',record:'manager-visit',driveId:'file'}],
+      inspections:[{id:'visit',project:'project',unit:'U',owner:'worker',state:'open',date:'2026-12-01'},
+        {id:'foreign-visit',unit:'X',state:'open',date:'2026-12-01'},
+        {id:'manager-visit',unit:'U',owner:'manager',state:'open',date:'2026-12-01'}],
+      findings:[],tasks:[]
+    }};
+  let seq=0;
+  const batches=[];
+  const env = vm.createContext({
+    SpreadsheetApp:{openById:()=>book}, locked_:callback=>callback(),
+    check_:(value,code,message)=>{if(!value)throw Object.assign(new Error(message),{code});},
+    isManager_:user=>user.role==='admin', getRow_:(db,kind,id)=>db[kind]?.find(r=>r.id===id),
+    readable_:(_db,user,_kind,row)=>!row.private||user.role==='admin',
+    writable_:(_db,user)=>['admin','expert'].includes(user.role),
+    parseDate_:date=>/^\d{4}-\d\d-\d\d$/.test(date)?date:'',
+    uuid_:prefix=>prefix+'-'+(++seq),
+    digest_:value=>createHash('sha256').update(value).digest('hex'),
+    terminal_:row=>row.state==='verified', taskState_:(_db,row)=>row.state,
+    mzStaffEnvironment_:(_ctx,changes)=>({changes}), batch_:(_config,_indexes,changes)=>batches.push(changes),
+    mutation_:(e,db,_user,command)=>{
+      const row={id:command.kind+'-'+(++seq),state:'open',...command.data};
+      db[command.kind].push(row);
+      e.changes.push({row,kind:command.kind});
+      if(command.kind==='findings')db.tasks.push({id:'task-'+seq,unit:row.unit,sourceKind:'findings',sourceId:row.id,state:'open'});
+      return {row};
+    }
+  });
+  vm.runInContext(workflows+'\n'+source,env);
+  env.workflowHubContext_=()=>ctx;
+  env.mazarOrgRows_=(_book,name)=>register[name];
+  env.mazarOrgSheet_=(_book,name)=>book.getSheetByName(name);
+  env.mazarOrgColumns_=(_sheet,headers)=>headers.includes('Evaluation_ID')&&headers.includes('Evaluator_ID')?
+    [...headers,'Employee_ID']:headers;
+  env.mazarOrgLinkRows_=()=>register.MZ_Org_Responsibility_Links;
+  const headers=vm.runInContext('MZ_ORG_TABLES_',env);
+  env.Sheets={Spreadsheets:{batchUpdate:({requests})=>{
+    batches.push(requests);
+    requests.forEach(request=>{
+      const write=request.appendCells||request.updateCells;
+      const name=tables[write.sheetId??write.start.sheetId];
+      const columns=name==='MZ_Org_Evaluations'?[...headers[name],'Employee_ID']:headers[name];
+      write.rows.forEach((record,i)=>{
+        const row=Object.fromEntries(columns.map((key,j)=>[key,record.values[j]?.userEnteredValue?.stringValue||'']));
+        const index=write.start?write.start.rowIndex-1+i:register[name].length;
+        register[name][index]={...row,_row:index+2};
+      });
+    });
+  }}};
+  return {env,ctx,unit,register,batches,book};
+}
+
+test('generated responsibility form inherits only the selected scope and freezes its canonical submission',()=>{
+  const {env,ctx,batches}=fixture();
+  const target={orgId:'O',employeeId:'E'};
+  const template=env.mazarOrgResponsibilityTemplate(target);
+  assert.equal(template.questions.length,3);
+  assert.equal(template.questions[1].status,'incomplete');
+  assert.equal(env.mazarOrgResponsibilityTemplate({orgId:'O'}).questions.length,1);
+  const request={requestId:'request-001',target,revision:template.revision,date:'2026-12-02',projectId:'project',letterId:'letter',
+    answers:template.questions.map(q=>({id:q.id,note:'Checked',status:'confirmed'}))};
+  assert.throws(()=>env.mazarOrgSubmitResponsibilityForm({...request,projectId:'foreign'}),{code:'link'});
+  assert.throws(()=>env.mazarOrgSubmitResponsibilityForm({...request,revision:'old'}),{code:'conflict'});
+  const saved=env.mazarOrgSubmitResponsibilityForm(request);
+  assert.equal(ctx.db.inspections.at(-1).snapshot.orgForm.letter,'letter');
+  assert.equal(ctx.db.inspections.at(-1).snapshot.orgForm.target.employeeId,'E');
+  assert.equal(env.mazarOrgSubmitResponsibilityForm(request).id,saved.id);
+  assert.throws(()=>env.mazarOrgSubmitResponsibilityForm({...request,date:'2026-12-03'}),{code:'conflict'});
+  assert.equal(batches.length,1);
+});
+
+test('canonical relations reject wrong units, draft records and mismatched attachment parents',()=>{
+  const {env,ctx,unit,book}=fixture();
+  assert.doesNotThrow(()=>env.mazarOrgLinkValues_(ctx,book,unit,{Letter_ID:'letter',Project_ID:'project',Inspection_ID:'visit',Evidence_ID:'proof'}));
+  assert.throws(()=>env.mazarOrgLinkValues_(ctx,book,unit,{Letter_ID:'draft'}),{code:'link'});
+  assert.throws(()=>env.mazarOrgLinkValues_(ctx,book,unit,{Project_ID:'foreign'}),{code:'link'});
+  assert.throws(()=>env.mazarOrgLinkValues_(ctx,book,unit,{Inspection_ID:'manager-visit',Evidence_ID:'proof'}),{code:'evidence'});
+});
+
+test('employee and department scores require attributable evidence and corrections reuse their canonical task',()=>{
+  const {env,ctx,register,batches}=fixture();
+  const draft={orgId:'O',employeeId:'E',from:'2026-12-01',to:'2026-12-05',
+    scores:[{indicatorId:'employee-1',score:'50',evidence:'proof',finding:'Gap',action:'Correct',dueDate:'2026-12-10'},
+      {indicatorId:'employee-2',score:'0',evidence:'proof'}]};
+  assert.throws(()=>env.mazarOrgSaveEvaluation({...draft,scores:[{...draft.scores[0],evidence:'manager-proof'}]}),{code:'evidence'});
+  assert.throws(()=>env.mazarOrgSaveEvaluation({...draft,to:'2026-11-01'}),{code:'date'});
+  assert.equal(batches.length,0);
+  const saved=env.mazarOrgSaveEvaluation(draft);
+  assert.equal(saved.score,'30.00');
+  assert.equal(register.MZ_Org_Evaluations[0].Employee_ID,'E');
+  assert.equal(batches[0].length,3);
+  assert.throws(()=>env.mazarOrgIssueCorrection(saved.id,'employee-1','worker'),{code:'action'});
+  ctx.db.files[0].driveId='';
+  assert.throws(()=>env.mazarOrgApproveEvaluation(saved.id),{code:'evidence'});
+  ctx.db.files[0].driveId='file';
+  assert.equal(env.mazarOrgApproveEvaluation(saved.id).score,'30.00');
+  const correction=env.mazarOrgIssueCorrection(saved.id,'employee-1','worker');
+  assert.equal(env.mazarOrgIssueCorrection(saved.id,'employee-1','worker').taskId,correction.taskId);
+  assert.equal(ctx.db.tasks.length,1);
+  ctx.db.tasks[0].state='verified';
+  assert.equal(env.mazarOrgEvaluationCorrections(saved.id)[0].state,'verified');
+  const department=env.mazarOrgSaveEvaluation({...draft,employeeId:'',scores:[
+    {indicatorId:'department-1',score:100,evidence:'manager-proof'},{indicatorId:'department-2',score:50,evidence:'proof'}]});
+  assert.equal(department.score,'80.00');
+});
