@@ -86,6 +86,7 @@ function doGet(event) {
   try {
     if (params.card === '1' && params.kind && params.id) return mzPublicCardPage(String(params.kind), String(params.id));
     if (params.mode === 'public' || params.public === '1' || params.citizen === '1') return out('PublicCitizenForm','نظارت مردمی و ثبت شکایات');
+    if (params.taskCenter === '1') return out('TaskCenter','مرکز وظایف و پیگیری');
     if (params.organization === '1') return out('OrganizationChart','مرکز تشکیلات و ارزیابی اداری');
     if (params.workflow === '1') return mzOfficialPrintWrapOutput_(out('Workflow','گردش‌کار تکمیلی نظارت و ارزیابی'));
     if (params.section05 === '1') return mzOfficialPrintWrapOutput_(HtmlService.createHtmlOutput(section05Page_())).setTitle('بخش ۰۵ — مکاتیب و اسناد');
@@ -95,7 +96,14 @@ function doGet(event) {
         .setTitle(english ? 'Mazar M&E' : 'نظارت و ارزیابی شاروالی مزارشریف')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
-    return mzOfficialPrintWrapOutput_(out('UnifiedCenter','مرکز عملیات نظارت و ارزیابی'));
+    const center = out('UnifiedCenter','مرکز عملیات نظارت و ارزیابی');
+    center.append('<script>(function(){function link(){var nav=document.querySelector("#app nav.nav");'+
+      'if(!nav||nav.querySelector("[data-task-center]"))return;var a=document.createElement("a");'+
+      'a.setAttribute("data-task-center","1");a.target="_top";a.className="btn secondary";'+
+      'a.href='+JSON.stringify(ScriptApp.getService().getUrl()+'?taskCenter=1')+';'+
+      'a.textContent="مرکز وظایف";nav.appendChild(a)}link();'+
+      'new MutationObserver(link).observe(document.body,{childList:true,subtree:true})})();</script>');
+    return mzOfficialPrintWrapOutput_(center);
   } catch (err) {
     console.error(err);
     const msg = 'صفحه بارگذاری نشد. مدیر سیستم می‌تواند گزارش اجرا را بررسی کند.';

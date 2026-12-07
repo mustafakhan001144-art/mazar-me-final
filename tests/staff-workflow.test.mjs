@@ -252,3 +252,29 @@ test('the daily bar shows the task list after bootstrap',()=>{
   assert.match(u,/mazarStaffBootstrap/);
   assert.match(u,/staffPreviewAdd/);
 });
+
+test('task center shows canonical records, keeps protected source details private and derives progress',()=>{
+ const {env,db}=install();
+ db.tasks.push({id:'t1',state:'open',sourceKind:'projects',sourceId:'p1',unit:'u1'},{id:'draft',state:'draft'});
+ db.checks.push({task:'t1',stage:'progress'});
+ assert.equal(env.mazarTaskCenter().rows[0].lane,'progress');
+ assert.equal(env.mazarTaskCenter().rows[0].source.id,'p1');
+ env.readable_=(_db,_user,kind)=>kind!=='projects';
+ const rows=env.mazarTaskCenter().rows;
+ assert.equal(rows.length,1);assert.equal(rows[0].source,null);
+});
+
+test('canonical task reassignment requires manager, valid revision and active eligible assignee',()=>{
+ const {env,db,ctx,requests}=install('admin');
+ db.tasks.push({id:'t',rev:3,state:'open',owner:'old',unit:'u1',sourceKind:'findings',sourceId:'f'});
+ db.users.push({id:'foreign',role:'department',active:'yes',unit:'elsewhere'});
+ assert.throws(()=>env.mazarTaskCenterAssign({id:'t',rev:2,owner:'e1'}),{code:'conflict'});
+ assert.throws(()=>env.mazarTaskCenterAssign({id:'t',rev:3,owner:'foreign'}),{code:'access'});
+ assert.equal(env.mazarTaskCenterAssign({id:'t',rev:3,owner:'e1'}).rev,4);
+ const changes=requests[0][0].changes;
+ assert.equal(changes[0].row.sourceId,'f');assert.equal(changes[0].row.owner,'e1');
+ assert.equal(changes[1].row.action,'reassignTask');
+ ctx.user.role='expert';
+ assert.throws(()=>env.mazarTaskCenterAssign({id:'t',rev:3,owner:'e1'}));
+ assert.equal(requests.length,1);
+});
