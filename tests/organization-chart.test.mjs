@@ -70,3 +70,5 @@ test('existing M&E shell links to the separate organizational module without rep
  assert.match(org,/Filled_Count:''/);assert.match(org,/makeCopy\('Mazar M&E — 1405 import/);
  for(const token of ['mazarOrg1405Preview','mazarOrg1405Import','employeeProfile','positionProfile','نیازمند تکمیل','بست خالی'])assert.ok(page.includes(token),token);
  });
+
+test('original manifest and progressive responsibility links are present',()=>{const c=vm.createContext({});vm.runInContext(org,c);const qr=vm.runInContext('MZ_ORG_QR_SOURCE_',c);assert.equal(qr.length,18);assert.equal(new Set(qr.map(r=>r[0])).size,18);assert.equal(vm.runInContext('MZ_ORG_LEGAL_DUTIES_.length',c),13);for(const name of ['mazarOrgSetupLinks','mazarOrgSaveLink','mazarOrgProfileLinks','mazarOrgQRManifest'])assert.ok(org.includes('function '+name));for(const name of ['showResponsibilityLinks','responsibilityForm','showQRManifest'])assert.ok(page.includes('function '+name));});
