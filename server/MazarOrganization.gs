@@ -14,6 +14,7 @@ const MZ_ORG_TABLES_ = Object.freeze({
 const MZ_ORG_EXTENSIONS_ = {
   MZ_Org_Units: ['Canonical_Unit_ID'],
   MZ_Org_Evaluations: ['Employee_ID'],
+  MZ_Org_Employees: ['Supervisor_Employee_ID','Verification_Status'],
   MZ_Org_Responsibility_Links: ['Project_ID','Inspection_ID','Finding_ID']
 };
 function mazarOrgColumns_(sheet, headers) {
@@ -177,6 +178,7 @@ function mazarOrgGetData() {
   }
   data.extensionReady=mazarOrgColumns_(book.getSheetByName('MZ_Org_Units'),MZ_ORG_TABLES_.MZ_Org_Units).includes('Canonical_Unit_ID')
     && mazarOrgColumns_(book.getSheetByName('MZ_Org_Evaluations'),MZ_ORG_TABLES_.MZ_Org_Evaluations).includes('Employee_ID');
+  data.reportingReady=mazarOrgColumns_(book.getSheetByName('MZ_Org_Employees'),MZ_ORG_TABLES_.MZ_Org_Employees).includes('Supervisor_Employee_ID');
   data.canonicalUnits=isManager_(ctx.user)?ctx.db.units.filter(r=>r.active!=='no').map(r=>({id:r.id,name:r.name})):[];
   return data;
 }
@@ -218,8 +220,12 @@ function mazarOrgSavePosition(input) {
     const id=mazarOrgText_(d.id,80)||uuid_('POS'),org=mazarOrgText_(d.orgId,80),title=mazarOrgText_(d.titleDari,160);
     check_(title&&mazarOrgRows_(book,'MZ_Org_Units').some(x=>x.Org_ID===org),'required','واحد و عنوان بست را انتخاب کنید.');
     const old=rows.find(x=>x.Position_ID===id),now=ctx.now.now;
+    check_(!old || old.Status!=='archived'&&old.Org_ID===org,'unit','برای انتقال کارمند، واحد و بست را در مشخصات کارمند تغییر دهید.');
+    check_(d.status!=='archived'||old?.Status==='archived','state','برای آرشیف از عملیات بست استفاده کنید.');
     check_(!rows.some(x=>x.Position_ID!==id&&x.Org_ID===org&&x.Title_Dari===title&&x.Status!=='archived'),'duplicate','بست مشابه ثبت شده است.');
-    const parent=mazarOrgText_(d.reportsTo,80);let cursor=parent,seen=new Set([id]);while(cursor){check_(!seen.has(cursor),'cycle','حلقه گزارش‌دهی');seen.add(cursor);const p=rows.find(x=>x.Position_ID===cursor);check_(p,'parent','بست مافوق پیدا نشد.');cursor=p.Reports_To_Position_ID;}
+    const parent=mazarOrgText_(d.reportsTo,80);let cursor=parent,seen=new Set([id]);while(cursor){check_(!seen.has(cursor),'cycle','حلقه گزارش‌دهی');seen.add(cursor);const p=rows.find(x=>x.Position_ID===cursor&&x.Status!=='archived');check_(p,'parent','بست مافوق پیدا نشد.');cursor=p.Reports_To_Position_ID;}
+    const assigned=mazarOrgRows_(book,'MZ_Org_Employees').some(e=>e.Position_ID===id&&mazarOrgEmployeeActive_(e));
+    check_(d.verificationStatus!=='vacant'||!assigned,'vacancy','بستی که کارمند ثبت‌شده دارد قابل ثبت به عنوان خالی نیست.');
     check_(d.verificationStatus!=='vacant'||(d.filledCount!==''&&d.filledCount!=null&&Number(d.filledCount)===0&&String(d.responsibilities||'').trim()),'vacancy','برای بست خالی، تعداد صفر و مرجع تأیید را درج کنید.');
     const row={Position_ID:id,Org_ID:org,Title_Dari:title,Title_English:mazarOrgText_(d.titleEnglish,160),Grade:mazarOrgText_(d.grade,50),
       Approved_Count:String(Math.max(0,Number(d.approvedCount)||0)),Filled_Count:d.filledCount===''||d.filledCount==null?'':String(Math.max(0,Number(d.filledCount)||0)),
@@ -230,21 +236,105 @@ function mazarOrgSavePosition(input) {
     mazarOrgAudit_(book,ctx,old?'update':'create','position',id,{org:org,title:title});return {ok:true,id:id};
   });
 }
+function mazarOrgEmployeeActive_(row) {
+  return !['archived','inactive','retired','terminated'].includes(String(row.Employment_Status||'').toLowerCase());
+}
+
+function mazarOrgValidateSupervisor_(employees, employeeId, supervisorId) {
+  const active=new Map(employees.filter(mazarOrgEmployeeActive_).map(row=>[row.Employee_ID,row]));
+  const seen=new Set([employeeId]);
+  let next=supervisorId;
+  while(next){
+    check_(!seen.has(next),'cycle','رابطۀ تعیین‌شده حلقۀ نظارت ایجاد می‌کند.');
+    seen.add(next);
+    const supervisor=active.get(next);
+    check_(supervisor,'supervisor','مسئول مستقیم فعال یافت نشد.');
+    next=supervisor.Supervisor_Employee_ID;
+  }
+}
+
 function mazarOrgSaveEmployee(input) {
   return locked_(function(){
-    const ctx=mazarOrgContext_();mazarOrgManager_(ctx);const book=SpreadsheetApp.openById(ctx.config.book),sh=mazarOrgSheet_(book,'MZ_Org_Employees'),rows=mazarOrgRows_(book,'MZ_Org_Employees'),d=input||{};
-    const id=mazarOrgText_(d.id,80)||uuid_('EMP'),org=mazarOrgText_(d.orgId,80),name=mazarOrgText_(d.name,160);
-    check_(name&&mazarOrgRows_(book,'MZ_Org_Units').some(x=>x.Org_ID===org),'required','نام کارمند و واحد اداری را انتخاب کنید.');
-    const pos=mazarOrgText_(d.positionId,80);check_(!pos||mazarOrgRows_(book,'MZ_Org_Positions').some(x=>x.Position_ID===pos&&x.Org_ID===org),'position','بست انتخاب‌شده پیدا نشد یا مربوط به واحد دیگری است.');
-    const old=rows.find(x=>x.Employee_ID===id),now=ctx.now.now;
-    const row={Employee_ID:id,Position_ID:pos,Org_ID:org,Full_Name:name,Title_Dari:mazarOrgText_(d.titleDari,160),Phone:mazarOrgText_(d.phone,50),Email:mazarOrgText_(d.email,160),
-      Appointment_Number:mazarOrgText_(d.appointmentNumber,100),Appointment_Date:mazarOrgText_(d.appointmentDate,30),Grade:mazarOrgText_(d.grade,50),
-      Employment_Status:mazarOrgText_(d.status,40)||'active',Job_Description:mazarOrgText_(d.jobDescription,3000),Notes:mazarOrgText_(d.notes,1500),
-      Revision:String(old?Number(old.Revision||0)+1:1),Created_At:old?old.Created_At:now,Created_By:old?old.Created_By:ctx.user.id,Updated_At:now,Updated_By:ctx.user.id};
-    const vals=MZ_ORG_TABLES_.MZ_Org_Employees.map(h=>mazarOrgCell_(row[h]));if(old)sh.getRange(old._row,1,1,vals.length).setValues([vals]);else sh.getRange(sh.getLastRow()+1,1,1,vals.length).setValues([vals]);
-    mazarOrgAudit_(book,ctx,old?'update':'create','employee',id,{org:org,name:name});return {ok:true,id:id};
+    const ctx=mazarOrgContext_();mazarOrgManager_(ctx);
+    const book=SpreadsheetApp.openById(ctx.config.book), sh=mazarOrgSheet_(book,'MZ_Org_Employees');
+    const rows=mazarOrgRows_(book,'MZ_Org_Employees'), d=input||{};
+    const headers=mazarOrgColumns_(sh,MZ_ORG_TABLES_.MZ_Org_Employees);
+    const old=d.id&&rows.find(row=>row.Employee_ID===d.id);
+    check_(!d.id||old&&old.Employment_Status!=='archived','employee','کارمند قابل ویرایش یافت نشد.');
+    if(old&&d.revision!=null)check_(String(d.revision)===old.Revision,'conflict','ثبت تغییر کرده است؛ دوباره باز کنید.');
+    const id=old?.Employee_ID||uuid_('EMP'),org=mazarOrgText_(d.orgId,80),name=mazarOrgText_(d.name,160);
+    check_(name&&mazarOrgRows_(book,'MZ_Org_Units').some(unit=>unit.Org_ID===org&&unit.Active!=='FALSE'),
+      'required','نام کارمند و واحد فعال را انتخاب کنید.');
+    const pos=mazarOrgText_(d.positionId,80);
+    const position=pos&&mazarOrgRows_(book,'MZ_Org_Positions').find(row=>row.Position_ID===pos&&row.Org_ID===org&&row.Status!=='archived');
+    check_((!!old&&!old.Position_ID&&old.Org_ID===org&&!pos)||position,'position','بست فعال مربوط به همین واحد لازم است.');
+    const supervisor=mazarOrgText_(d.supervisorId??old?.Supervisor_Employee_ID,80);
+    const verification=mazarOrgText_(d.verificationStatus??old?.Verification_Status,40)||'incomplete';
+    check_(['incomplete','awaiting_verification','verified'].includes(verification),'input','وضعیت تثبیت نامعتبر است.');
+    if(d.supervisorId!=null||d.verificationStatus!=null)check_(headers.includes('Supervisor_Employee_ID'),'setup','ابتدا دفتر گزارش‌دهی را ارتقا دهید.');
+    mazarOrgValidateSupervisor_(rows,id,supervisor);
+    const email=mazarOrgText_(d.email,160),appointment=mazarOrgText_(d.appointmentNumber,100);
+    const norm=value=>String(value||'').trim().toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ');
+    check_(!rows.some(row=>row.Employee_ID!==id&&(
+      email&&norm(row.Email)===norm(email)||appointment&&norm(row.Appointment_Number)===norm(appointment)||
+      mazarOrgEmployeeActive_(row)&&row.Org_ID===org&&row.Position_ID===pos&&norm(row.Full_Name)===norm(name)
+    )),'duplicate','ثبت مشابه با نام، ایمیل یا شمارۀ تقرر موجود است.');
+    const status=mazarOrgText_(d.status,40)||old?.Employment_Status||'active';
+    check_(status!=='archived','state','برای آرشیف از عملیات کارمند استفاده کنید.');
+    if(!mazarOrgEmployeeActive_({Employment_Status:status}))check_(!rows.some(row=>mazarOrgEmployeeActive_(row)&&
+      row.Supervisor_Employee_ID===id),'supervisor','مسئول مستقیم کارمندان تابع را ابتدا تغییر دهید.');
+    const now=ctx.now.now,row={Employee_ID:id,Position_ID:pos,Org_ID:org,Full_Name:name,
+      Title_Dari:mazarOrgText_(d.titleDari,160),Phone:mazarOrgText_(d.phone,50),Email:email,Appointment_Number:appointment,
+      Appointment_Date:mazarOrgText_(d.appointmentDate,30),Grade:mazarOrgText_(d.grade,50)||position?.Grade||'',
+      Employment_Status:status,Job_Description:mazarOrgText_(d.jobDescription,3000),Notes:mazarOrgText_(d.notes,1500),
+      Supervisor_Employee_ID:supervisor,Verification_Status:verification,Revision:String(old?Number(old.Revision||0)+1:1),
+      Created_At:old?.Created_At||now,Created_By:old?.Created_By||ctx.user.id,Updated_At:now,Updated_By:ctx.user.id};
+    const previous=old?{org:old.Org_ID,position:old.Position_ID,supervisor:old.Supervisor_Employee_ID||''}:null;
+    const moved=old&&(old.Org_ID!==org||old.Position_ID!==pos);
+    const requests=[];
+    workflowHubSheetWrite_(requests,sh,headers,[row],old?old._row-1:undefined);
+    if(position?.Verification_Status==='vacant'&&mazarOrgEmployeeActive_(row)){
+      workflowHubSheetWrite_(requests,mazarOrgSheet_(book,'MZ_Org_Positions'),MZ_ORG_TABLES_.MZ_Org_Positions,[{
+        ...position,Verification_Status:'awaiting_verification',Filled_Count:'',Revision:String(Number(position.Revision||0)+1),
+        Updated_At:now,Updated_By:ctx.user.id
+      }],position._row-1);
+    }
+    workflowHubSheetWrite_(requests,mazarOrgSheet_(book,'MZ_Org_Audit'),MZ_ORG_TABLES_.MZ_Org_Audit,[{
+      Audit_ID:uuid_('ORGAUD'),Timestamp:now,Actor_ID:ctx.user.id,Action:moved?'transfer':old?'update':'create',
+      Record_Type:'employee',Record_ID:id,Details_JSON:JSON.stringify({before:previous,after:{org,position:pos,supervisor}})
+    }]);
+    Sheets.Spreadsheets.batchUpdate({requests},ctx.config.book);
+    return {ok:true,id};
   });
 }
+
+function mazarOrgArchivePersonRecord(kind,id,revision) {
+  return locked_(function(){
+    const ctx=mazarOrgContext_();mazarOrgManager_(ctx);
+    check_(['employee','position'].includes(kind),'input','نوع ثبت نامعتبر است.');
+    const book=SpreadsheetApp.openById(ctx.config.book), employees=mazarOrgRows_(book,'MZ_Org_Employees');
+    const positions=mazarOrgRows_(book,'MZ_Org_Positions'), employee=kind==='employee';
+    const name=employee?'MZ_Org_Employees':'MZ_Org_Positions';
+    const row=(employee?employees:positions).find(r=>r[employee?'Employee_ID':'Position_ID']===id);
+    check_(row&&row.Revision===String(revision),'conflict','ثبت تغییر کرده است؛ دوباره باز کنید.');
+    check_(employee?!employees.some(e=>mazarOrgEmployeeActive_(e)&&e.Supervisor_Employee_ID===id):
+      !employees.some(e=>mazarOrgEmployeeActive_(e)&&e.Position_ID===id)&&
+      !positions.some(p=>p.Status!=='archived'&&p.Reports_To_Position_ID===id),
+      'relationship','ابتدا کارمندان یا بست‌های وابسته را منتقل کنید.');
+    const sheet=mazarOrgSheet_(book,name), headers=mazarOrgColumns_(sheet,MZ_ORG_TABLES_[name]);
+    const next={...row,[employee?'Employment_Status':'Status']:'archived',Revision:String(Number(row.Revision||0)+1),
+      Updated_At:ctx.now.now,Updated_By:ctx.user.id};
+    const requests=[];
+    workflowHubSheetWrite_(requests,sheet,headers,[next],row._row-1);
+    workflowHubSheetWrite_(requests,mazarOrgSheet_(book,'MZ_Org_Audit'),MZ_ORG_TABLES_.MZ_Org_Audit,[{
+      Audit_ID:uuid_('ORGAUD'),Timestamp:ctx.now.now,Actor_ID:ctx.user.id,Action:'archive',
+      Record_Type:kind,Record_ID:id,Details_JSON:'{}'
+    }]);
+    Sheets.Spreadsheets.batchUpdate({requests},ctx.config.book);
+    return {ok:true,id};
+  });
+}
+
 function mazarOrgSaveIndicator(input) {
   return locked_(function(){
     const ctx=mazarOrgContext_();mazarOrgManager_(ctx);const book=SpreadsheetApp.openById(ctx.config.book),sh=mazarOrgSheet_(book,'MZ_Org_Indicators'),rows=mazarOrgRows_(book,'MZ_Org_Indicators'),d=input||{};
@@ -370,7 +460,7 @@ function mazarOrgApproveEvaluation(id) {
     const book=SpreadsheetApp.openById(ctx.config.book),sh=mazarOrgSheet_(book,'MZ_Org_Evaluations');
     const ev=mazarOrgRows_(book,'MZ_Org_Evaluations').find(x=>x.Evaluation_ID===String(id));
     check_(ev&&ev.Status==='draft','state','فقط ارزیابی پیش‌نویس قابل تأیید است.');
-    const subject=mazarOrgSubject_(ctx,book,ev.Org_ID,'',ev.Employee_ID),type=mazarOrgEvaluationType_(subject);
+    const subject=mazarOrgSubject_(ctx,book,ev.Org_ID,'',ev.Employee_ID,true),type=mazarOrgEvaluationType_(subject);
     const indicators=mazarOrgEvaluationPolicy_(book,type);
     check_(indicators.every(ind=>ind.Approval_Status==='approved'),'policy','شاخص‌های این ارزیابی هنوز تصویب نشده‌اند.');
     const scores=mazarOrgRows_(book,'MZ_Org_Evaluation_Scores').filter(x=>x.Evaluation_ID===String(id)&&x.Score_Pct!=='');
@@ -402,6 +492,9 @@ function mazarOrgArchiveUnit(id) {
     check_(row&&row.Org_ID!=='MZ-MUNI','missing','واحد پیدا نشد یا واحد مادر قابل آرشیف نیست.');
     const children=mazarOrgRows_(book,'MZ_Org_Units').some(x=>x.Parent_ID===row.Org_ID&&x.Active==='TRUE');
     check_(!children,'children','ابتدا واحدهای فرزند را منتقل یا آرشیف کنید.');
+    check_(!mazarOrgRows_(book,'MZ_Org_Employees').some(e=>e.Org_ID===id&&mazarOrgEmployeeActive_(e))&&
+      !mazarOrgRows_(book,'MZ_Org_Positions').some(p=>p.Org_ID===id&&p.Status!=='archived'),
+      'relationship','ابتدا بست‌ها و کارمندان وابسته را منتقل یا آرشیف کنید.');
     sh.getRange(row._row,16).setValue('FALSE');sh.getRange(row._row,17).setValue(String(Number(row.Revision||0)+1));sh.getRange(row._row,20).setValue(ctx.now.now);sh.getRange(row._row,21).setValue(ctx.user.id);
     mazarOrgAudit_(book,ctx,'archive','unit',id,{});return {ok:true};
   });
@@ -499,14 +592,14 @@ function mazarOrgSaveLink(input) {
 }
 function mazarOrgLegalSource(){const c=mazarOrgContext_();mazarOrgManager_(c);return {title:'مشاور حقوقی و شرعی',grade:3,source:'بست رتبه سوم.pdf، صفحه 1 — قرائت اولیه از تصویر، نیازمند بررسی',duties:MZ_ORG_LEGAL_DUTIES_};}
 
-function mazarOrgSubject_(ctx, book, orgId, positionId, employeeId) {
-  const unit=mazarOrgRows_(book,'MZ_Org_Units').find(r=>r.Org_ID===orgId&&r.Active!=='FALSE');
+function mazarOrgSubject_(ctx, book, orgId, positionId, employeeId, historical) {
+  const unit=mazarOrgRows_(book,'MZ_Org_Units').find(r=>r.Org_ID===orgId&&(historical||r.Active!=='FALSE'));
   check_(unit,'unit','واحد فعال مورد نظر یافت نشد.');
   const department=String(ctx.user.role).toLowerCase()==='department';
   check_(!department || (unit.Canonical_Unit_ID||unit.Org_ID)===ctx.user.unit,'access','دسترسی به این واحد محدود است.');
-  const employee=employeeId&&mazarOrgRows_(book,'MZ_Org_Employees').find(r=>r.Employee_ID===employeeId&&r.Org_ID===orgId);
+  const employee=employeeId&&mazarOrgRows_(book,'MZ_Org_Employees').find(r=>r.Employee_ID===employeeId&&(historical||r.Org_ID===orgId&&mazarOrgEmployeeActive_(r)));
   check_(!employeeId||employee&&(!positionId||employee.Position_ID===positionId),'employee','کارمند مربوط این واحد و بست نیست.');
-  const selected=positionId||employee?.Position_ID;
+  const selected=positionId||(!historical&&employee?.Position_ID);
   const position=selected&&mazarOrgRows_(book,'MZ_Org_Positions').find(r=>r.Position_ID===selected&&r.Org_ID===orgId);
   check_(!selected||position,'position','بست مربوط این واحد نیست.');
   return {unit, position, employee};
@@ -655,7 +748,7 @@ function mazarOrgIssueCorrection(evaluationId, indicatorId, assignee) {
     check_(ev,'action','ارزیابی تأییدشده لازم است.');
     const score=mazarOrgRows_(book,'MZ_Org_Evaluation_Scores').find(r=>r.Evaluation_ID===evaluationId&&r.Indicator_ID===indicatorId);
     check_(score&&score.Finding&&score.Corrective_Action&&score.Due_Date,'action','یافته، اقدام اصلاحی و مهلت لازم است.');
-    const subject=mazarOrgSubject_(ctx,book,ev.Org_ID,'',ev.Employee_ID);
+    const subject=mazarOrgSubject_(ctx,book,ev.Org_ID,'',ev.Employee_ID,true);
     const unit=mazarOrgCanonicalUnit_(ctx,subject.unit),key=evaluationId+':'+indicatorId;
     const findTask=finding=>ctx.db.tasks.find(t=>t.sourceKind==='findings'&&t.sourceId===finding.id&&!terminal_(t))||
       ctx.db.tasks.find(t=>t.sourceKind==='findings'&&t.sourceId===finding.id);
@@ -708,7 +801,7 @@ function mazarOrgEvaluationCorrections(id) {
   const ctx=mazarOrgContext_(),book=SpreadsheetApp.openById(ctx.config.book);
   const ev=mazarOrgRows_(book,'MZ_Org_Evaluations').find(e=>e.Evaluation_ID===id);
   check_(ev,'missing','ارزیابی یافت نشد.');
-  mazarOrgSubject_(ctx,book,ev.Org_ID,'',ev.Employee_ID);
+  mazarOrgSubject_(ctx,book,ev.Org_ID,'',ev.Employee_ID,true);
   const tasks=ctx.db.tasks.filter(t=>t.sourceKind==='findings'&&readable_(ctx.db,ctx.user,'tasks',t));
   const byFinding=new Map();
   tasks.forEach(task=>{

@@ -171,3 +171,35 @@ test('completion dashboard requires manager access and distinguishes missing nam
   ctx.user.role='expert';
   assert.throws(()=>env.mazarOrgCompletion(),{code:'access'});
 });
+
+test('official and operational charts place personnel under independent reporting lines',()=>{
+  const page=readFileSync(new URL('../OrganizationChart.html',import.meta.url),'utf8');
+  const env=vm.createContext({});
+  vm.runInContext(page.slice(page.indexOf('function orgChartForest('),page.indexOf('function chartLabel(')),env);
+  const units=[{Org_ID:'A'},{Org_ID:'B',Parent_ID:'A'}];
+  const posts=[{Position_ID:'P',Org_ID:'A'},{Position_ID:'Q',Org_ID:'B',Reports_To_Position_ID:'P'}];
+  const people=[{Employee_ID:'X',Org_ID:'A',Position_ID:'P'},
+    {Employee_ID:'Y',Org_ID:'B',Position_ID:'Q',Supervisor_Employee_ID:'X'}];
+  const parent=(tree,key)=>{
+    for(const node of tree){
+      if(node.children.some(child=>child.key===key))return node.key;
+      const found=parent(node.children,key);
+      if(found)return found;
+    }
+  };
+  assert.equal(parent(env.orgChartForest(units,posts,people,'official'),'position:Q'),'position:P');
+  assert.equal(parent(env.orgChartForest(units,posts,people,'official'),'employee:Y'),'position:Q');
+  assert.equal(parent(env.orgChartForest(units,posts,people,'operational'),'employee:Y'),'employee:X');
+  people[0].Supervisor_Employee_ID='Y';
+  assert.equal(parent(env.orgChartForest(units,posts,people,'operational'),'employee:Y'),'unit:B');
+});
+
+test('supervisor writes reject self-reporting, circular reporting and missing managers',()=>{
+  const {env}=fixture();
+  const staff=[{Employee_ID:'E',Supervisor_Employee_ID:'F'},{Employee_ID:'F'}];
+  assert.doesNotThrow(()=>env.mazarOrgValidateSupervisor_(staff,'NEW','E'));
+  assert.throws(()=>env.mazarOrgValidateSupervisor_(staff,'F','E'),{code:'cycle'});
+  assert.throws(()=>env.mazarOrgValidateSupervisor_(staff,'E','E'),{code:'cycle'});
+  staff[1].Employment_Status='archived';
+  assert.throws(()=>env.mazarOrgValidateSupervisor_(staff,'NEW','E'),{code:'supervisor'});
+});
