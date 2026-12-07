@@ -7,7 +7,7 @@ on:
       action:
         description: Stage a candidate or switch production to an existing version
         type: choice
-        options: [candidate, promote]
+        options: [candidate, promote, inspect]
         default: candidate
       expected_live:
         description: Expected production version
@@ -62,14 +62,36 @@ jobs:
               map(select(.deploymentId == $id)) | if length == 1 then .[0].versionNumber else error("Expected one production deployment") end'
           }
           current="$(live_version)"
-          [[ "$current" == "$EXPECTED_LIVE" ]]
-          echo "Verified production and rollback version: $current"
-          if [[ "$RELEASE_ACTION" == promote ]]; then
-            [[ "$GITHUB_REF" == refs/heads/main && "$TARGET_VERSION" =~ ^[1-9][0-9]*$ ]]
-            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V "$TARGET_VERSION" -d "GitHub $GITHUB_SHA"
-            [[ "$(live_version)" == "$TARGET_VERSION" ]]
+          echo "Observed production version: $current"
+          if [[ "$RELEASE_ACTION" == inspect ]]; then
+            [[ "$current" == "$EXPECTED_LIVE" && -z "$TARGET_VERSION" ]]
             exit 0
           fi
+          if [[ "$RELEASE_ACTION" == promote ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$TARGET_VERSION" =~ ^[1-9][0-9]*$ ]]
+            if [[ "$current" == "$TARGET_VERSION" ]]; then
+              echo "Production already points to the requested version."
+              exit 0
+            fi
+            [[ "$current" == "$EXPECTED_LIVE" ]]
+            echo "Verified rollback version: $current"
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V "$TARGET_VERSION" -d "GitHub $GITHUB_SHA"
+            for delay in 1 2 4 8 16; do
+              observed="$(live_version)" || observed=""
+              if [[ "$observed" == "$TARGET_VERSION" ]]; then
+                echo "Verified production version: $observed"
+                exit 0
+              fi
+              if [[ -n "$observed" && "$observed" != "$current" ]]; then
+                echo "::error::Production points to an unexpected version: $observed"
+                exit 1
+              fi
+              sleep "$delay"
+            done
+            echo "::error::Promotion returned, but the live version could not be confirmed."
+            exit 1
+          fi
+          [[ "$current" == "$EXPECTED_LIVE" ]]
           [[ "$RELEASE_ACTION" == candidate && -z "$TARGET_VERSION" ]]
           clasp pull --versionNumber "$current"
           echo "Pulled files:"

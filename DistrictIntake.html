@@ -21,33 +21,62 @@ const fields=[['Source','مرجع یا نمبر سند اصلی',true],['Issue_D
  ['Homes','خانه‌های مسکونی'],['Sanitation_Registered','خانه‌های قید صفایی'],['High_Rises','تعداد بلندمنزل‌ها'],
  ['Taxed_And_Visa','بلندمنزل‌های تکس و ویزه‌شده'],['Reported_Violations','تخلفات ساختمانی گزارش‌شده'],['Remarks','ملاحظات']];
 const form=document.getElementById('form'),status=document.getElementById('msg'),title=document.getElementById('district');
-let saved=null;
+let saved=null, pending=false, sending=false;
+const storageKey=()=>saved?.draftKey?'mazar-district-draft-'+saved.draftKey:'';
+function readDraft(){
+  try{return JSON.parse(sessionStorage.getItem(storageKey())||'null')}catch(_){return null}
+}
+function persist(values){
+  try{sessionStorage.setItem(storageKey(),JSON.stringify({version:saved.row.Version,values}));return true}
+  catch(_){return false}
+}
+function discard(){
+  try{sessionStorage.removeItem(storageKey())}catch(_){}
+  pending=false;
+}
 function rpc(name,value){return new Promise((ok,fail)=>google.script.run.withSuccessHandler(ok)
   .withFailureHandler(e=>fail(new Error(e.message||String(e))))[name](value))}
 function draw(){
   title.textContent=saved.name;
   form.replaceChildren();
+  const draft=readDraft(),restorable=draft&&draft.version===saved.row.Version;
+  if(draft&&!restorable)status.textContent='نسخۀ دفتر تغییر کرده است. اطلاعات پیش‌نویس به‌صورت خودکار جایگزین نمی‌شود.';
+  if(restorable)status.textContent='پیش‌نویس این تب بازیابی شد.';
   const help=document.createElement('p');help.className='wide';
   help.textContent='تاریخ را مطابق سند اصلی درج کنید. خانۀ فاقد رقم را خالی بگذارید. این معلومات به عنوان گزارش مرجع ذخیره می‌شود.';
   form.append(help);
   fields.forEach(([key,label,required],index)=>{
     const wrapper=document.createElement('label'),input=document.createElement(key==='Remarks'?'textarea':'input');
     const text=document.createElement('span');text.textContent=label+(required?' *':'');wrapper.append(text,input);
-    input.name=key;input.required=Boolean(required);input.value=saved.row[key]??'';
+    input.name=key;input.required=Boolean(required);input.value=(restorable?draft.values[key]:saved.row[key])??'';
     if(index>=3&&index<=9){input.inputMode='numeric';input.pattern='[0-9]+'}
     if(key==='Remarks'||key==='Source')wrapper.className='wide';
     form.append(wrapper);
   });
-  const button=document.createElement('button');button.textContent='ثبت نسخۀ جواب';form.append(button);form.hidden=false;
+  const button=document.createElement('button');button.textContent='ثبت نسخۀ جواب';
+  const keep=document.createElement('button');keep.type='button';keep.textContent='ذخیرۀ پیش‌نویس در همین تب';
+  keep.onclick=()=>{status.textContent=persist(Object.fromEntries(new FormData(form)))?'پیش‌نویس در همین تب ذخیره شد.':'ذخیرۀ محلی در این مرورگر در دسترس نیست.'};
+  const clear=document.createElement('button');clear.type='button';clear.textContent='حذف پیش‌نویس';
+  clear.onclick=()=>{discard();draw();status.textContent='پیش‌نویس حذف شد.'};
+  form.append(button,keep,clear);form.hidden=false;
 }
 form.addEventListener('submit',async e=>{
-  e.preventDefault();const button=form.querySelector('button');button.disabled=true;status.textContent='در حال ثبت…';
+  e.preventDefault();if(sending)return;
   const values=Object.fromEntries(new FormData(form));
+  if(!navigator.onLine){
+    pending=persist(values);
+    status.textContent=pending?'پیش‌نویس ذخیره شد؛ پس از وصل‌شدن انترنت، ثبت را تأیید کنید.':'آفلاین است و ذخیرۀ محلی در دسترس نیست.';
+    return;
+  }
+  sending=true;const button=form.querySelector('button');button.disabled=true;status.textContent='در حال ثبت…';
   try{
     const reply=await rpc('mazarDistrictIntakeSave',{...values,District_Key:saved.district,Version:saved.row.Version,Response_Status:'جواب ثبت شده'});
-    saved.row={...values,Version:reply.version};
+    saved.row={...values,Version:reply.version};discard();
     status.textContent='جواب ثبت شد · '+reply.id;
-  }catch(err){status.textContent=err.message}finally{button.disabled=false}
+  }catch(err){status.textContent=err.message}finally{sending=false;button.disabled=false}
+});
+window.addEventListener('online',()=>{
+  if(pending)status.textContent='اتصال برقرار شد. برای ارسال پیش‌نویس، ثبت نسخۀ جواب را بزنید.';
 });
 if(window.google?.script?.url){
   google.script.url.getLocation(async location=>{

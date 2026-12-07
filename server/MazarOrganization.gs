@@ -973,8 +973,22 @@ function mzDistrictSourceFlags_(row) {
     missing:fields.filter(key=>!known(key)), sanitation, tax, licensing,
     inconsistent:sanitation<0||tax<0,
     evidenceMissing:!row.Evidence_ID,
-    independentInspectionRecorded:!!row.Inspection_ID
+    independentInspectionRecorded:!!row.Inspection_ID,
+    checks:mzDistrictVerificationChecklist_(row,{sanitation,tax,licensing})
   };
+}
+
+function mzDistrictVerificationChecklist_(row,gaps) {
+  const hints=[];
+  if(row.Response_Status==='جواب ثبت نشده')return [{
+    key:'receipt',text:'تاریخ دریافت رسمی و مهلت مکتوب را تثبیت کنید و جواب را از مرجع بخواهید.'
+  }];
+  if(!row.Evidence_ID)hints.push({key:'evidence',text:'فهرست امضاشده، تاریخ قطع گزارش و شمارۀ اسناد مؤید را مطالبه کنید.'});
+  if(gaps.sanitation!==null&&gaps.sanitation!==0)hints.push({key:'sanitation',text:'فهرست خانه‌ها و حساب‌های قید صفایی را به تفکیک گذر تطبیق دهید.'});
+  if(gaps.tax!==null&&gaps.tax!==0)hints.push({key:'tax',text:'شناسه بلندمنزل‌ها را با دفاتر تکس و ویزه و نمونۀ ساحوی تطبیق دهید.'});
+  if(gaps.licensing!==null&&gaps.licensing!==0)hints.push({key:'licensing',text:'دکاکین فعال را با ثبت جوازها تطبیق دهید و تفاوت دورۀ آماری را روشن کنید.'});
+  if(Number(row.Reported_Violations||0)>0)hints.push({key:'violations',text:'فهرست قضایا، نقشه یا جواز و گزارش بازدید را برای هر مورد گزارش‌شده بررسی کنید.'});
+  return hints;
 }
 
 function mazarDistrictIntakeRead() {
@@ -1012,6 +1026,7 @@ function mazarDistrictIntakeOpen(key) {
   const fields=['Version','Response_Status','Source','Issue_Date','Received_Date','Remarks',
     ...MZ_DISTRICT_RESPONSE_HEADERS_.slice(10,17)];
   return {district:String(key),name:scope.unit.Name_Dari,manager:scope.manager,
+    draftKey:digest_(ctx.config.book+'/'+ctx.user.id+'/'+String(key)).slice(0,32),
     row:row?Object.fromEntries(fields.map(field=>[field,row[field]])):{Version:'0'}};
 }
 
