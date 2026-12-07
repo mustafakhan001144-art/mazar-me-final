@@ -97,6 +97,9 @@ jobs:
           }
           cp "$GITHUB_WORKSPACE/UnifiedCenter.html" ./UnifiedCenter.html
           cp "$GITHUB_WORKSPACE/TaskCenter.html" ./TaskCenter.html
+          if [[ -f "$GITHUB_WORKSPACE/DistrictIntake.html" ]]; then
+            cp "$GITHUB_WORKSPACE/DistrictIntake.html" ./DistrictIntake.html
+          fi
           cp "$GITHUB_WORKSPACE/OrganizationChart.html" ./OrganizationChart.html
           cp "$GITHUB_WORKSPACE/Workflow.html" ./Workflow.html
           overlay "$GITHUB_WORKSPACE/StaffWorkflow.gs" StaffWorkflow

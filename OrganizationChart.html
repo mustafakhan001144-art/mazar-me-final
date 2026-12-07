@@ -187,12 +187,64 @@ function renderChart(){
     btn('اندازۀ صفحه',function(){zoom(Math.min(1,wrap.clientWidth/Math.max(1,tree.scrollWidth)))},'secondary'),
     btn('چاپ A4',function(){printChart('A4')},'secondary'),btn('چاپ A3',function(){printChart('A3')},'secondary')]);
   if(manager())tools.append(
-    btn('QR های صادر شده',showQRManifest,'secondary'),btn('تکمیل معلومات',showOrgCompletion,'secondary'),
+    btn('QR های صادر شده',showQRManifest,'secondary'),btn('تکمیل معلومات',showOrgCompletion,'secondary'),btn('جواب نواحی',showDistrictIntake,'secondary'),
     btn('ورود تشکیل 1405',import1405,'secondary'),btn('افزودن واحد',function(){unitForm(null)}));
   if(manager()&&!D.reportingReady)tools.append(btn('پشتیبان و ارتقای دفتر گزارش‌دهی',async function(){
     try{await api('mazarOrgSetupRegister');await load()}catch(e){toast(e.message,true)}
   },'secondary'));
   panel.append(el('h2',{text:'چارت تشکیلاتی شاروالی مزارشریف'}),tools,wrap);content.replaceChildren(panel);draw();
+}
+
+var districtFields=[
+  ['Issue_Date','تاریخ صدور استعلام'],['Received_Date','تاریخ دریافت جواب استعلام'],
+  ['Shops','تعداد دکاکین'],['Licenses_Q1_Q2_1405','جوازهای ربع اول و دوم 1405'],
+  ['Homes','خانه‌های مسکونی'],['Sanitation_Registered','خانه‌های قید صفایی'],
+  ['High_Rises','بلندمنزل‌ها'],['Taxed_And_Visa','بلندمنزل‌های تکس و ویزه‌شده'],
+  ['Reported_Violations','ساختمان‌های دارای تخلف گزارش‌شده'],
+  ['Source','مرجع یا نمبر سند اصلی'],['Remarks','ملاحظات'],
+  ['Letter_ID','شناسه مکتوب'],['Inspection_ID','شناسه بازدید مستقل'],['Evidence_ID','شناسه شاهد']
+];
+async function showDistrictIntake(){
+  try{
+    var result=await api('mazarDistrictIntakeRead'),box=el('div',{class:'table-wrap'});
+    var buttons=[btn('بستن',closeDialog,'secondary')];
+    if(!result.ready)buttons.unshift(btn('ایجاد دفتر با پشتیبان',async function(){
+      try{await api('mazarDistrictIntakeSetup');await showDistrictIntake()}catch(err){toast(err.message,true)}
+    }));
+    var body=el('tbody'),table=el('table',{},[el('thead',{},[el('tr',{},
+      ['ناحیه','وضعیت جواب','بررسی اولیه','بازدید مستقل','عملیات'].map(function(col){return el('th',{text:col})}))]),body]);
+    result.rows.forEach(function(row){
+      var a=row.analysis,flag=a.inconsistent?'ناسازگاری آماری · درخواست توضیح':
+        (a.missing.length?'معلومات ناقص · '+a.missing.length+' فیلد':'ارقام گزارش‌شده تکمیل است');
+      var action=el('td');
+      if(result.ready)action.append(btn('مشاهده و ثبت',function(){editDistrictIntake(row)},'secondary'));
+      body.append(el('tr',{},['ناحیه '+Number(row.District_Key),row.Response_Status,flag,
+        a.independentInspectionRecorded?'بازدید مرتبط ثبت شده':'نیازمند راستی‌آزمایی']
+        .map(function(text){return el('td',{text:text})}).concat([action])));
+    });
+    box.append(table);showDialog('دفتر جواب و راستی‌آزمایی نواحی',box,buttons);
+  }catch(err){toast(err.message,true)}
+}
+function editDistrictIntake(row){
+  var form=el('form',{class:'form-grid'}),states=['جواب ثبت شده','جواب ثبت نشده','منبع ناقص · نیازمند تکمیل'];
+  var status=states.includes(row.Response_Status)?row.Response_Status:states[2];
+  form.append(field('وضعیت جواب','Response_Status',status,'select',states.map(function(value){return {value:value,label:value}})));
+  districtFields.forEach(function(item){form.append(field(item[1],item[0],row[item[0]],item[0]==='Remarks'?'textarea':undefined))});
+  var a=row.analysis,notice=el('p',{class:'notice',text:[
+    a.sanitation===null?'ثبت صفایی نیازمند تکمیل':'اختلاف گزارش‌شدۀ صفایی: '+a.sanitation,
+    a.tax===null?'تکس و ویزه نیازمند تکمیل':'اختلاف گزارش‌شدۀ تکس و ویزه: '+a.tax,
+    a.evidenceMissing?'مرجع شاهد ثبت نشده':'مرجع شاهد ثبت شده'
+  ].join(' · ')});
+  var error=el('p',{role:'alert'}),box=el('div',{},[notice,form,error]);
+  var save=btn('ثبت نسخه جدید',function(){form.requestSubmit()});
+  form.addEventListener('submit',async function(e){
+    e.preventDefault();save.disabled=true;error.textContent='';
+    var payload={District_Key:row.District_Key,Version:row.Version,Response_Status:formValue(form,'Response_Status')};
+    districtFields.forEach(function(item){payload[item[0]]=formValue(form,item[0])});
+    try{await api('mazarDistrictIntakeSave',payload);await showDistrictIntake()}
+    catch(err){error.textContent=err.message}finally{save.disabled=false}
+  });
+  showDialog('ثبت جواب ناحیه '+Number(row.District_Key),box,[save,btn('بازگشت',showDistrictIntake,'secondary')]);
 }
 async function showOrgCompletion(){
   try{
