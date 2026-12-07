@@ -472,8 +472,13 @@ function workflowHubCanCompleteForm_(ctx, form) {
 // The form register, audit and canonical records share the same Sheets transaction.
 function workflowHubFormWrite_(book, requests, name, rows, start) {
   if (!rows.length) return;
-  const sheetId = workflowHubSheet_(book, name).getSheetId();
-  const contents = rows.map(row => ({ values: WORKFLOW_HUB_SHEETS_[name].map(key => {
+  workflowHubSheetWrite_(requests,workflowHubSheet_(book,name),WORKFLOW_HUB_SHEETS_[name],rows,start);
+}
+
+function workflowHubSheetWrite_(requests, sheet, headers, rows, start) {
+  if (!rows.length) return;
+  const sheetId = sheet.getSheetId();
+  const contents = rows.map(row => ({ values: headers.map(key => {
     const value = row[key];
     if (value == null || value === '') return {};
     return { userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: String(value) } };

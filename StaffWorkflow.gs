@@ -895,7 +895,7 @@ function mazarStaffClose(input) {
     const note=workflowHubText_(data.note,1200);check_(note,'required','نتیجه بررسی آمر لازم است.');
     const changes=[],env=mzStaffEnvironment_(ctx,changes);
     const source=task.sourceKind==='findings'&&getRow_(ctx.db,'findings',task.sourceId);
-    if(!replay&&source&&!terminal_(source)&&source.snapshot?.staffInstructionKey){
+    if(!replay&&source&&!terminal_(source)&&(source.snapshot?.staffInstructionKey||source.snapshot?.orgCorrection)){
       // The manager reviews the proposed finding and correction evidence together.
       // Preserve canonical approval checks; stage and audit entry into review first.
       const reviewed={...source,state:'review',rev:source.rev+1,updated:ctx.now.now,updatedBy:ctx.user.id};
