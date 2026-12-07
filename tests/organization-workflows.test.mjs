@@ -157,3 +157,17 @@ test('organization browser RPC preserves every positional argument',async()=>{
   await env.api('mazarOrgIssueCorrection','evaluation','indicator','assignee');
   assert.deepEqual(calls,[['unit','position','employee'],['evaluation','indicator','assignee']]);
 });
+
+test('completion dashboard requires manager access and distinguishes missing names from unknown staffing',()=>{
+  const {env,ctx,unit}=fixture();
+  const row=env.mazarOrgCompletionRows_([unit],
+    [{Position_ID:'P',Org_ID:'O',Approved_Count:'3'}, {Position_ID:'Q',Org_ID:'O',Approved_Count:''}],
+    [{Employee_ID:'E',Position_ID:'P',Org_ID:'O',Job_Description:'Recorded'}],
+    [{Org_ID:'O',Official_Wording:'Duty',Required_Data:'Report'}],ctx.db.units)[0];
+  assert.equal(row.missingEmployees,2);
+  assert.equal(row.unknownStaffing,true);
+  assert.equal(row.missingResponsibilities,2);
+  assert.equal(row.missingDocuments,1);
+  ctx.user.role='expert';
+  assert.throws(()=>env.mazarOrgCompletion(),{code:'access'});
+});

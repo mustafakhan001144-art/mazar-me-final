@@ -421,7 +421,7 @@ function mazarOrg1405Plan_(units,positions){
  out.push({id,parent,type,name,title,grade,count,page,unitAction:conflict?'conflict':old?'retain':'add',positionAction:conflict?'conflict':existing?'retain':'add',positionId:pid,existingName:old?old.Name_Dari:'',existingParent:old?old.Parent_ID:''});});return out;
 }
 function mazarOrg1405Preview(){const ctx=mazarOrgContext_();mazarOrgManager_(ctx);const b=SpreadsheetApp.openById(ctx.config.book);return mazarOrg1405Plan_(mazarOrgRows_(b,'MZ_Org_Units'),mazarOrgRows_(b,'MZ_Org_Positions'));}
-function mazarOrg1405Import(){return locked_(function(){const ctx=mazarOrgContext_();mazarOrgManager_(ctx);const b=SpreadsheetApp.openById(ctx.config.book),units=mazarOrgRows_(b,'MZ_Org_Units'),positions=mazarOrgRows_(b,'MZ_Org_Positions'),plan=mazarOrg1405Plan_(units,positions);check_(ctx.config.backups,'setup','پوشه پشتیبان تنظیم نشده است.');const backupId=DriveApp.getFileById(ctx.config.book).makeCopy('Mazar M&E — 1405 import — '+ctx.now.now,DriveApp.getFolderById(ctx.config.backups)).getId();let added=0;const known=new Set(units.map(u=>u.Org_ID));plan.forEach(r=>{if(r.unitAction==='conflict'||!known.has(r.parent))return;const source='تشکیل سال مالی 1405 شاروالی مزارشریف، صفحه '+r.page+'؛ قرائت اولیه، نیازمند بررسی';const meta={Revision:'1',Created_At:ctx.now.now,Created_By:ctx.user.id,Updated_At:ctx.now.now,Updated_By:ctx.user.id};if(r.unitAction==='add'){mazarOrgAppend_(b,'MZ_Org_Units',Object.assign({Org_ID:r.id,Parent_ID:r.parent,Unit_Type:r.type,Name_Dari:r.name,Official_Title:r.title,Legal_Basis:source,Establishment_Status:'approved',Verification_Status:'awaiting_verification',Relationship_Status:'unverified',Active:'TRUE',History_JSON:'[]'},meta));known.add(r.id);mazarOrgAudit_(b,ctx,'import','unit',r.id,{source,backupId});added++;}if(r.positionAction==='add'&&known.has(r.id)){mazarOrgAppend_(b,'MZ_Org_Positions',Object.assign({Position_ID:r.positionId,Org_ID:r.id,Title_Dari:r.title,Grade:String(r.grade),Approved_Count:String(r.count),Filled_Count:'',Status:'incomplete',Verification_Status:'awaiting_verification',Responsibilities:'',},meta));mazarOrgAudit_(b,ctx,'import','position',r.positionId,{source,backupId});added++;}});SpreadsheetApp.flush();return {added,backupId,plan};});}
+function mazarOrg1405Import(){return locked_(function(){const ctx=mazarOrgContext_();mazarOrgManager_(ctx);const b=SpreadsheetApp.openById(ctx.config.book),units=mazarOrgRows_(b,'MZ_Org_Units'),positions=mazarOrgRows_(b,'MZ_Org_Positions'),plan=mazarOrg1405Plan_(units,positions);check_(ctx.config.backups,'setup','پوشه پشتیبان تنظیم نشده است.');const backupId=DriveApp.getFileById(ctx.config.book).makeCopy('Mazar M&E — 1405 import — '+ctx.now.now,DriveApp.getFolderById(ctx.config.backups)).getId();let added=0;const known=new Set(units.map(u=>u.Org_ID));plan.forEach(r=>{if(r.unitAction==='conflict'||!known.has(r.parent))return;const source='تشکیل سال مالی 1405 شاروالی مزارشریف، صفحه '+r.page+'؛ قرائت اولیه، نیازمند بررسی';const meta={Revision:'1',Created_At:ctx.now.now,Created_By:ctx.user.id,Updated_At:ctx.now.now,Updated_By:ctx.user.id};if(r.unitAction==='add'){mazarOrgAppend_(b,'MZ_Org_Units',Object.assign({Org_ID:r.id,Parent_ID:r.parent,Unit_Type:r.type,Name_Dari:r.name,Official_Title:r.title,Legal_Basis:source,Establishment_Status:'approved',Verification_Status:'awaiting_verification',Relationship_Status:'unverified',Active:'TRUE',History_JSON:'[]'},meta));known.add(r.id);mazarOrgAudit_(b,ctx,'import','unit',r.id,{source,backupId});added++;}if(r.positionAction==='add'&&known.has(r.id)){mazarOrgAppend_(b,'MZ_Org_Positions',Object.assign({Position_ID:r.positionId,Org_ID:r.id,Title_Dari:r.title,Grade:String(r.grade),Approved_Count:String(r.count),Filled_Count:'',Status:'incomplete',Verification_Status:'awaiting_verification',Responsibilities:'',},meta));mazarOrgAudit_(b,ctx,'import','position',r.positionId,{source,backupId});added++;}});SpreadsheetApp.flush();added+=mazarOrgImportPageOne_(b,ctx,known,backupId);SpreadsheetApp.flush();return {added,backupId,plan};});}
 
 // Progressive evidence register: QR destinations are immutable; mappings require manager confirmation.
 const MZ_ORG_QR_SOURCE_=[["U01","مدیریت منابع بشری و امور اداری","116w3gEOmtV9qRNU1SFs3SqmfaqaVwl6UKCibX3ZYdLA","MZ-HR"],["U02","مرجع مسئول پلان","1BugbcNbvLgslaiF9qgbCShQMUExC4meXb2uDVGK7B6Q",""],["U03","آرشیف و مراسلات","1QVI8GmblP_D5F5j73T0ItWrQ3x8cdJnchPhEUREpHII","MZ-ARCHIVE"],["U04","دفتر مقام شاروالی","1HVvdua-21V1aeeS6V5naRTvSLxflc8z1Mhoi1JKjgh8","MZ-OFFICE"],["U05","مدیریت انجنیری","1UCKS5CBig80JiwvF9MiORtC_yRCYfbhmKmxDLI62M08",""],["U06","آمریت تدارکات و قراردادها","1xANtuA8eWOu2VZPEKXPQ-sZYTpkAIlgzvoOEfYzsb0A","MZ-PROC"],["U07","مدیریت مالی و محاسبه","1Zb_K2_wLnSOdaukJaC3xASV8DiY_5s0Zpvl6PQxfhgw","MZ-FINANCE"],["U08","مدیریت عمومی عواید","1rjAEcYgU-sw36s_FeSXa8_MJUkGb4xHvSQXOWlFQyj8","MZ-REVENUE"],["U09","املاک و اجاره‌ها","1924kbng41LE6QMyj_8bQpojtzDFNZf3s_hCEUuBte8E",""],["U10","کمیته تکس و ویزه","18_tuuDzSypgAhW2UgYkvZEfvmTDDHSRkRNFsVap2KJY",""],["U11","پلان‌گذاری شهری","1GmNSrYPATcZl9ja9dF5VGrBAhFhnR5WngJUN4CjfFBc","MZ-URBAN-PLANNING"],["U12","آمریت تنظیم مارکیت‌ها","1AfczXRmgqIi9ms3CuUMGzXz3CvQsfCn3s6xUQzNLOYI","MZ-MARKET"],["U13","مدیریت خدمات","1MYp26GlcHNTI5xf3LdAUC8M3DS3jFUePfoCeV0Ro8po","MZ-SERVICES"],["U14","آمریت تنظیف","1HSA8wEjXwHZfh-szewwo8FSwUdXCmnE_kB-flXEUXe0","MZ-CLEAN"],["U15","سرسبزی","1VdUa0XirmMudHreqoSFiMtCDkDLILOtGb6tx4jKP4Vo",""],["U16","مدیریت ترانسپورت","1ST5i4iADtbdRz_ZiCrFM29rwbqLIbEcBCussQoJYAiQ","MZ-TRANSPORT"],["U17","حکومتداری شهری","13foHkZLXkE_ezoZh_PNzhsNVD1si0W3Fw1_JUk6wXzE","MZ-GOV"],["U18","تفتیش داخلی","1ovDWHJgLEc7bKPsncMw3bv7v2Ov5zHgz6v9krwD2qys","MZ-INTERNAL-INSPECTION"]];
@@ -720,4 +720,117 @@ function mazarOrgEvaluationCorrections(id) {
       return {indicatorId:f.snapshot.orgCorrection.indicatorId,findingId:f.id,taskId:task?.id||'',
         state:task?taskState_(ctx.db,task,ctx.now.today):'',due:task?.due||f.due||''};
     });
+}
+
+function mazarOrgCompletionRows_(units, positions, employees, links, canonicalUnits) {
+  const activeUnits = units.filter(unit => unit.Active !== 'FALSE');
+  const unitIds = new Set(activeUnits.map(unit => unit.Org_ID));
+  const canonicalIds = new Set(canonicalUnits.filter(unit => unit.active !== 'no').map(unit => unit.id));
+  const activeEmployees = employees.filter(employee => !['inactive','archived','terminated','retired']
+    .includes(String(employee.Employment_Status || '').toLowerCase()));
+  const documentFields = ['Required_Data','Letter_ID','QR_Code','Format','Frequency','KPI','Verification_Method'];
+  const present = value => Boolean(String(value == null ? '' : value).trim());
+  return activeUnits.map(unit => {
+    const id = unit.Org_ID;
+    const posts = positions.filter(position => position.Org_ID === id && position.Status !== 'archived');
+    const people = activeEmployees.filter(employee => employee.Org_ID === id);
+    const records = links.filter(link => link.Org_ID === id);
+    const announced = posts.filter(post => present(post.Approved_Count) && Number(post.Approved_Count) > 0);
+    const unknownStaffing = !posts.length || announced.length !== posts.length;
+    const missingEmployees = announced.reduce((sum, post) =>
+      sum + Math.max(0, Number(post.Approved_Count) - people.filter(person => person.Position_ID === post.Position_ID).length), 0);
+    const missingResponsibilities = posts.filter(post => !present(post.Responsibilities) &&
+      !records.some(link => link.Position_ID === post.Position_ID && !link.Employee_ID && present(link.Official_Wording))).length +
+      people.filter(person => !present(person.Job_Description) &&
+        !records.some(link => link.Employee_ID === person.Employee_ID && present(link.Official_Wording))).length;
+    const duties = records.filter(link => present(link.Official_Wording) || present(link.Required_Data));
+    const documents = duties.filter(link => documentFields.some(key => !present(link[key]))).length;
+    const relationships = Number(id !== 'MZ-MUNI' && (!unitIds.has(unit.Parent_ID) || unit.Relationship_Status !== 'verified')) +
+      Number(!canonicalIds.has(unit.Canonical_Unit_ID || id)) +
+      people.filter(person => !posts.some(post => post.Position_ID === person.Position_ID)).length;
+    return {id, name:unit.Name_Dari, missingEmployees, unknownStaffing,
+      missingResponsibilities, missingDutyRegister:!posts.length || !duties.length,
+      missingDocuments:documents, missingDocumentRegister:!duties.length, relationships};
+  });
+}
+
+function mazarOrgCompletion() {
+  const ctx = mazarOrgContext_();
+  mazarOrgManager_(ctx);
+  const book = SpreadsheetApp.openById(ctx.config.book);
+  const links = book.getSheetByName('MZ_Org_Responsibility_Links') ? mazarOrgLinkRows_(book) : [];
+  return mazarOrgCompletionRows_(mazarOrgRows_(book,'MZ_Org_Units'), mazarOrgRows_(book,'MZ_Org_Positions'),
+    mazarOrgRows_(book,'MZ_Org_Employees'), links, ctx.db.units);
+}
+
+
+function mazarOrgImportPageOne_(book, ctx, knownUnits, backupId) {
+  const source = 'تشکیل سال مالی 1405 شاروالی مزارشریف، صفحه 1';
+  const legalSource = 'بست رتبه سوم.pdf، صفحه 1';
+  const posts = [
+    ['POS-1405-LEGAL','MZ-MAYOR','مشاور حقوقی و شرعی',3,1],
+    ['POS-1405-INSPECTOR','MZ-INTERNAL-INSPECTION','مفتش',4,2],
+    ['POS-1405-ME-MEMBER','MZ-ME','عضو نظارت و ارزیابی',4,2],
+    ['POS-1405-EXECUTIVE','MZ-DEPUTY','مدیر اجرائیه',5,1],
+    ['POS-1405-HOUSEKEEPER','MZ-DEPUTY','خانه سامان',7,1],
+    ['POS-1405-DRIVER','MZ-DEPUTY','راننده',7,1],
+    ['POS-1405-ATTENDANT','MZ-DEPUTY','امربر',8,1],
+    ['POS-1405-CONTROL-GENERAL','MZ-DEPUTY','مدیر عمومی کنترول و ویزۀ اسناد',4,1],
+    ['POS-1405-CONTROL','MZ-DEPUTY','مدیر کنترول و ویزۀ اسناد',5,1]
+  ];
+  const normalized = value => String(value || '').trim().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/ۀ/g,'ه').replace(/\s+/g,' ');
+  const existing = mazarOrgRows_(book,'MZ_Org_Positions');
+  const audit = mazarOrgSheet_(book,'MZ_Org_Audit');
+  const positions = mazarOrgSheet_(book,'MZ_Org_Positions');
+  const units = mazarOrgRows_(book,'MZ_Org_Units');
+  const meta = {Revision:'1',Created_At:ctx.now.now,Created_By:ctx.user.id,Updated_At:ctx.now.now,Updated_By:ctx.user.id};
+  const requests = [], rows = [], auditRows = [];
+  const registered = (name,id,details) => auditRows.push({Audit_ID:uuid_('ORGAUD'),Timestamp:ctx.now.now,
+    Actor_ID:ctx.user.id,Action:'import',Record_Type:name,Record_ID:id,Details_JSON:JSON.stringify({...details,backupId})});
+  let legal;
+  posts.forEach(([id,org,title,grade,approved]) => {
+    if(!knownUnits.has(org) || units.find(unit=>unit.Org_ID===org)?.Active==='FALSE')return;
+    const prior = existing.find(post=>post.Position_ID===id || post.Org_ID===org && normalized(post.Title_Dari)===normalized(title));
+    if(id==='POS-1405-LEGAL' && (!prior || prior.Org_ID===org))legal = prior?.Position_ID || id;
+    if(prior)return;
+    rows.push({...meta,Position_ID:id,Org_ID:org,Title_Dari:title,Grade:String(grade),Approved_Count:String(approved),
+      Filled_Count:'',Status:'incomplete',Verification_Status:'awaiting_verification',
+      Responsibilities:id==='POS-1405-LEGAL'?MZ_ORG_LEGAL_DUTIES_.join('\n'):''});
+    registered('position',id,{source,jobDescription:id==='POS-1405-LEGAL'?legalSource:''});
+  });
+  workflowHubSheetWrite_(requests,positions,MZ_ORG_TABLES_.MZ_Org_Positions,rows);
+  const links = [];
+  if(legal && book.getSheetByName('MZ_Org_Responsibility_Links')){
+    const inputs = [
+      ['مسودۀ خط مشی، طرزالعمل یا پلان و نظر ثبت‌شده','نظریات مستند دربارۀ مسوده‌های ارجاع‌شده'],
+      ['مسودۀ پالیسی و نظر حقوقی','پالیسی‌های ارجاع‌شده با نظر مکتوب'],
+      ['طرح حکومتداری محلی و یادداشت مشوره','طرح‌های بررسی‌شده'],
+      ['چارچوب تطبیق پالیسی و نظر مشورتی','چارچوب‌های بازبینی‌شده'],
+      ['پروندۀ مسئله و نظر مشورتی','مسائل ارجاع‌شده با پاسخ مستند'],
+      ['مسودۀ مقرره، حکم یا فرمان و مبنای حقوقی','مسوده‌های بررسی‌شده با مرجع حقوقی'],
+      ['پلان یا برنامه و موانع تطبیق','موانع ارجاع‌شده با راهکار مستند'],
+      ['شمارۀ قضیه و نظر مشورتی محرمانه','قضایای ارجاع‌شده با نظر ثبت‌شده'],
+      ['شمارۀ پروندۀ منازعه و سوابق پیگیری','پرونده‌های دارای سند پیگیری'],
+      ['پلان کاری ماهوار، ربعوار و سالانه','پلان‌های تسلیم‌شده در موعد'],
+      ['گزارش فعالیت‌ها و دستاوردها','گزارش‌های تسلیم‌شده در موعد'],
+      ['هدایت کتبی و سند اجراآت','هدایات دارای سند اجرا'],
+      ['صورت‌جلسه یا سوابق مکاتبه','هماهنگی‌های دارای مرجع ثبت‌شده']
+    ];
+    const sheet = mazarOrgLinkSheet_(book), headers = mazarOrgColumns_(sheet,MZ_ORG_LINK_HEADERS_);
+    const prior = mazarOrgLinkRows_(book);
+    MZ_ORG_LEGAL_DUTIES_.forEach((duty,i) => {
+      const id = 'ORGLINK-1405-LEGAL-'+(i+1);
+      if(prior.some(link=>link.Record_ID===id || link.Position_ID===legal && normalized(link.Official_Wording)===normalized(duty)))return;
+      links.push({Record_ID:id,Org_ID:'MZ-MAYOR',Position_ID:legal,Responsibility_ID:'RESP-1405-LEGAL-'+(i+1),
+        Official_Wording:duty,Source:legalSource,Required_Data:inputs[i][0],KPI:inputs[i][1],
+        Format:'پیشنهادی: جدول خلاصه و مرجع سند رسمی',Frequency:i===9||i===10?'ماهوار، ربعوار و سالانه':'پیشنهادی: هنگام ارجاع',
+        Verification_Method:'پیشنهادی: تطبیق شمارۀ ثبت، تاریخ و مرجع با سند اصلی و نتیجۀ ثبت‌شده',
+        Status:'incomplete',Updated_At:ctx.now.now,Updated_By:ctx.user.id});
+      registered('responsibility_link',id,{source:legalSource});
+    });
+    workflowHubSheetWrite_(requests,sheet,headers,links);
+  }
+  workflowHubSheetWrite_(requests,audit,MZ_ORG_TABLES_.MZ_Org_Audit,auditRows);
+  if(requests.length)Sheets.Spreadsheets.batchUpdate({requests},ctx.config.book);
+  return rows.length+links.length;
 }
