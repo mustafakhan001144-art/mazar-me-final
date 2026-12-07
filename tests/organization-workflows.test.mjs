@@ -143,3 +143,17 @@ test('employee and department scores require attributable evidence and correctio
     {indicatorId:'department-1',score:100,evidence:'manager-proof'},{indicatorId:'department-2',score:50,evidence:'proof'}]});
   assert.equal(department.score,'80.00');
 });
+
+test('organization browser RPC preserves every positional argument',async()=>{
+  const page=readFileSync(new URL('../OrganizationChart.html',import.meta.url),'utf8');
+  const calls=[];
+  const run={withSuccessHandler(callback){this.callback=callback;return this;},withFailureHandler(){return this;},
+    mazarOrgProfileLinks(...args){calls.push(args);this.callback({ready:true});},
+    mazarOrgIssueCorrection(...args){calls.push(args);this.callback({id:'task'});}};
+  const google={script:{run}};
+  const env=vm.createContext({window:{google},google});
+  vm.runInContext(page.slice(page.indexOf('function api('),page.indexOf('\nfunction toast(')),env);
+  await env.api('mazarOrgProfileLinks','unit','position','employee');
+  await env.api('mazarOrgIssueCorrection','evaluation','indicator','assignee');
+  assert.deepEqual(calls,[['unit','position','employee'],['evaluation','indicator','assignee']]);
+});
