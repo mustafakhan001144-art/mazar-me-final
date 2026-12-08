@@ -34,6 +34,19 @@ button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-
 .org-print{page:orgChart}@media print{.org-print .org-card{break-inside:avoid;max-width:95%;box-shadow:none}.org-print .org-branches{padding-inline-start:13px}.org-print .org-duty{display:block}.org-print .org-entry{margin:4px 0}.org-print .org-entry:before{inset-inline-start:-13px;width:12px}}
 @media screen{
 .org-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.org-controls select{max-width:100%;min-height:40px}
+.org-filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.org-filters input,.org-filters select{width:100%;min-width:0;min-height:42px}
+.org-actions{margin-top:8px}
+.org-actions summary{cursor:pointer;padding-block:8px}
+.org-path ol{display:flex;flex-wrap:wrap;align-items:center;gap:6px;list-style:none;margin:8px 0 0;padding:0}
+.org-path li{display:flex;align-items:center;gap:6px;max-width:100%;overflow-wrap:anywhere}
+.org-path li+li::before{content:'‹';color:var(--muted)}
+.org-path [aria-current]{font-weight:700}
+@media(max-width:650px){
+  .org-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .org-filters .search{grid-column:1/-1}
+  .org-controls button,.org-path button{min-height:44px}
+}
 .org-chart-wrap{min-height:270px;border:1px solid var(--line);border-radius:14px;overscroll-behavior:contain}
 .org-chart-wrap.org-graph{cursor:grab}.org-chart-wrap.org-panning{cursor:grabbing;user-select:none}
 .org-graph .org-branches{display:flex;align-items:flex-start;justify-content:center;gap:0;list-style:none;padding:26px 0 0;margin:0;border:0;position:relative;width:max-content}
@@ -46,6 +59,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-
 .org-graph .org-entry>.org-branches::before{content:'';position:absolute;top:0;left:50%;height:26px;border-left:2px solid #79939b}
 .org-graph .org-card{width:205px;max-width:none;min-height:78px;text-align:right}
 .org-graph .org-toggle{min-width:32px;min-height:28px;margin:6px 0 0}
+@media(max-width:650px){.org-graph .org-toggle{min-width:44px;min-height:44px}}
 .org-overview{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
 .org-overview canvas{max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--paper);cursor:crosshair;touch-action:manipulation}
 }
@@ -199,6 +213,8 @@ function renderChart(){
   unitFilter.value=chartState.focus;
   var status=el('span',{role:'status',class:'muted'}), map=el('canvas',{width:'180',height:'63','aria-label':'نقشۀ کلی چارت'});
   var overview=el('div',{class:'org-overview'},[map,status]);
+  var pathList=el('ol',{});
+  var pathNav=el('nav',{class:'org-path','aria-label':'مسیر واحد در چارت'},pathList);
   var frame=0, mapScale=1, mapOffsetX=0, mapOffsetY=0;
   function scheduleMap(){
     if(frame)return;
@@ -220,15 +236,35 @@ function renderChart(){
       ctx.strokeRect(mapOffsetX+left*mapScale,mapOffsetY+top*mapScale,wrap.clientWidth*mapScale,wrap.clientHeight*mapScale);
     });
   }
-  function focusedRoots(roots){
-    if(!chartState.focus)return roots;
-    var active=[];
-    function find(nodes){nodes.forEach(function(node){
-      if(node.key==='unit:'+chartState.focus)active.push(node);
-      else find(node.children);
-    });}
-    find(roots);
-    return active;
+  function focusPath(nodes,key){
+    for(var node of nodes){
+      if(node.key===key)return [node];
+      var branch=focusPath(node.children,key);
+      if(branch.length)return [node,...branch];
+    }
+    return [];
+  }
+  function changeFocus(id){
+    chartState.focus=id;
+    unitFilter.value=id;
+    if(id)chartState.collapsed.delete('unit:'+id);
+    draw();
+  }
+  function showPath(path){
+    pathNav.hidden=!path.length;
+    pathList.replaceChildren();
+    if(!path.length)return;
+    function link(title,id){
+      return el('li',{},btn(title,function(){
+        changeFocus(id);unitFilter.focus();
+      },'secondary'));
+    }
+    pathList.append(link('تمام واحدها',''));
+    path.filter(function(node){return node.kind==='unit'}).forEach(function(node){
+      var label=chartLabel(node);
+      pathList.append(node.key==='unit:'+chartState.focus
+        ?el('li',{'aria-current':'location',text:label}):link(label,node.row.Org_ID));
+    });
   }
   function center(){
     var root=tree.querySelector(':scope > .org-entry > .org-card');
@@ -243,7 +279,10 @@ function renderChart(){
     map.hidden=!graph;
     wrap.classList.toggle('org-graph',graph);
     tree.style.zoom=String(chartState.zoom);
-    tree.replaceChildren(...focusedRoots(chartForest()).map(function(node){return renderTreeNode(node,false)}).filter(Boolean));
+    var roots=chartForest(),path=chartState.focus?focusPath(roots,'unit:'+chartState.focus):[];
+    var visibleRoots=chartState.focus?path.slice(-1):roots;
+    showPath(path);
+    tree.replaceChildren(...visibleRoots.map(function(node){return renderTreeNode(node,false)}).filter(Boolean));
     if(!tree.childNodes.length)tree.append(el('li',{class:'empty',text:'موردی یافت نشد.'}));
     status.textContent=Math.round(chartState.zoom*100)+'٪';
     if(graph)center();
@@ -286,16 +325,16 @@ function renderChart(){
   search.addEventListener('input',function(){chartState.query=search.value;draw()});
   mode.addEventListener('change',function(){chartState.mode=mode.value;draw()});
   layout.addEventListener('change',function(){chartState.layout=layout.value;draw()});
-  unitFilter.addEventListener('change',function(){
-    chartState.focus=unitFilter.value;
-    if(chartState.focus)chartState.collapsed.delete('unit:'+chartState.focus);
-    draw();
-  });
-  var tools=el('div',{class:'org-controls'},[search,unitFilter,mode,layout,
+  unitFilter.addEventListener('change',function(){changeFocus(unitFilter.value)});
+  var filters=el('div',{class:'org-filters'},[search,unitFilter,mode,layout]);
+  var tools=el('div',{class:'org-controls'},[
     btn('باز کردن همه',function(){chartState.collapsed.clear();draw()},'secondary'),
     btn('بستن شاخه‌ها',function(){
       function collapse(node){chartState.collapsed.add(node.key);node.children.forEach(collapse)}
-      focusedRoots(chartForest()).forEach(function(node){node.children.forEach(collapse)});chartState.query='';search.value='';draw();
+      var roots=chartForest();
+      if(chartState.focus)roots=focusPath(roots,'unit:'+chartState.focus).slice(-1);
+      roots.forEach(function(node){node.children.forEach(collapse)});
+      chartState.query='';search.value='';draw();
     },'secondary'),btn('−',function(){zoom(chartState.zoom-0.1)},'secondary'),
     btn('+',function(){zoom(chartState.zoom+0.1)},'secondary'),
     btn('اندازۀ صفحه',function(){zoom(1);zoom(Math.min(1,wrap.clientWidth/Math.max(1,tree.scrollWidth)));center()},'secondary'),
@@ -305,13 +344,16 @@ function renderChart(){
     if(control.textContent==='−')control.setAttribute('aria-label','کوچک‌نمایی چارت');
     if(control.textContent==='+')control.setAttribute('aria-label','بزرگ‌نمایی چارت');
   });
-  if(manager())tools.append(
+  var adminTools=el('div',{class:'org-controls'});
+  if(manager())adminTools.append(
     btn('QR های صادر شده',showQRManifest,'secondary'),btn('تکمیل معلومات',showOrgCompletion,'secondary'),btn('جواب نواحی',showDistrictIntake,'secondary'),
     btn('ورود تشکیل 1405',import1405,'secondary'),btn('افزودن واحد',function(){unitForm(null)}));
-  if(manager()&&!D.reportingReady)tools.append(btn('پشتیبان و ارتقای دفتر گزارش‌دهی',async function(){
+  if(manager()&&!D.reportingReady)adminTools.append(btn('پشتیبان و ارتقای دفتر گزارش‌دهی',async function(){
     try{await api('mazarOrgSetupRegister');await load()}catch(e){toast(e.message,true)}
   },'secondary'));
-  panel.append(el('h2',{text:'چارت تشکیلاتی شاروالی مزارشریف'}),tools,wrap,overview);content.replaceChildren(panel);draw();
+  panel.append(el('h2',{text:'چارت تشکیلاتی شاروالی مزارشریف'}),filters,tools,pathNav,wrap,overview);
+  if(adminTools.childElementCount)panel.append(el('details',{class:'org-actions'},[el('summary',{text:'عملیات مدیر چارت'}),adminTools]));
+  content.replaceChildren(panel);draw();
 }
 
 var districtFields=[
