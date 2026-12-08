@@ -74,6 +74,15 @@ function mzAssertCanEdit_(user, kind, row) {
  * Identity is enforced on server RPCs. Page routing always uses the real app shell.
  * IMPORTANT: Do not capture doGet at load-time (file order is unreliable in GAS).
  */
+function mzThemeOutput_(output) {
+  try {
+    output.append(HtmlService.createHtmlOutputFromFile('MunicipalTheme').getContent());
+  } catch (error) {
+    console.warn('Shared municipal theme unavailable', error.message);
+  }
+  return output;
+}
+
 function doGet(event) {
   event = event || {};
   const params = (event.parameter || {});
@@ -86,10 +95,10 @@ function doGet(event) {
   try {
     if (params.card === '1' && params.kind && params.id) return mzPublicCardPage(String(params.kind), String(params.id));
     if (params.mode === 'public' || params.public === '1' || params.citizen === '1') return out('PublicCitizenForm','نظارت مردمی و ثبت شکایات');
-    if (params.districtIntake) return out('DistrictIntake','فورم رسمی جواب ناحیه');
-    if (params.taskCenter === '1') return out('TaskCenter','مرکز وظایف و پیگیری');
-    if (params.organization === '1') return out('OrganizationChart','مرکز تشکیلات و ارزیابی اداری');
-    if (params.workflow === '1') return mzOfficialPrintWrapOutput_(out('Workflow','گردش‌کار تکمیلی نظارت و ارزیابی'));
+    if (params.districtIntake) return mzThemeOutput_(out('DistrictIntake','فورم رسمی جواب ناحیه'));
+    if (params.taskCenter === '1') return mzThemeOutput_(out('TaskCenter','مرکز وظایف و پیگیری'));
+    if (params.organization === '1') return mzThemeOutput_(out('OrganizationChart','مرکز تشکیلات و ارزیابی اداری'));
+    if (params.workflow === '1') return mzOfficialPrintWrapOutput_(mzThemeOutput_(out('Workflow','گردش‌کار تکمیلی نظارت و ارزیابی')));
     if (params.section05 === '1') return mzOfficialPrintWrapOutput_(HtmlService.createHtmlOutput(section05Page_())).setTitle('بخش ۰۵ — مکاتیب و اسناد');
     if (params.index === '1' || params.lang === 'fa' || params.lang === 'en' || params.en === '1') {
       const english = params.lang === 'en' || params.en === '1';
@@ -104,7 +113,7 @@ function doGet(event) {
       'a.href='+JSON.stringify(ScriptApp.getService().getUrl()+'?taskCenter=1')+';'+
       'a.textContent="مرکز وظایف";nav.appendChild(a)}link();'+
       'new MutationObserver(link).observe(document.body,{childList:true,subtree:true})})();</script>');
-    return mzOfficialPrintWrapOutput_(center);
+    return mzOfficialPrintWrapOutput_(mzThemeOutput_(center));
   } catch (err) {
     console.error(err);
     const msg = 'صفحه بارگذاری نشد. مدیر سیستم می‌تواند گزارش اجرا را بررسی کند.';

@@ -262,3 +262,15 @@ test('verification suggestions create one authorized canonical task per response
   ctx.user.role='department';ctx.user.unit='U08-02';
   assert.throws(()=>env.mazarDistrictVerificationTask(request),{code:'access'});
 });
+
+test('shared theme is screen-only and attached to the existing five route outputs',()=>{
+  const theme=readFileSync(new URL('../MunicipalTheme.html',import.meta.url),'utf8');
+  const core=readFileSync(new URL('../server/MazarProductionCore.gs',import.meta.url),'utf8');
+  assert.match(theme,/@media screen/);
+  assert.match(theme,/@media print/);
+  for(const name of ['DistrictIntake','TaskCenter','OrganizationChart','Workflow']){
+    assert.ok(core.includes("mzThemeOutput_(out('"+name+"'"),name);
+  }
+  assert.ok(core.includes('mzThemeOutput_(center)'));
+  new vm.Script(theme.match(/<script>([\s\S]*?)<\/script>/)[1]);
+});
