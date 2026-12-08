@@ -237,3 +237,28 @@ test('field suggestions describe checks rather than confirming violations',()=>{
  const unanswered=env.mzDistrictSourceFlags_({Response_Status:'جواب ثبت نشده'});
  assert.deepEqual(Array.from(unanswered.checks.map(item=>item.key)),['receipt']);
 });
+
+test('verification suggestions create one authorized canonical task per response and check',()=>{
+  const {env,ctx,register,batches}=fixture();
+  const fakeEnvironment=env.mzStaffEnvironment_;
+  const staff=readFileSync(new URL('../StaffWorkflow.gs',import.meta.url),'utf8');
+  vm.runInContext(staff,env);
+  env.mzStaffEnvironment_=fakeEnvironment;
+  register.MZ_Org_Units.push({Org_ID:'MZ-NAHIA-02',Name_Dari:'ناحیه 2',Active:'TRUE'});
+  ctx.db.units.push({id:'U08-02',type:'district',active:'yes'});
+  const row={District_Key:'02',Response_ID:'DISTRESP-2',Version:'2',Response_Status:'جواب ثبت شده'};
+  env.mzDistrictIntakeSheet_=()=>({});
+  env.mzDistrictIntakeRows_=()=>[row];
+  const request={district:'02',version:'2',check:'evidence',due:'2026-12-10'};
+  assert.throws(()=>env.mazarDistrictVerificationTask({...request,version:'1'}),{code:'conflict'});
+  assert.throws(()=>env.mazarDistrictVerificationTask({...request,check:'forged'}),{code:'check'});
+  assert.throws(()=>env.mazarDistrictVerificationTask({...request,due:'invalid'}),{code:'date'});
+  const first=env.mazarDistrictVerificationTask(request);
+  assert.equal(env.mazarDistrictVerificationTask(request).id,first.id);
+  assert.equal(ctx.db.tasks.length,1);
+  assert.equal(ctx.db.tasks[0].snapshot.districtVerification.response,'DISTRESP-2');
+  assert.equal(ctx.db.tasks[0].unit,'U08-02');
+  assert.equal(batches.length,1);
+  ctx.user.role='department';ctx.user.unit='U08-02';
+  assert.throws(()=>env.mazarDistrictVerificationTask(request),{code:'access'});
+});

@@ -847,30 +847,34 @@ function mazarStaffTask(id) {
 }
 
 function mazarStaffAddTask(input) {
-  return locked_(() => {
-    const ctx = mzStaffContext_(), data = input || {};
-    const name = workflowHubText_(data.name, 180);
-    check_(name, 'required', 'عنوان کار را بنویسید.');
-    const key = String(data.requestId || '');
-    check_(/^[A-Za-z0-9_-]{8,90}$/.test(key), 'input', 'شناسه درخواست معتبر نیست.');
-    const prior = (ctx.db.tasks || []).find(t => t.snapshot && t.snapshot.staffTodoKey === key);
-    if (prior) return {id: prior.id, replayed: true};
-    const due = data.due ? parseDate_(data.due) : '';
-    if (due) check_(due >= ctx.now.today, 'input', 'مهلت نمی‌تواند گذشته باشد.');
-    const ownerId = (isManager_(ctx.user) && data.owner) ? String(data.owner) : ctx.user.id;
-    const owner = getRow_(ctx.db, 'users', ownerId);
-    check_(owner && owner.active === 'yes', 'access', 'مسئول وظیفه معتبر نیست.');
-    const unit = getRow_(ctx.db, 'units', String(data.unit || owner.unit || ctx.user.unit || ''));
-    check_(unit && unit.active !== 'no' && writable_(ctx.db, ctx.user, 'tasks', null) && (ctx.user.role !== 'department' || unit.id === ctx.user.unit), 'access', 'اداره مسئول معتبر نیست.');
-    const priority = data.priority == null ? '' : String(data.priority);
-    check_(!priority || ['low','normal','high','urgent'].includes(priority),'input','اولویت نامعتبر است.');
-    const changes = [], env = mzStaffEnvironment_(ctx, changes);
-    const saved = mutation_(env, ctx.db, ctx.user, {action:'save', kind:'tasks', nonce:key, intent:'open', data:{name, unit:unit.id, owner:owner.id, due, ...(priority ? {priority} : {}), details:workflowHubText_(data.details, 1200)}}).row;
-    const row = getRow_(ctx.db, 'tasks', saved.id);
-    row.snapshot = {...(row.snapshot || {}), staffTodoKey:key};
-    batch_(ctx.config, ctx.indexes, changes);
-    return {id: row.id};
-  });
+  return locked_(() => mzStaffAddTask_(mzStaffContext_(), input || {}));
+}
+
+function mzStaffAddTask_(ctx, data, districtVerification) {
+  const name = workflowHubText_(data.name, 180);
+  check_(name, 'required', 'عنوان کار را بنویسید.');
+  const key = String(data.requestId || '');
+  check_(/^[A-Za-z0-9_-]{8,90}$/.test(key), 'input', 'شناسه درخواست معتبر نیست.');
+  const prior = (ctx.db.tasks || []).find(t => t.snapshot && t.snapshot.staffTodoKey === key);
+  if (prior) {
+    check_(readable_(ctx.db,ctx.user,'tasks',prior),'access','وظیفه قابل دسترس نیست.');
+    return {id: prior.id, replayed: true};
+  }
+  const due = data.due ? parseDate_(data.due) : '';
+  if (due) check_(due >= ctx.now.today, 'input', 'مهلت نمی‌تواند گذشته باشد.');
+  const ownerId = (isManager_(ctx.user) && data.owner) ? String(data.owner) : ctx.user.id;
+  const owner = getRow_(ctx.db, 'users', ownerId);
+  check_(owner && owner.active === 'yes', 'access', 'مسئول وظیفه معتبر نیست.');
+  const unit = getRow_(ctx.db, 'units', String(data.unit || owner.unit || ctx.user.unit || ''));
+  check_(unit && unit.active !== 'no' && writable_(ctx.db, ctx.user, 'tasks', null) && (ctx.user.role !== 'department' || unit.id === ctx.user.unit), 'access', 'اداره مسئول معتبر نیست.');
+  const priority = data.priority == null ? '' : String(data.priority);
+  check_(!priority || ['low','normal','high','urgent'].includes(priority),'input','اولویت نامعتبر است.');
+  const changes = [], env = mzStaffEnvironment_(ctx, changes);
+  const saved = mutation_(env, ctx.db, ctx.user, {action:'save', kind:'tasks', nonce:key, intent:'open', data:{name, unit:unit.id, owner:owner.id, due, ...(priority ? {priority} : {}), details:workflowHubText_(data.details, 1200)}}).row;
+  const row = getRow_(ctx.db, 'tasks', saved.id);
+  row.snapshot = {...(row.snapshot || {}), staffTodoKey:key, ...(districtVerification ? {districtVerification} : {})};
+  batch_(ctx.config, ctx.indexes, changes);
+  return {id: row.id};
 }
 
 function mazarStaffFollow(input) {
@@ -1194,6 +1198,7 @@ function mazarTaskCenter() {
       id:task.id, rev:task.rev, name:task.name, unit:task.unit, unitName:units.get(task.unit) || task.unit,
       owner:task.owner, ownerName:people.get(task.owner) || '', due:task.due || '', priority:task.priority || '',
       lane:mzTaskCenterLane_(task, checks), state:taskState_(ctx.db, task, ctx.now.today),
+      districtVerification:task.snapshot?.districtVerification ? {district:task.snapshot.districtVerification.district} : null,
       source:source && readable_(ctx.db, ctx.user, task.sourceKind, source) ?
         {kind:task.sourceKind, id:source.id, label:source.name || source.subject || source.serial || source.id} : null
     };
