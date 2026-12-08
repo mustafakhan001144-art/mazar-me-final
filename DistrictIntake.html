@@ -151,7 +151,10 @@ form.addEventListener('submit',e=>{
       const reply=await rpc('mazarDistrictIntakeSave',{...values,District_Key:saved.district,Version:version,Response_Status:'جواب ثبت شده'});
       saved.row={...values,Version:reply.version};
       const cleared=await discard({stamp:draftStamp});
-      status.textContent='جواب ثبت شد · '+reply.id+(cleared?'':' · حذف پیش‌نویس از ذخیرۀ محلی ممکن نشد.');
+      const newer=reply.currentVersion&&reply.currentVersion!==reply.version;
+      status.textContent='جواب ثبت شد · '+reply.id+
+        (newer?' · نسخۀ جدیدتری وجود دارد؛ قبل از ویرایش صفحه را تازه‌سازی کنید.':'')+
+        (cleared?'':' · حذف پیش‌نویس از ذخیرۀ محلی ممکن نشد.');
     }catch(err){status.textContent=err.message}
   });
 });
