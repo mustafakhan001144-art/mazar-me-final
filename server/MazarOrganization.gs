@@ -1017,6 +1017,30 @@ function mzDistrictIntakeScope_(ctx,book,key) {
   return {unit,canonical,manager};
 }
 
+function mazarDistrictVerificationTask(input) {
+  return locked_(()=>{
+    const ctx=mazarOrgContext_();mazarOrgManager_(ctx);
+    workflowHubStaff_(ctx);
+    const data=input||{},key=String(data.district||'');
+    const book=SpreadsheetApp.openById(ctx.config.book);
+    const {unit,canonical}=mzDistrictIntakeScope_(ctx,book,key);
+    const sheet=mzDistrictIntakeSheet_(book);
+    check_(sheet,'setup','دفتر جواب نواحی هنوز فعال نشده است.');
+    const row=mzDistrictIntakeRows_(sheet).filter(r=>r.District_Key===key).pop();
+    check_(row&&row.Response_ID&&String(row.Version)===String(data.version),
+      'conflict','برای آخرین نسخۀ جواب دوباره دفتر ناحیه را باز کنید.');
+    const action=mzDistrictSourceFlags_(row).checks.find(item=>item.key===String(data.check||''));
+    check_(action,'check','پیشنهاد راستی‌آزمایی معتبر نیست.');
+    const due=data.due?parseDate_(data.due):'';
+    check_(due,'date','برای پیگیری مهلت معتبر تعیین کنید.');
+    const requestId='distcheck-'+digest_(row.Response_ID+'/'+action.key).slice(0,40);
+    return mzStaffAddTask_(ctx,{name:'راستی‌آزمایی '+(unit.Name_Dari||('ناحیه '+key)),
+      requestId,due,unit:canonical.id,owner:ctx.user.id,priority:'normal',
+      details:action.text+'\nشناسه جواب: '+row.Response_ID
+    },{district:key,unit:canonical.id,response:row.Response_ID,check:action.key});
+  });
+}
+
 function mazarDistrictIntakeOpen(key) {
   const ctx=mazarOrgContext_(),book=SpreadsheetApp.openById(ctx.config.book);
   const scope=mzDistrictIntakeScope_(ctx,book,String(key));

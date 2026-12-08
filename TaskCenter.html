@@ -69,7 +69,10 @@ function makeCard(t){
   const owner=node('p',[t.ownerName||'بدون مسئول',t.unitName].filter(Boolean).join(' · '));owner.className='meta';
   const date=node('p',[t.due||'بدون مهلت',priorities[t.priority]||null,lanes[t.lane]].filter(Boolean).join(' · '));date.className=isOverdue(t)?'meta late':'meta';
   card.append(owner,date);
-  if(t.source){const source=node('p',kinds[t.source.kind]+' · '+t.source.label);source.className='meta';card.append(source)}
+  if(t.source||t.districtVerification){
+    const source=node('p',t.source?kinds[t.source.kind]+' · '+t.source.label:'راستی‌آزمایی · ناحیه '+Number(t.districtVerification.district));
+    source.className='meta';card.append(source);
+  }
   card.append(button('باز کردن وظیفه',()=>openTask(t.id)));
   if(!data.user.readOnly&&['open','progress'].includes(t.lane)){card.draggable=true;card.ondragstart=e=>e.dataTransfer.setData('text/plain',t.id)}
   return card;
@@ -192,7 +195,12 @@ function create(){
 }
 dom('close').onclick=()=>dom('detail').close();dom('search').oninput=()=>data&&render();dom('scope').onchange=()=>{focus='';if(data)render()};
 dom('refresh').onclick=load;dom('create').onclick=create;
-load();
+load().then(()=>{
+  window.google?.script?.url?.getLocation(location=>{
+    const task=location.parameter.task;
+    if(task&&data?.rows.some(row=>row.id===task))openTask(task);
+  });
+});
 </script>
 </body>
 </html>

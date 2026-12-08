@@ -235,8 +235,21 @@ function editDistrictIntake(row){
     a.tax===null?'تکس و ویزه نیازمند تکمیل':'اختلاف گزارش‌شدۀ تکس و ویزه: '+a.tax,
     a.evidenceMissing?'مرجع شاهد ثبت نشده':'مرجع شاهد ثبت شده'
   ].join(' · ')});
-  var checks=el('ul',{},(a.checks||[]).map(function(item){return el('li',{text:item.text})}));
-  var recommendation=(a.checks||[]).length?el('section',{},[el('h3',{text:'پیشنهاد راستی‌آزمایی'}),checks]):null;
+  var checkDue=el('input',{type:'date','aria-label':'مهلت وظیفۀ راستی‌آزمایی'}),taskResult=el('p',{role:'status'});
+  var checks=el('ul',{},(a.checks||[]).map(function(item){
+    var line=el('li',{text:item.text+' '});
+    if(row.Response_ID)line.append(btn('ایجاد وظیفه',async function(e){
+      var control=e.currentTarget;control.disabled=true;
+      try{
+        var task=await api('mazarDistrictVerificationTask',{district:row.District_Key,version:row.Version,check:item.key,due:checkDue.value});
+        taskResult.replaceChildren(el('a',{href:'https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec?taskCenter=1&task='+encodeURIComponent(task.id),target:'_top',
+          text:task.replayed?'باز کردن وظیفۀ موجود':'وظیفۀ راستی‌آزمایی ثبت شد'}));
+      }catch(err){taskResult.textContent=err.message}finally{control.disabled=false}
+    },'secondary'));
+    return line;
+  }));
+  var recommendation=(a.checks||[]).length?el('section',{},[el('h3',{text:'پیشنهاد راستی‌آزمایی'}),
+    row.Response_ID?el('label',{},[el('span',{text:'مهلت وظیفه'}),checkDue]):null,checks,taskResult]):null;
   var error=el('p',{role:'alert'}),box=el('div',{},[notice,recommendation,form,error]);
   var save=btn('ثبت نسخه جدید',function(){form.requestSubmit()});
   form.addEventListener('submit',async function(e){
