@@ -66,7 +66,7 @@ test('map offers Nahia selection, reset, boundaries, layers, labels, pins and li
   assert.match(server,/خط پایانی حدود ساختمان باید به نقطۀ آغاز وصل باشد/);
   assert.match(root,/L\.marker\(/);
   assert.match(root,/featureNames/);
-  assert.match(root,/nahiaPopupHtml/);
+  assert.match(root,/nahiaPopupContent/);
 });
 
 test('existing operational markers, clustering, dossier actions, OSM and Esri remain',()=>{
@@ -122,10 +122,45 @@ test('Nahia attribution is based on explicit saved references, never coordinates
 
 test('map data is loaded separately and each Nahia popup exposes linked M&E records',()=>{
   assert.match(root,/call\('mazarGISReadFeatures'\)/);
-  assert.match(root,/function nahiaPopupHtml/);
+  assert.match(root,/function nahiaPopupContent/);
   assert.match(root,/nahiaRecordLabels/);
   assert.match(root,/nahia-record-open/);
   assert.match(root,/__mzGISLocate/);
   assert.match(root,/mazarGISRelatedRecords/);
   assert.match(server,/district\.relatedSummary = \{counts:counts,records:records\}/);
+});
+
+test('Nahia polygons always bind a live popup whose buttons open exact related record IDs',()=>{
+  const start=root.indexOf('const nahiaRecordLabels=');
+  const end=root.indexOf("let selectedNahia='';",start);
+  assert.ok(start>0&&end>start);
+  assert.equal([...root.matchAll(/window\.__mzMapSelectNahia=function/g)].length,1);
+  const visited=[],gisData={districts:[
+    {number:1,relatedSummary:{counts:{projects:1,gis:1},records:[
+      {kind:'projects',id:'P-1/2',title:'<project>',serial:'P1'},
+      {kind:'gis',id:'G-1',title:'place'}
+    ]}},
+    {number:2,relatedSummary:{counts:{letters:1},records:[{kind:'letters',id:'L-2',title:'letter'}]}}
+  ]};
+  const layers=new Map();
+  const context=vm.createContext({
+    districtGeoJSON:geo,districtBaseStyle:{},districtByNumber:layers,gisData,map:{},
+    e:(tag,attrs,...children)=>({tag,attrs,children:children.flat(Infinity)}),
+    window:{__mzOpen:(kind,id)=>visited.push([kind,id]),__mzGISLocate:id=>visited.push(['gis',id])},
+    L:{geoJSON(data,options){
+      for(const feature of data.features)options.onEachFeature(feature,{
+        bindPopup(factory){this.createPopup=factory;},bindTooltip(){},on(){}
+      });
+      return {addTo(){}};
+    }}
+  });
+  vm.runInContext(root.slice(start,end),context);
+  const buttonsFor=number=>layers.get(number).createPopup().children.at(-1).children;
+  const buttons=buttonsFor('1');
+  assert.equal(buttons.length,2);
+  assert.match(buttons[0].attrs.text,/<project>/);
+  buttons.forEach(button=>button.attrs.onclick());
+  assert.deepEqual(visited,[['projects','P-1/2'],['gis','G-1']]);
+  assert.equal(buttonsFor('2').length,1);
+  assert.equal(buttonsFor('3').length,0);
 });
