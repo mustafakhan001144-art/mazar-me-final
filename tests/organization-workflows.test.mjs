@@ -228,3 +228,12 @@ test('district QR intake requires an active exact-unit account or manager',()=>{
   ctx.db.units.at(-1).active='no';
   assert.throws(()=>env.mzDistrictIntakeScope_(ctx,book,'03'),{code:'district'});
 });
+
+test('field suggestions describe checks rather than confirming violations',()=>{
+ const {env}=fixture();
+ const a=env.mzDistrictSourceFlags_({Response_Status:'جواب ثبت شده',Homes:'9',Sanitation_Registered:'3',
+   High_Rises:'8',Taxed_And_Visa:'5',Reported_Violations:'1'});
+ assert.deepEqual(Array.from(a.checks.map(item=>item.key)),['evidence','sanitation','tax','violations']);
+ const unanswered=env.mzDistrictSourceFlags_({Response_Status:'جواب ثبت نشده'});
+ assert.deepEqual(Array.from(unanswered.checks.map(item=>item.key)),['receipt']);
+});

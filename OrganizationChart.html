@@ -235,7 +235,9 @@ function editDistrictIntake(row){
     a.tax===null?'تکس و ویزه نیازمند تکمیل':'اختلاف گزارش‌شدۀ تکس و ویزه: '+a.tax,
     a.evidenceMissing?'مرجع شاهد ثبت نشده':'مرجع شاهد ثبت شده'
   ].join(' · ')});
-  var error=el('p',{role:'alert'}),box=el('div',{},[notice,form,error]);
+  var checks=el('ul',{},(a.checks||[]).map(function(item){return el('li',{text:item.text})}));
+  var recommendation=(a.checks||[]).length?el('section',{},[el('h3',{text:'پیشنهاد راستی‌آزمایی'}),checks]):null;
+  var error=el('p',{role:'alert'}),box=el('div',{},[notice,recommendation,form,error]);
   var save=btn('ثبت نسخه جدید',function(){form.requestSubmit()});
   form.addEventListener('submit',async function(e){
     e.preventDefault();save.disabled=true;error.textContent='';
