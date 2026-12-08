@@ -39,7 +39,8 @@
     try{if(localStorage.getItem(key)==='dark')selected='dark'}catch(_){}
     function apply(){
       document.documentElement.dataset.mzTheme=selected;
-      button.textContent='حالت تاریک';
+      button.textContent=selected==='dark'?'حالت روشن':'حالت تاریک';
+      button.setAttribute('aria-label',selected==='dark'?'فعال‌سازی حالت روشن':'فعال‌سازی حالت تاریک');
       button.setAttribute('aria-pressed',String(selected==='dark'));
     }
     button.addEventListener('click',function(){
