@@ -6,9 +6,11 @@
   html[data-mz-theme="dark"]{color-scheme:dark;--bg:#101c23;--paper:#172831;--surface:#172831;--ink:#edf5f5;--muted:#b3c9ce;--line:#46606a;--navy:#132e36;--navy2:#1d4653;--green:#006454}
   html[data-mz-theme="dark"] body{background:var(--bg);color:var(--ink)}
   html[data-mz-theme="dark"] :is(.panel,.card,.lane,.day,.tree-wrap,.dialog,dialog,table,thead,tbody,th,td,.org-card,.metrics button){background:var(--surface);color:var(--ink);border-color:var(--line)}
-  html[data-mz-theme="dark"] :is(input,textarea,select,button.secondary,.btn.secondary){background:var(--surface);color:var(--ink);border-color:var(--line)}
+  html[data-mz-theme="dark"] :is(input,textarea,select,button:not(.primary):not([aria-pressed="true"]),.btn.secondary){background:var(--surface);color:var(--ink);border-color:var(--line)}
   html[data-mz-theme="dark"] :is(.org-meta,.org-duty,.meta,.muted,label){color:var(--muted)}
   html[data-mz-theme="dark"] a{color:#8edbe0}
+  html[data-mz-theme="dark"] ::placeholder{color:#a7bec3}
+  html[data-mz-theme] body>header{flex-wrap:wrap}
   html[data-mz-theme="dark"] .late{color:#ffb1a6}
 }
 @media print{.mz-theme-toggle{display:none!important}}
