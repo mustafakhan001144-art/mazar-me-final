@@ -117,6 +117,7 @@ jobs:
               cp "$src" "./${base}.gs"
             fi
           }
+          cp "$GITHUB_WORKSPACE/MunicipalTheme.html" ./MunicipalTheme.html
           cp "$GITHUB_WORKSPACE/UnifiedCenter.html" ./UnifiedCenter.html
           cp "$GITHUB_WORKSPACE/TaskCenter.html" ./TaskCenter.html
           if [[ -f "$GITHUB_WORKSPACE/DistrictIntake.html" ]]; then
@@ -131,7 +132,7 @@ jobs:
           overlay "$GITHUB_WORKSPACE/server/MazarGeoMaps.gs" MazarGeoMaps
           overlay "$GITHUB_WORKSPACE/server/MazarOrganization.gs" MazarOrganization
           overlay "$GITHUB_WORKSPACE/server/MazarNotifySpatial.gs" MazarNotifySpatial
-          for f in UnifiedCenter.html TaskCenter.html OrganizationChart.html Workflow.html appsscript.json; do
+          for f in MunicipalTheme.html UnifiedCenter.html TaskCenter.html OrganizationChart.html Workflow.html appsscript.json; do
             test -s "$f"
           done
           if [ ! -s StaffWorkflow.gs ] && [ ! -s StaffWorkflow.js ]; then

@@ -1,0 +1,44 @@
+<style>
+@media screen {
+  html[data-mz-theme] body{font-family:Bzar,"Noto Naskh Arabic",Tahoma,sans-serif}
+  html[data-mz-theme] :focus-visible{outline:2px solid #3997a5;outline-offset:3px}
+  html[data-mz-theme] .mz-theme-toggle{margin:8px 12px;padding:7px 12px;min-height:40px;border:1px solid var(--line,#bccdcd);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#172e3b);cursor:pointer}
+  html[data-mz-theme="dark"]{color-scheme:dark;--bg:#101c23;--paper:#172831;--surface:#172831;--ink:#edf5f5;--muted:#b3c9ce;--line:#46606a;--navy:#132e36;--navy2:#1d4653;--green:#006454}
+  html[data-mz-theme="dark"] body{background:var(--bg);color:var(--ink)}
+  html[data-mz-theme="dark"] :is(.panel,.card,.lane,.day,.tree-wrap,.dialog,dialog,table,thead,tbody,th,td,.org-card,.metrics button){background:var(--surface);color:var(--ink);border-color:var(--line)}
+  html[data-mz-theme="dark"] :is(input,textarea,select,button:not(.primary):not([aria-pressed="true"]),.btn.secondary){background:var(--surface);color:var(--ink);border-color:var(--line)}
+  html[data-mz-theme="dark"] :is(.org-meta,.org-duty,.meta,.muted,label){color:var(--muted)}
+  html[data-mz-theme="dark"] a{color:#8edbe0}
+  html[data-mz-theme="dark"] ::placeholder{color:#a7bec3}
+  html[data-mz-theme] body>header{flex-wrap:wrap}
+  html[data-mz-theme="dark"] .late{color:#ffb1a6}
+}
+@media print{.mz-theme-toggle{display:none!important}}
+</style>
+<script>
+(function(){
+  'use strict';
+  function mount(){
+    if(document.querySelector('.mz-theme-toggle'))return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='mz-theme-toggle';
+    const key='mazar-ui-theme';
+    let selected='light';
+    try{if(localStorage.getItem(key)==='dark')selected='dark'}catch(_){}
+    function apply(){
+      document.documentElement.dataset.mzTheme=selected;
+      button.textContent=selected==='dark'?'حالت روشن':'حالت تاریک';
+    }
+    button.addEventListener('click',function(){
+      selected=selected==='dark'?'light':'dark';
+      try{localStorage.setItem(key,selected)}catch(_){}
+      apply();
+    });
+    const target=document.querySelector('header .actions')||document.querySelector('header');
+    if(target)target.append(button);else document.body.prepend(button);
+    apply();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+})();
+</script>
