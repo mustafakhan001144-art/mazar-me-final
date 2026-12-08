@@ -229,7 +229,16 @@
     .mz-command .cmd-summary-caption small{color:var(--cmd-body);text-align:end}
     .mz-command .cmd-meter{height:5px;background:#e8f0ed;border-radius:99px;overflow:hidden;margin-top:8px}
     .mz-command .cmd-meter i{display:block;height:100%;background:#178277;border-radius:99px}
-    .mz-command .cmd-tools>summary{cursor:pointer;font-weight:800;padding:7px 0}
+    .mz-command .cmd-tools>summary,.mz-command .cmd-more>summary{cursor:pointer;font-weight:800;padding:7px 0}
+    .mz-command .cmd-hero{gap:16px;padding:clamp(16px,2.4vw,27px);border-radius:16px}
+    .mz-command .cmd-hero h3{font-size:clamp(22px,3vw,34px)}
+    .mz-command .cmd-description{margin:5px 0 10px}
+    .mz-command .cmd-metric{min-height:88px;padding:9px 12px}
+    .mz-command .cmd-queue-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .mz-command .cmd-queue-head select{font:inherit;font-size:13px;border:1px solid var(--cmd-line);border-radius:8px;padding:6px 8px;min-height:40px}
+    html[data-mz-theme="dark"] .mz-command{--cmd-ink:#edf5f5;--cmd-body:#b3c9ce;--cmd-line:#46606a;--cmd-teal:#126f68}
+    html[data-mz-theme="dark"] .mz-command :is(.cmd-panel,.cmd-metric,.cmd-row,.cmd-filter:not([aria-pressed="true"])){background:var(--surface,#172831);color:var(--cmd-ink)}
+    html[data-mz-theme="dark"] .mz-command button.cmd-metric:hover{background:#203842}
     .mz-command :is(button,summary):focus-visible{outline:3px solid #c08025;outline-offset:3px}
     @media(max-width:850px){.mz-command .cmd-split{grid-template-columns:1fr}}
     @media(max-width:600px){.mz-command{gap:12px}.mz-command .cmd-hero{grid-template-columns:minmax(0,1fr);gap:13px;padding:19px;border-radius:16px}.mz-command .cmd-spot{padding:12px}.mz-command .cmd-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.mz-command .cmd-metric{padding:10px;min-height:96px}.mz-command .cmd-row{padding:8px}.mz-command .cmd-split{gap:12px}}
@@ -1854,7 +1863,8 @@
     const num=value=>typeof value==='number'&&Number.isFinite(value)?String(value):'—';
     const open=kind=>{if(formOf(kind))loadRecords(kind);};
     const panel=(title,desc,...content)=>e('section',{class:'cmd-panel'},e('h3',{text:title}),desc?e('p',{text:desc}):null,content);
-    const resetToQueue=()=>{S.cmdFilter='now';drawQueue();queue.scrollIntoView({block:'start'});queueTitle.focus({preventScroll:true});};
+    const focusQueue=(bucket)=>{S.cmdFilter=bucket;S.cmdKind='';S.cmdExpanded=false;drawQueue();queue.scrollIntoView({block:'start'});queueTitle.focus({preventScroll:true});};
+    const resetToQueue=()=>focusQueue('now');
     const canWrite=S.boot.user.role!=='MAYOR'&&!S.boot.user.readOnly;
     const overdueCount=typeof k.overdueTasks==='number'&&typeof k.overdueFindings==='number'?k.overdueTasks+k.overdueFindings:m.tasks?.overdue;
     const spotLabel=typeof k.overdueFindings==='number'?'وظایف و یافته‌های معوق':'وظایف معوق';
@@ -1866,7 +1876,7 @@
           button('دیدن اولویت‌های امروز',resetToQueue),
           S.boot.user.role==='ADMIN'?button('مرکز ارزیابی و بهبود شهری',evaluationCentre):
             canWrite?button('چاپ فورم بازدید',()=>openPrintableFormWizard()):null)),
-      e('button',{class:'cmd-spot',type:'button',onclick:resetToQueue},
+      e('button',{class:'cmd-spot',type:'button',onclick:()=>focusQueue('overdue')},
         e('span',{text:spotLabel}),e('strong',{class:'cmd-value',dir:'ltr',text:num(pending?null:overdueCount)}),
         e('small',{text:'پرونده‌های نیازمند پیگیری را باز کنید'})));
     const specs=[
@@ -1882,7 +1892,7 @@
     const metrics=e('section',{class:'cmd-metrics','aria-label':'شاخص‌های اصلی'},
       specs.map(([title,value,kind,late,hint])=>{
         const canOpen=!kind||Boolean(formOf(kind));
-        return e(canOpen?'button':'article',{class:'cmd-metric'+(late?' is-late':''),...(canOpen?{type:'button',onclick:()=>kind?open(kind):mapBox.scrollIntoView({block:'start'})}:{})},
+        return e(canOpen?'button':'article',{class:'cmd-metric'+(late?' is-late':''),...(canOpen?{type:'button',onclick:()=>kind?open(kind):openMap()}:{})},
           e('span',{class:'cmd-kpi-title'},title,canOpen?e('span',{class:'cmd-arrow','aria-hidden':'true',text:'←'}):null),
           e('strong',{class:'cmd-value',dir:'ltr',text:num(pending?null:value)}),
           e('small',{text:late?num(late)+' مورد معوق':hint}));
@@ -1890,15 +1900,22 @@
     const queueTitle=e('h3',{tabindex:'-1',text:'صندوق اولویت‌ها'});
     const filterBox=e('div',{class:'cmd-filters','aria-label':'فیلتر مهلت'});
     const queueRows=e('div',{class:'cmd-queue','aria-live':'polite'});
-    const queue=e('section',{class:'cmd-panel'},queueTitle,
-      e('p',{text:'معوق و عاجل در بالا. برای دیدن جزئیات، دوسیه را باز کنید.'}),filterBox,queueRows);
+    const kindSelect=e('select',{'aria-label':'نوع ثبت در صندوق اولویت‌ها'},
+      e('option',{value:'',text:'همه انواع ثبت'}),
+      [...new Set(rows.map(item=>item.kind))].map(kind=>e('option',{value:kind,text:kindLabelOf(kind)})));
+    kindSelect.value=[...kindSelect.options].some(option=>option.value===S.cmdKind)?S.cmdKind:'';
+    S.cmdKind=kindSelect.value;
+    kindSelect.hidden=pending||kindSelect.options.length<3;
+    kindSelect.addEventListener('change',()=>{S.cmdKind=kindSelect.value;S.cmdExpanded=false;drawQueue();});
+    const queue=e('section',{class:'cmd-panel'},e('div',{class:'cmd-queue-head'},queueTitle,kindSelect),filterBox,queueRows);
     const buckets={
       now:r=>['overdue','urgent','today'].includes(r.bucket),
+      overdue:r=>r.overdue,
       week:r=>r.bucket==='week',
       later:r=>r.bucket==='later',
       all:()=>true
     };
-    const labels={now:'اکنون',week:'7 روز آینده',later:'بعدتر / بدون مهلت',all:'همه'};
+    const labels={now:'اکنون',overdue:'معوق',week:'7 روز آینده',later:'بعدتر / بدون مهلت',all:'همه'};
     function drawQueue(){
       filterBox.replaceChildren();queueRows.replaceChildren();
       if(pending){
@@ -1906,15 +1923,18 @@
         return;
       }
       const chosen=S.cmdFilter||'now';
+      kindSelect.value=S.cmdKind||'';
+      const scoped=S.cmdKind?rows.filter(row=>row.kind===S.cmdKind):rows;
       for(const [key,label] of Object.entries(labels)){
         filterBox.append(e('button',{type:'button',class:'cmd-filter','data-filter':key,
           'aria-pressed':String(key===chosen),onclick:()=>{
             S.cmdFilter=key;
+            S.cmdExpanded=false;
             drawQueue();
             filterBox.querySelector('[data-filter="'+key+'"]')?.focus();
-          },text:label+' · '+rows.filter(buckets[key]).length}));
+          },text:label+' · '+scoped.filter(buckets[key]).length}));
       }
-      let visible=rows.filter(buckets[chosen]||buckets.now);
+      const visible=scoped.filter(buckets[chosen]||buckets.now);
       const queueMax=S.cmdExpanded?visible.length:8;
       if(!visible.length){queueRows.append(e('div',{class:'empty',text:'در این بخش، مورد پیگیری قابل نمایش نیست.'}));return;}
       const status={overdue:'معوق',urgent:'عاجل',today:'امروز',week:'این هفته',later:'بعدتر'};
@@ -1976,14 +1996,6 @@
     const mapPanel=e('section',{class:'panel'},e('h3',{text:'نقشۀ عملیاتی شاروالی · نواحی، پروژه‌ها و اماکن'}),e('p',{class:'sub',text:'پروژه‌ها، بازدیدها، یافته‌ها، خانه‌ها، ساختمان‌های تجارتی، ادارات و قطعات سرک را با برچسب و ارتباط دوسیه ثبت یا مشاهده کنید.'}),e('div',{class:'mz-gis-warning',text:'حدود نواحی تقریبی‌اند و مرز رسمی شاروالی نیستند. ناحیۀ هر مکان باید دستی از فهرست انتخاب شود؛ نواحی ۱۱ و ۱۲ اطمینان مکانی پایین‌تری دارند.'}),mapTools,drawTools,mapBox,legend,inventory);
 
     
-    const registerLead=e('div',{class:'kpi-row'});
-    const registerCopy=e('div',{});
-    registerCopy.append(e('h3',{text:'ثبت یا اقدام جدید'}));
-    registerCopy.append(e('p',{class:'sub',text:'ثبت سریع بدون انتظار تأیید — برای کارکنان مجاز.'}));
-    registerLead.append(registerCopy);
-
-    
-    
     const spatial=d.spatial||{};
     const alerts=spatial.alerts||[];
     const visits=spatial.visitSuggestions||[];
@@ -2030,28 +2042,41 @@
     const extraMetrics=e('details',{class:'cmd-panel cmd-more'},
       e('summary',{text:'شاخص‌های بیشتر و وضعیت بخش‌ها'}),
       secPanel);
-    const more=e('details',{class:'cmd-panel cmd-more'},
-      e('summary',{text:'تحلیل، نقشه و ابزارهای تکمیلی'}),
-      d.executive?executiveIntelligence(d.executive):null,
-      canWrite?e('section',{class:'cmd-panel'},registerLead,e('div',{class:'module-grid'},quickModules())):null,
-      mapPanel,spatialPanel,extras);
-    more.addEventListener('toggle',()=>{
-      if(more.open)setTimeout(()=>{if(window.__mzDashMap)window.__mzDashMap.invalidateSize();},120);
+    const analytics=d.executive?e('details',{class:'cmd-panel cmd-more'},
+      e('summary',{text:'تحلیل مدیریتی'})):null;
+    if(analytics)analytics.addEventListener('toggle',()=>{
+      if(analytics.open&&analytics.childElementCount===1){
+        const detail=d.executive?executiveIntelligence(d.executive):null;
+        if(detail)analytics.append(detail);
+      }
     });
+    const more=e('details',{class:'cmd-panel cmd-more'},
+      e('summary',{text:'نقشه و پیشنهاد بازدید'}),mapPanel,spatialPanel);
+    function openMap(){
+      more.open=true;more.scrollIntoView({block:'start'});
+      more.querySelector('summary').focus({preventScroll:true});
+    }
+    more.addEventListener('toggle',()=>{
+      if(more.open)requestAnimationFrame(()=>{
+        if(!more.open||!mapBox.isConnected)return;
+        if(!mapBox._mzReady)initializeMap();
+        else window.__mzDashMap?.invalidateSize();
+      });
+    });
+    const register=canWrite?e('details',{class:'cmd-panel cmd-more'},
+      e('summary',{text:'ثبت یا اقدام جدید'}),e('div',{class:'module-grid'},quickModules())):null;
     const root=e('div',{class:'mz-command'},
-      hero,metrics,
-      e('div',{class:'cmd-split'},queue,extraMetrics),
-      more);
+      hero,metrics,e('div',{class:'cmd-split'},queue,extraMetrics),analytics,more,register,extras);
 
-    setTimeout(()=>{
+    function initializeMap(){
       try{
         if(typeof L==='undefined')return;
-        const el=document.getElementById('mz-dash-map');
-        if(!el||el._mzReady)return;
-        el._mzReady=true;
+        const el=mapBox;
+        if(!el.isConnected||el._mzReady)return;
         const center=mapData.center||{lat:36.7069,lng:67.1109};
         const cityZoom=mapData.zoom||12;
         const map=L.map(el).setView([center.lat,center.lng],cityZoom);
+        el._mzReady=true;
         window.__mzDashMap=map;
         const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'});
         const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
@@ -2295,7 +2320,7 @@
         window.__mzMapFilter=function(mode){recordRows.forEach(x=>{x.show=mode==='fraud'?x.group==='fraud':true;});refreshRecords();};
         refreshMap();syncDraw();
       }catch(err){console.warn('map init',err);}
-    },80);
+    }
 
     return root;
   }
@@ -2820,14 +2845,17 @@
     const request = ++dashboardRequest;
     const boot = S.boot;
     try{
-      const dash=await call('unifiedCenterDashboardFull');
+      const [dash,gis]=await Promise.all([
+        call('unifiedCenterDashboardFull'),
+        Promise.resolve().then(()=>call('mazarGISReadFeatures')).catch(gisError=>{
+          console.warn('GIS feature data unavailable',gisError);
+          return null;
+        })
+      ]);
       if(!boot || S.boot !== boot || request !== dashboardRequest) return;
-      try {
-        const gis=await call('mazarGISReadFeatures');
+      if(gis){
         dash.map=dash.map||{};
         dash.map.gis=gis;
-      } catch(gisError) {
-        console.warn('GIS feature data unavailable',gisError);
       }
       S.dashboardError=false;
       S.boot.dashboard=dash;

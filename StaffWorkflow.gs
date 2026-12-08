@@ -1232,3 +1232,27 @@ function mazarTaskCenterAssign(input) {
     return {ok:true,rev:updated.rev};
   });
 }
+
+function mzOperationsHealthCounts_(db, today) {
+  const present = kind => new Set((db[kind] || []).map(row => row.id));
+  const open = (db.tasks || []).filter(task=>task.state!=='draft'&&!terminal_(task));
+  const units=present('units'), people=new Set((db.users||[]).filter(user=>user.active==='yes').map(user=>user.id));
+  const sources=new Map();
+  for(const kind of ['projects','letters','meetings','decisions','inspections','findings']){
+    if(Array.isArray(db[kind]))sources.set(kind,present(kind));
+  }
+  const supplied = task=>task.sourceKind && task.sourceId;
+  return {
+    active:open.length,
+    overdue:open.filter(task=>task.due&&task.due<today).length,
+    ownerUnavailable:open.filter(task=>!people.has(task.owner)).length,
+    missingUnit:open.filter(task=>!units.has(task.unit)).length,
+    missingSource:open.filter(task=>supplied(task)&&sources.has(task.sourceKind)&&!sources.get(task.sourceKind).has(task.sourceId)).length
+  };
+}
+
+function mazarOperationsHealth() {
+  const ctx=mzStaffReadContext_();
+  workflowHubManager_(ctx);
+  return {checkedAt:ctx.now.now, tasks:mzOperationsHealthCounts_({...ctx.db,tasks:mzStaffTaskRows_(ctx)},ctx.now.today), backupConfigured:Boolean(ctx.config.backups)};
+}
