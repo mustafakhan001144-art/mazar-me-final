@@ -26,7 +26,7 @@ dialog{max-width:min(620px,96vw);width:100%;border:1px solid var(--line);border-
 <main>
 <div class="bar"><div class="bar"><label>جست‌وجو<input id="search" type="search" placeholder="وظیفه، مسئول یا مرجع"></label>
 <label>دامنه<select id="scope"><option value="all">همه وظایف مجاز</option><option value="mine">وظایف من</option><option value="unit">وظایف اداره من</option></select></label></div>
-<div class="bar"><button id="create" class="primary" hidden>وظیفۀ جدید</button><button id="refresh">تازه‌سازی</button></div></div>
+<div class="bar"><button id="create" class="primary" hidden>وظیفۀ جدید</button><button id="health" hidden>سلامت سیستم</button><button id="refresh">تازه‌سازی</button></div></div>
 <div id="metrics" class="metrics" aria-label="خلاصه وظایف"></div>
 <div id="tabs" class="tabs" aria-label="نمایش وظایف"></div>
 <div id="status" role="status">در حال بارگذاری…</div>
@@ -136,7 +136,7 @@ function render(){
 async function load(){
   if(loading)return;loading=true;
   dom('status').textContent='در حال بارگذاری…';
-  try{data=await rpc('mazarTaskCenter');dom('create').hidden=data.user.readOnly;render();dom('status').textContent='';}
+  try{data=await rpc('mazarTaskCenter');dom('create').hidden=data.user.readOnly;dom('health').hidden=!data.user.manager;render();dom('status').textContent='';}
   catch(e){dom('status').textContent=e.message}finally{loading=false}
 }
 function dialog(title){
@@ -193,6 +193,37 @@ function create(){
   if(data.user.manager)body.append(label('مسئول تطبیق',owner));
   submit(body,'ثبت وظیفه',()=>rpc('mazarStaffAddTask',{name:name.value,unit:unit.value,due:due.value,details:details.value,owner:owner.value,priority:priority.value,requestId}));
 }
+async function openHealth(){
+  const body=dialog('سلامت سیستم'),version=dialogVersion;
+  body.append(node('p','در حال بررسی…'));
+  try{
+    const report=await rpc('mazarOperationsHealth');
+    if(version!==dialogVersion||!dom('detail').open)return;
+    const fields=[
+      ['وظایف فعال','active','active'],['گذشته از مهلت','overdue','late'],
+      ['مسئول فعال ثبت نشده','ownerUnavailable'],['ادارۀ نامعتبر یا ناموجود','missingUnit'],
+      ['مرجع پیوندی ناموجود','missingSource']
+    ];
+    body.replaceChildren(node('p','زمان بررسی: '+report.checkedAt));
+    fields.forEach(([label,key,filterKey])=>{
+      const text=label+' · '+report.tasks[key];
+      body.append(filterKey?button(text,()=>{dom('detail').close();dom('scope').value='all';dom('search').value='';focus=filterKey;view='list';render()}):node('p',text));
+    });
+    body.append(node('p',report.backupConfigured?'پوشۀ پشتیبان تنظیم شده است.':'پوشۀ پشتیبان تنظیم نشده است.'));
+    if(report.backupConfigured){
+      const backupList=node('div');
+      const recent=button('بررسی آخرین پشتیبان‌ها',async()=>{
+        recent.disabled=true;
+        try{
+          const backups=await rpc('listProductionBackups',3);
+          backupList.replaceChildren(...(backups.length?backups.map(row=>node('p',row.date+' · '+row.name)):[node('p','پشتیبان قابل نمایش یافت نشد.')]));
+        }catch(e){backupList.textContent=e.message}finally{recent.disabled=false}
+      });
+      body.append(recent,backupList);
+    }
+  }catch(e){if(version===dialogVersion){body.replaceChildren();dom('detailError').textContent=e.message}}
+}
+dom('health').onclick=openHealth;
 dom('close').onclick=()=>dom('detail').close();dom('search').oninput=()=>data&&render();dom('scope').onchange=()=>{focus='';if(data)render()};
 dom('refresh').onclick=load;dom('create').onclick=create;
 load().then(()=>{

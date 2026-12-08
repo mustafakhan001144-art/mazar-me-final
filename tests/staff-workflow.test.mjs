@@ -278,3 +278,17 @@ test('canonical task reassignment requires manager, valid revision and active el
  assert.throws(()=>env.mazarTaskCenterAssign({id:'t',rev:3,owner:'e1'}));
  assert.equal(requests.length,1);
 });
+
+test('operations health is manager-only and reports canonical task integrity',()=>{
+ const {env,db,ctx}=install('admin');
+ db.tasks.push({id:'missing',state:'open',unit:'none',owner:'none',sourceKind:'projects',sourceId:'missing',due:'2026-11-27'},
+   {id:'verified',state:'verified',unit:'none',owner:'none'}, {id:'draft',state:'draft'});
+ const report=env.mazarOperationsHealth();
+ assert.equal(report.tasks.active,1);
+ assert.equal(report.tasks.overdue,1);
+ assert.equal(report.tasks.ownerUnavailable,1);
+ assert.equal(report.tasks.missingUnit,1);
+ assert.equal(report.tasks.missingSource,1);
+ ctx.user.role='expert';
+ assert.throws(()=>env.mazarOperationsHealth());
+});

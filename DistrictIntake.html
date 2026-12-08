@@ -21,30 +21,95 @@ const fields=[['Source','مرجع یا نمبر سند اصلی',true],['Issue_D
  ['Homes','خانه‌های مسکونی'],['Sanitation_Registered','خانه‌های قید صفایی'],['High_Rises','تعداد بلندمنزل‌ها'],
  ['Taxed_And_Visa','بلندمنزل‌های تکس و ویزه‌شده'],['Reported_Violations','تخلفات ساختمانی گزارش‌شده'],['Remarks','ملاحظات']];
 const form=document.getElementById('form'),status=document.getElementById('msg'),title=document.getElementById('district');
-let saved=null, pending=false, sending=false;
+let saved=null, pending=false, busy=false, draftDbPromise, draftStamp;
 const storageKey=()=>saved?.draftKey?'mazar-district-draft-'+saved.draftKey:'';
-function readDraft(){
-  try{return JSON.parse(sessionStorage.getItem(storageKey())||'null')}catch(_){return null}
+function draftDb(){
+  if(!draftDbPromise){
+    draftDbPromise=new Promise((resolve,reject)=>{
+      const request=indexedDB.open('mazar-district-drafts',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('drafts');
+      request.onerror=()=>reject(request.error);
+      request.onblocked=()=>reject(new Error('Offline draft storage is blocked'));
+      request.onsuccess=()=>{
+        request.result.onversionchange=()=>{request.result.close();draftDbPromise=null};
+        resolve(request.result);
+      };
+    }).catch(error=>{draftDbPromise=null;throw error});
+  }
+  return draftDbPromise;
 }
-function persist(values){
-  try{sessionStorage.setItem(storageKey(),JSON.stringify({version:saved.row.Version,values}));return true}
-  catch(_){return false}
+async function draftTransaction(mode,operation){
+  const key=storageKey();
+  if(!key)throw new Error('No authorized draft key');
+  const db=await draftDb();
+  return new Promise((resolve,reject)=>{
+    const transaction=db.transaction('drafts',mode);
+    const request=operation(transaction.objectStore('drafts'),key);
+    transaction.oncomplete=()=>resolve(request.result);
+    transaction.onabort=()=>reject(transaction.error);
+  });
 }
-function discard(){
-  try{sessionStorage.removeItem(storageKey())}catch(_){}
+function clearLegacy(){
+  const key=storageKey();
+  if(key){try{sessionStorage.removeItem(key)}catch(_){}}
+}
+async function readDraft(){
+  const key=storageKey();
+  if(!key)return null;
+  try{
+    const draft=await draftTransaction('readonly',(store,id)=>store.get(id));
+    if(draft)return draft;
+  }catch(_){}
+  try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch(_){return null}
+}
+async function persist(values){
+  try{
+    const stamp=crypto.randomUUID();
+    await draftTransaction('readwrite',(store,key)=>store.put({version:saved.row.Version,values,stamp},key));
+    draftStamp=stamp;
+    clearLegacy();
+    return true;
+  }catch(_){return false}
+}
+async function discard(submission){
+  clearLegacy();
   pending=false;
+  try{
+    await draftTransaction('readwrite',(store,key)=>{
+      if(!submission)return store.delete(key);
+      const current=store.get(key);
+      current.onsuccess=()=>{
+        const draft=current.result;
+        if(submission.stamp&&draft?.stamp===submission.stamp)store.delete(key);
+      };
+      return current;
+    });
+    draftStamp=undefined;
+    return true;
+  }catch(_){return false}
+}
+async function operate(action){
+  if(busy)return;
+  busy=true;
+  const buttons=Array.from(form.querySelectorAll('button'));
+  buttons.forEach(button=>button.disabled=true);
+  try{await action()}finally{busy=false;buttons.forEach(button=>button.disabled=false)}
 }
 function rpc(name,value){return new Promise((ok,fail)=>google.script.run.withSuccessHandler(ok)
   .withFailureHandler(e=>fail(new Error(e.message||String(e))))[name](value))}
-function draw(){
+async function draw(){
   title.textContent=saved.name;
   form.replaceChildren();
-  const draft=readDraft(),restorable=draft&&draft.version===saved.row.Version;
+  const draft=await readDraft(),restorable=draft&&draft.version===saved.row.Version;
   if(draft&&!restorable)status.textContent='نسخۀ دفتر تغییر کرده است. اطلاعات پیش‌نویس به‌صورت خودکار جایگزین نمی‌شود.';
-  if(restorable)status.textContent='پیش‌نویس این تب بازیابی شد.';
+  draftStamp=restorable?draft.stamp:undefined;
+  if(restorable)status.textContent='پیش‌نویس بازیابی شد.';
   const help=document.createElement('p');help.className='wide';
   help.textContent='تاریخ را مطابق سند اصلی درج کنید. خانۀ فاقد رقم را خالی بگذارید. این معلومات به عنوان گزارش مرجع ذخیره می‌شود.';
   form.append(help);
+  const localNotice=document.createElement('p');localNotice.className='wide';
+  localNotice.textContent='پیش‌نویس تنها در همین مرورگر می‌ماند. روی دستگاه مشترک، پس از پایان کار پیش‌نویس را حذف کنید.';
+  form.append(localNotice);
   fields.forEach(([key,label,required],index)=>{
     const wrapper=document.createElement('label'),input=document.createElement(key==='Remarks'?'textarea':'input');
     const text=document.createElement('span');text.textContent=label+(required?' *':'');wrapper.append(text,input);
@@ -54,26 +119,41 @@ function draw(){
     form.append(wrapper);
   });
   const button=document.createElement('button');button.textContent='ثبت نسخۀ جواب';
-  const keep=document.createElement('button');keep.type='button';keep.textContent='ذخیرۀ پیش‌نویس در همین تب';
-  keep.onclick=()=>{status.textContent=persist(Object.fromEntries(new FormData(form)))?'پیش‌نویس در همین تب ذخیره شد.':'ذخیرۀ محلی در این مرورگر در دسترس نیست.'};
+  const keep=document.createElement('button');keep.type='button';
+  keep.textContent='ذخیره در این مرورگر';
+  keep.onclick=()=>operate(async()=>{
+    status.textContent=await persist(Object.fromEntries(new FormData(form)))
+      ?'پیش‌نویس در این مرورگر ذخیره شد.':'ذخیرۀ محلی در این مرورگر در دسترس نیست.';
+  });
   const clear=document.createElement('button');clear.type='button';clear.textContent='حذف پیش‌نویس';
-  clear.onclick=()=>{discard();draw();status.textContent='پیش‌نویس حذف شد.'};
+  clear.onclick=()=>operate(async()=>{
+    if(!await discard()){
+      status.textContent='حذف پیش‌نویس از ذخیرۀ محلی ممکن نشد.';
+      return;
+    }
+    await draw();
+    status.textContent='پیش‌نویس حذف شد.';
+  });
   form.append(button,keep,clear);form.hidden=false;
 }
-form.addEventListener('submit',async e=>{
-  e.preventDefault();if(sending)return;
-  const values=Object.fromEntries(new FormData(form));
-  if(!navigator.onLine){
-    pending=persist(values);
-    status.textContent=pending?'پیش‌نویس ذخیره شد؛ پس از وصل‌شدن انترنت، ثبت را تأیید کنید.':'آفلاین است و ذخیرۀ محلی در دسترس نیست.';
-    return;
-  }
-  sending=true;const button=form.querySelector('button');button.disabled=true;status.textContent='در حال ثبت…';
-  try{
-    const reply=await rpc('mazarDistrictIntakeSave',{...values,District_Key:saved.district,Version:saved.row.Version,Response_Status:'جواب ثبت شده'});
-    saved.row={...values,Version:reply.version};discard();
-    status.textContent='جواب ثبت شد · '+reply.id;
-  }catch(err){status.textContent=err.message}finally{sending=false;button.disabled=false}
+form.addEventListener('submit',e=>{
+  e.preventDefault();
+  operate(async()=>{
+    const values=Object.fromEntries(new FormData(form));
+    if(!navigator.onLine){
+      pending=await persist(values);
+      status.textContent=pending?'پیش‌نویس ذخیره شد؛ پس از وصل‌شدن انترنت، ثبت را تأیید کنید.':'آفلاین است و ذخیرۀ محلی در دسترس نیست.';
+      return;
+    }
+    status.textContent='در حال ثبت…';
+    try{
+      const version=saved.row.Version;
+      const reply=await rpc('mazarDistrictIntakeSave',{...values,District_Key:saved.district,Version:version,Response_Status:'جواب ثبت شده'});
+      saved.row={...values,Version:reply.version};
+      const cleared=await discard({stamp:draftStamp});
+      status.textContent='جواب ثبت شد · '+reply.id+(cleared?'':' · حذف پیش‌نویس از ذخیرۀ محلی ممکن نشد.');
+    }catch(err){status.textContent=err.message}
+  });
 });
 window.addEventListener('online',()=>{
   if(pending)status.textContent='اتصال برقرار شد. برای ارسال پیش‌نویس، ثبت نسخۀ جواب را بزنید.';
@@ -81,7 +161,7 @@ window.addEventListener('online',()=>{
 if(window.google?.script?.url){
   google.script.url.getLocation(async location=>{
     const key=location.parameter.districtIntake||'';
-    try{saved=await rpc('mazarDistrictIntakeOpen',key);draw()}catch(err){title.textContent='فورم در دسترس نیست';status.textContent=err.message}
+    try{saved=await rpc('mazarDistrictIntakeOpen',key);await draw()}catch(err){title.textContent='فورم در دسترس نیست';status.textContent=err.message}
   });
 }else{title.textContent='فورم در دسترس نیست';status.textContent='این صفحه را از نشانی رسمی شاروالی باز کنید.'}
 </script></body></html>
