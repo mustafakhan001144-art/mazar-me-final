@@ -164,3 +164,23 @@ test('Nahia polygons always bind a live popup whose buttons open exact related r
   assert.equal(buttonsFor('2').length,1);
   assert.equal(buttonsFor('3').length,0);
 });
+
+test('GIS import uses explicit pin coordinates and rejects map centers and unsupported URLs',()=>{
+  const start=root.indexOf('function mapImportCoordinates(');
+  const end=root.indexOf('function promptMapImport(',start);
+  assert.ok(start>=0&&end>start);
+  const parse=vm.runInNewContext('('+root.slice(start,end).trim()+')',{URL});
+  const expected=[67.1109,36.7069];
+  for(const input of ['36.7069, 67.1109',
+    'https://www.google.com/maps?q=36.7069%2C67.1109',
+    'https://www.google.com/maps/place/Mazar/@36,67,15z/data=!3d36.7069!4d67.1109',
+    'https://www.google.com/maps/search/?api=1&query=36.7069%2C67.1109']){
+    assert.deepEqual(Array.from(parse(input)),expected);
+  }
+  for(const input of ['https://example.org/maps?q=36,67','https://www.google.com/maps/@36,67,15z',
+    'https://maps.app.goo.gl/test','91,67','36,181','javascript:alert(1)']){
+    assert.throws(()=>parse(input));
+  }
+  assert.match(root,/canMapWrite&&gisData.ready\?button\('وارد کردن موقعیت',promptMapImport/);
+  assert.match(root,/openGISForm\('Point',coordinates,null,true\)/);
+});

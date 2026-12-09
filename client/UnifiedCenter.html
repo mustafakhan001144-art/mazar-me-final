@@ -1984,7 +1984,41 @@
     const cancelButton=button('لغو',()=>{if(window.__mzMapCancel)window.__mzMapCancel();},'warn');
     undoButton.style.display='none';finishButton.style.display='none';cancelButton.style.display='none';
     const setupGIS=(!gisData.ready&&S.boot.user.role==='ADMIN')?button('راه‌اندازی دفتر مکان‌ها',async()=>{try{const result=await call('mazarGISSetupRegister');toast(result.existing?'دفتر مکان‌ها قبلاً آماده است.':'دفتر GIS با پشتیبان قبلی ایجاد شد.');await loadDashboardAsync();}catch(err){toast(err.message||String(err),'error');}},'primary'):null;
-    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,riskOnly,allRecords,cityReset,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم حدود ساختمان',()=>{if(window.__mzMapDrawPolygon)window.__mzMapDrawPolygon();},'primary'):null,setupGIS,nahiaStatus);
+    function mapImportCoordinates(value){
+      const input=String(value||'').trim();
+      const pair=text=>/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(text);
+      let match=pair(input);
+      if(!match){
+        let url;
+        try{url=new URL(input);}catch(_){throw Error('لینک کامل Google Maps یا عرض و طول جغرافیایی را وارد کنید.');}
+        const allowed=['google.com','www.google.com','maps.google.com'];
+        if(url.protocol!=='https:'||url.username||url.password||!allowed.includes(url.hostname)||
+          (url.hostname!=='maps.google.com'&&!/^\/maps(?:\/|$)/.test(url.pathname))){
+          throw Error('لینک کامل Google Maps را باز کنید یا مختصات پین را کاپی کنید.');
+        }
+        match=pair(url.searchParams.get('query')||url.searchParams.get('q')||'')||
+          /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)(?=!|$)/.exec(url.pathname);
+      }
+      if(!match||Math.abs(Number(match[1]))>90||Math.abs(Number(match[2]))>180)
+        throw Error('مختصات پین معتبر نیست. عرض و طول جغرافیایی خود پین را کاپی کنید.');
+      return [Number(match[2]),Number(match[1])];
+    }
+    function promptMapImport(){
+      if(!window.__mzGISPreviewImport){toast('نقشه هنوز آماده نشده است.','error');return;}
+      const location=e('input',{type:'text',dir:'ltr',placeholder:'36.7069, 67.1109','aria-label':'لینک Google Maps یا مختصات پین'});
+      const feedback=e('p',{role:'alert',class:'muted'});
+      const preview=button('نمایش پین',()=>{
+        let coordinates;
+        try{coordinates=mapImportCoordinates(location.value);}catch(err){feedback.textContent=err.message;return;}
+        close();
+        window.__mzGISPreviewImport(coordinates);
+      },'primary');
+      const close=openModal('وارد کردن موقعیت از Google Maps',
+        e('p',{text:'لینک کامل پین یا مختصات آن را وارد کنید. برای لینک کوتاه، ابتدا آن را در Google Maps باز کنید.'}),location,feedback,preview);
+      location.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();preview.click();}});
+      location.focus();
+    }
+    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,riskOnly,allRecords,cityReset,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('وارد کردن موقعیت',promptMapImport,'secondary'):null,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم حدود ساختمان',()=>{if(window.__mzMapDrawPolygon)window.__mzMapDrawPolygon();},'primary'):null,setupGIS,nahiaStatus);
     const drawTools=e('div',{class:'mz-gis-tools'},drawStatus,undoButton,finishButton,cancelButton);
     nahiaSelect.addEventListener('change',()=>{if(window.__mzMapSelectNahia)window.__mzMapSelectNahia(nahiaSelect.value);});
     const inventory=e('div',{class:'mz-gis-inventory'});
@@ -2205,7 +2239,7 @@
           refreshLabels();
         }
         function refreshMap(){refreshRecords();refreshGIS();}
-        function openGISForm(geometryType,coordinates,existing){
+        function openGISForm(geometryType,coordinates,existing,imported=false){
           const line=geometryType==='LineString';
           const choices=line?[['road_work','قطعه پروژه سرک‌سازی'],['road','سرک / گذر'],['canal','کانال / جویچه'],['drainage','آبرو / زهکشی']]:[['residential','خانه / ساختمان مسکونی'],['commercial','ساختمان تجارتی / دکان'],['government','ادارۀ دولتی'],['municipal','تأسیسات شاروالی'],['market','مارکیت'],['school','مکتب'],['health','مرکز صحی'],['service','خدمات عمومی'],['other','مکان دیگر']];
           const type=e('select',{});choices.forEach(p=>type.append(e('option',{value:p[0],text:p[1]})));
@@ -2213,7 +2247,7 @@
           const mapLabel=e('input',{type:'text',placeholder:'برچسب روی نقشه'});mapLabel.value=existing?existing.label:'';
           const district=e('select',{});district.append(e('option',{value:'',text:'ناحیۀ مرتبط را انتخاب کنید'}));(gisData.districts||[]).forEach(x=>district.append(e('option',{value:x.id,text:x.name})));district.value=existing?existing.nahiaId:'';
           const project=e('select',{});project.append(e('option',{value:'',text:'پروژۀ مرتبط (اختیاری)'}));(gisData.projects||[]).forEach(x=>project.append(e('option',{value:x.id,text:(x.serial?x.serial+' · ':'')+x.name})));project.value=existing?existing.relatedId:'';
-          const source=e('select',{});[['map_digitized','نقطه‌گذاری روی نقشه'],['field_gps','ثبت GPS ساحوی'],['official_document','نقشه / سند رسمی'],['reported','گزارش‌شده']].forEach(p=>source.append(e('option',{value:p[0],text:p[1]})));source.value=existing?existing.source:'map_digitized';
+          const source=e('select',{});[['map_digitized','نقطه‌گذاری روی نقشه'],['field_gps','ثبت GPS ساحوی'],['official_document','نقشه / سند رسمی'],['reported','گزارش‌شده']].forEach(p=>source.append(e('option',{value:p[0],text:p[1]})));source.value=existing?existing.source:imported?'reported':'map_digitized';
           const confidence=e('select',{});[['unverified','در انتظار تثبیت'],['approximate','تقریبی'],['gps','GPS ثبت‌شده'],['surveyed','مساحی تأییدشده'],['document','مستند به سند']].forEach(p=>confidence.append(e('option',{value:p[0],text:p[1]})));confidence.value=existing?existing.confidence:'unverified';
           const work=e('select',{});[['not_applicable','قابل تطبیق نیست'],['planned','پلان‌شده'],['active','در جریان'],['suspended','متوقف'],['completed','تکمیل‌شده']].forEach(p=>work.append(e('option',{value:p[0],text:p[1]})));work.value=existing?existing.workStatus:'not_applicable';
           const notes=e('textarea',{placeholder:'منبع و توضیحات ساحه؛ معلومات شخصی ساکنان ثبت نشود'});notes.value=existing?existing.notes:'';
@@ -2233,6 +2267,18 @@
           },'primary');
           close=openModal(existing?'ویرایش مکان':'ثبت مکان تازه',note,e('p',{class:'sub',text:coordText}),grid,e('div',{class:'form-foot'},button('بستن',()=>close(),'secondary'),save));
         }
+        window.__mzGISPreviewImport=function(coordinates){
+          if(!canMapWrite||!gisData.ready)return;
+          const latLng=[coordinates[1],coordinates[0]];
+          const marker=L.marker(latLng).addTo(map);
+          marker.bindPopup(e('div',{},e('p',{text:'پیش‌نمایش موقعیت واردشده'}),button('ثبت این مکان',()=>{
+            marker.closePopup();
+            openGISForm('Point',coordinates,null,true);
+          },'primary')));
+          marker.once('popupclose',()=>map.removeLayer(marker));
+          map.setView(latLng,17);
+          marker.openPopup();
+        };
         window.__mzGISRelated=async function(projectId){
           try{
             const data=await call('mazarGISRelatedRecords','projects',projectId);
