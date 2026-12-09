@@ -268,17 +268,14 @@ function mzProfessionalOverview_(ctx, gisContext) {
     }, extra || {});
   };
 
-  // Collapse a task and its source only when they are actually linked.
-  // Different cases can share the same need, title or due date.
+  // Linked tasks and source records have independent deadlines and dossier actions.
   const followUps = [];
   const activeTasks = tasks.filter(isOpen);
-  const sourceKeys = new Set(activeTasks.filter(r=>r.sourceKind&&r.sourceId)
-    .map(r=>r.sourceKind+'/'+r.sourceId));
   const actionableLetters = letters.filter(function(row) {return row.needsAction === 'yes' && isOpen(row);});
   const lateTasks = activeTasks.filter(isOverdue);
   const overdueFindings = findings.filter(isOverdue);
   const append = function(kind, row) {
-    if (!row.id || (kind !== 'tasks' && sourceKeys.has(kind+'/'+row.id))) return;
+    if (!row.id) return;
     followUps.push({
       kind: kind, id: row.id,
       title: row.name || row.subject || row.number || '',

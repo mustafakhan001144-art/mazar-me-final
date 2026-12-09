@@ -1438,30 +1438,6 @@
     const names={tasks:'وظیفه',decisions:'فیصله',letters:'مکتوب',meetings:'جلسه',inspections:'بازدید',findings:'یافته',complaints:'شکایت',projects:'پروژه',requests:'درخواست',violations:'ساختمان',checks:'پیگیری',reports:'گزارش'};
     return names[kind]||kind||'';
   }
-  function foldFollowUps(items){
-    const names={tasks:'وظیفه',decisions:'فیصله',letters:'مکتوب',meetings:'جلسه',inspections:'بازدید',findings:'یافته',complaints:'شکایت',projects:'پروژه',requests:'درخواست',violations:'ساختمان',checks:'پیگیری',reports:'گزارش'};
-    const prefer={tasks:0,findings:1,complaints:2,inspections:3,letters:4,decisions:5,meetings:6,projects:7};
-    const groups=new Map();
-    (items||[]).forEach(item=>{
-      const title=String(item.title||item.id||'').replace(/\s+/g,' ').trim();
-      const due=String(item.due||'');
-      const key=title+'|'+due;
-      if(!groups.has(key)) groups.set(key,[]);
-      groups.get(key).push(item);
-    });
-    const out=[];
-    groups.forEach(group=>{
-      group.sort((a,b)=>(prefer[a.kind]??9)-(prefer[b.kind]??9));
-      const keep=Object.assign({},group[0]);
-      const kinds=[];
-      group.forEach(row=>{const name=names[row.kind]||row.kind||'';if(name&&kinds.indexOf(name)<0)kinds.push(name);});
-      keep.kindLabel=kinds.join(' · ');
-      keep.folded=group.length;
-      out.push(keep);
-    });
-    out.sort((a,b)=>String(a.due||'9999').localeCompare(String(b.due||'9999')));
-    return out;
-  }
   function chartPanel(bars){
     const max=Math.max(1,...bars.map(item=>Number(item[1])||0));
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

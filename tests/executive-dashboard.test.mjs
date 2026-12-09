@@ -105,4 +105,30 @@ test('operational dashboard uses the analytics and mirrored UI supports filters 
  assert.match(core,/openDossier\('projects',r.id\)/);
  assert.equal(core,fs.readFileSync(new URL('../client/UnifiedCenter.html',import.meta.url),'utf8'));
 });
+test('follow-up drilldowns retain linked overdue findings and distinct same-title dossiers',()=>{
+ const context=vm.createContext({ucCanRead_:(_ctx,_kind,row)=>!row.denied});
+ vm.runInContext(source,context);
+ vm.runInContext('mzGISMapData_=()=>({})',context);
+ const due='2026-12-01', today='2026-12-02';
+ const finding={id:'same-id',state:'open',name:'پیگیری ساحوی',due};
+ const task={id:'same-id',state:'open',name:finding.name,due:'2026-12-08',sourceKind:'findings',sourceId:finding.id};
+ const overview=context.mzProfessionalOverview_({now:{today},db:{
+   findings:[finding,{...finding,id:'other'},{...finding,id:'private',denied:true}],
+   tasks:[task]
+ }});
+ assert.equal(overview.kpis.overdueFindings,2);
+ assert.deepEqual(Array.from(overview.overdueList,r=>[r.kind,r.id]),[
+   ['findings','same-id'],['findings','other']
+ ]);
+ assert.deepEqual(Array.from(overview.followUps,r=>[r.kind,r.id]),[
+   ['findings','same-id'],['findings','other'],['tasks','same-id']
+ ]);
+ const start=core.indexOf('  function commandQueueRows(');
+ const end=core.indexOf('  function executiveIntelligence(',start);
+ const buildQueue=vm.runInNewContext(core.slice(start,end)+'; commandQueueRows');
+ const queue=buildQueue([...overview.followUps,overview.followUps[0]],today);
+ assert.deepEqual(Array.from(queue,r=>[r.kind,r.id,r.bucket]),[
+   ['findings','same-id','overdue'],['findings','other','overdue'],['tasks','same-id','week']
+ ]);
+});
 if(process.env.MZ_EXEC_FIXTURE) fs.writeFileSync(process.env.MZ_EXEC_FIXTURE,JSON.stringify(fixture().result()));
