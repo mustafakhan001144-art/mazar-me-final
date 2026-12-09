@@ -861,7 +861,7 @@ function mazarGISRelatedRecords(kind, id) {
       const title = (typeof ucTitle_ === 'function' ? ucTitle_(register,row) : row.name || row.subject || row.title || row.id);
       result.push({kind:register,id:String(row.id),title:String(title || row.id).slice(0,180),
         serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
-        state:String(row.state || row.phase || '')});
+        state:String(row.state || row.phase || ''),due:String(row.due || ''),date:String(row.date || '')});
     });
   });
   const book = SpreadsheetApp.openById(ctx.config.book);

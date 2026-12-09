@@ -1517,6 +1517,11 @@
     if(!preset.title) preset.title=row.title||row.name||row.subject||'';
     return preset;
   }
+  async function explicitProjectRecords(kind,row){
+    if(kind!=='projects'||!row.id)return [];
+    const data=await call('mazarGISRelatedRecords',kind,row.id);
+    return (data.records||[]).filter(item=>item.kind!=='gis');
+  }
   async function relatedRecords(kind,row){
     if(kind!=='projects') return [];
     const serial=String(row.serial||'').trim();
@@ -1546,16 +1551,16 @@
     const table=e('table',{class:'data-table'});
     table.append(e('thead',{},e('tr',{},head.map(text=>e('th',{text})))));
     const body=e('tbody',{});
-    [{kind:'projects',title:row.title||row.name,due:row.due,state:row.state}].concat(list).forEach(item=>{
+    [{kind:'projects',id:row.id,title:row.title||row.name,due:row.due,state:row.state}].concat(list).forEach(item=>{
       body.append(e('tr',{},
         e('td',{text:kindLabelOf(item.kind)}),
-        e('td',{text:item.title||item.serial||'—'}),
+        e('td',{},button(item.title||item.serial||'—',()=>{modalClose();openDossier(item.kind,item.id);},'text-button')),
         e('td',{text:date(item.due||item.date)}),
         e('td',{text:label(item.state)})
       ));
     });
     table.append(body);
-    const note=list.length?e('p',{class:'sub',text:'همین پروژه در کنار بازدید، یافته و وظیفهٔ مرتبط. ردیف تکراری با عنوان و مهلت یکسان یکی شده است.'}):e('p',{class:'sub',text:'بازدید یا یافتهٔ متصل به این پروژه هنوز ثبت نشده است.'});
+    const note=list.length?e('p',{class:'sub',text:'هر ردیف به دوسیۀ ثبت‌شدۀ همان پروژه پیوند دارد.'}):e('p',{class:'sub',text:'برای این پروژه رابطۀ ثبت‌شده‌ای در دوسیه‌های قابل دسترس وجود ندارد.'});
     openModal('مقایسه سوابق پروژه',note,e('div',{class:'table-wrap'},table));
   }
 
@@ -2616,7 +2621,7 @@
       toolbarActions.append(button('ویرایش',()=>openForm(kind,presetFromRow(kind,row)),'primary'));
     }
     if(kind==='projects'){
-      toolbarActions.append(button('مقایسه سوابق',async()=>{try{const list=await relatedRecords(kind,row);showCompare(row,list);}catch(err){toast(err.message,'error');}},'secondary'));
+      toolbarActions.append(button('مقایسه سوابق',async()=>{try{const list=await explicitProjectRecords(kind,row);showCompare(row,list);}catch(err){toast(err.message,'error');}},'secondary'));
     }
     toolbar.append(pageTitle,toolbarActions);
     const details=e('article',{class:'panel'});
@@ -2684,7 +2689,7 @@
     tracking.append(button('نمایش QR داخلی',()=>showQr(kind,id),'primary'));
     const main=e('main',{});main.append(toolbar,e('section',{class:'split'},details,tracking));
     if(kind==='projects'){
-      relatedRecords(kind,row).then(list=>{
+      explicitProjectRecords(kind,row).then(list=>{
         if(!S.selected||S.selected.id!==id||!list.length) return;
         const box=e('article',{class:'panel'});
         box.append(e('h3',{text:'بازدید و یافتهٔ همین پروژه'}),e('p',{class:'sub',text:'این موارد جدا از مشخصات پروژه هستند و در چاپ A4 هم می‌آیند.'}));
