@@ -2501,7 +2501,46 @@
   async function backfillLegacySerials(){try{renderBusy('در حال ایجاد کدهای کوتاه برای ثبت‌های قبلی…');const result=await call('unifiedCenterBackfillShortSerials');await refreshBoot();render();toast(result.updated?`${result.updated} ثبت به کد کوتاه مجهز شد.`:'همه ثبت‌ها از قبل کد کوتاه داشتند.');}catch(err){toast(err.message,'error');render();}}
   async function loadRecords(kind){try{S.records=[];renderBusy(`در حال دریافت ${formOf(kind).label}…`);const result=await call('unifiedCenterRecords',kind,'',150);S.kind=kind;S.records=result.rows;S.view='records';S.searchTitle='';render();}catch(err){toast(err.message,'error');S.view='group';render();}}
   function renderResults(title){S.view='search';S.searchTitle=title||'';render();}
-  function resultsPanel(){const title=S.searchTitle||(S.kind?formOf(S.kind).label:'نتایج جست‌وجو');return e('section',{class:'panel'},e('div',{class:'kpi-row'},e('div',{},e('h3',{text:title}),e('p',{class:'sub',text:S.records.length?`${S.records.length} ثبت قابل دسترسی پیدا شد.`:'نتیجه‌ای پیدا نشد.'})),S.kind&&formOf(S.kind).create?button('ثبت جدید',()=>openForm(S.kind),'primary'):null),recordsTable(S.records));}
+  function resultsPanel(){
+    const cfg=S.kind?formOf(S.kind):null;
+    const title=S.searchTitle||(cfg?cfg.label:'نتایج جست‌وجو');
+    const rows=S.records;
+    const count=e('p',{class:'sub',role:'status'});
+    const results=e('div');
+    const panel=e('section',{class:'panel'},e('div',{class:'kpi-row'},
+      e('div',{},e('h3',{text:title}),count),
+      cfg?.create?button('ثبت جدید',()=>openForm(S.kind),'primary'):null));
+    const controls=e('div',{class:'actions',style:'margin-block: 8px 12px'});
+    const filter=e('input',{type:'search',class:'search','aria-label':'پالایش فهرست جاری',
+      placeholder:'پالایش فهرست جاری با کد، عنوان، اداره یا وضعیت'});
+    function query(value){
+      return String(value??'').normalize('NFKC').toLowerCase()
+        .replace(/[يى]/g,'ی').replace(/ك/g,'ک')
+        .replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15))
+        .replace(/[\u200c\u200d]/g,' ').trim();
+    }
+    function draw(){
+      const terms=query(filter.value).split(/\s+/).filter(Boolean);
+      const visible=terms.length?rows.filter(row=>{
+        const haystack=query([row.id,row.serial,row.number,row.title,row.unit,label(row.state)].join(' '));
+        return terms.every(term=>haystack.includes(term));
+      }):rows;
+      count.textContent=terms.length
+        ?visible.length+' از '+rows.length+' ثبت در فهرست جاری'
+        :rows.length?rows.length+' ثبت در فهرست جاری':'نتیجه‌ای پیدا نشد.';
+      results.replaceChildren(terms.length&&!visible.length
+        ?e('div',{class:'empty',text:'در فهرست جاری نتیجه‌ای برای این پالایش پیدا نشد.'})
+        :recordsTable(visible));
+    }
+    const clear=button('پاک کردن پالایش',()=>{
+      filter.value='';filter.focus();draw();
+    },'secondary');
+    filter.addEventListener('input',draw);
+    if(rows.length)panel.append(controls);
+    controls.append(filter,clear);
+    panel.append(results);draw();
+    return panel;
+  }
   function recordsTable(rows){if(!rows.length)return e('div',{class:'empty',text:'هنوز ثبت قابل نمایش وجود ندارد.'});return e('div',{class:'table-wrap'},e('table',{class:'data-table'},e('thead',{},e('tr',{},['کد داخلی','عنوان / موضوع','اداره مسئول','مهلت / تاریخ','وضعیت',''].map(x=>e('th',{text:x})))),e('tbody',{},rows.map(r=>e('tr',{},e('td',{},serial(r.serial||r.id)),e('td',{},button(r.title,()=>openDossier(r.kind,r.id),'text-button'),r.number?e('div',{class:'muted',text:'شماره رسمی: '+r.number}):null),e('td',{text:r.unit||'—'}),e('td',{text:date(r.due||r.date)}),e('td',{},e('span',{class:'pill '+stateClass(r.state),text:label(r.state)})),e('td',{},button('باز کردن',()=>openDossier(r.kind,r.id),'small')))))));}
   function stateClass(s){return ['overdue','reviewing','paused'].includes(s)?'critical':s==='review'||s==='waiting'||s==='followup'?'warning':['verified','archived','done'].includes(s)?'good':'';}
   function renderBusy(text){app.replaceChildren(e('div',{class:'notice info',text}));}
