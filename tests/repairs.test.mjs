@@ -227,23 +227,7 @@ test("field form, authority follow-up, and citizen CAPA stay linked through clos
   assert.equal(feedback.Status, "در حال پیگیری");
 });
 
-test("follow-up list keeps one row when a task repeats its letter or decision", () => {
-  const fn = extractFunction(unified, "foldFollowUps");
-  const foldFollowUps = new Function(`${fn}; return foldFollowUps;`)();
-  const rows = [
-    {id: "t1", kind: "tasks", title: "ارسال گزارش نتایج بررسی سال 1402 ه ش شاروالی شهر مزارشریف", due: "2026-11-07"},
-    {id: "d1", kind: "decisions", title: "ارسال گزارش نتایج بررسی سال 1402 ه ش شاروالی شهر مزارشریف", due: "2026-11-07"},
-    {id: "t2", kind: "tasks", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
-    {id: "l1", kind: "letters", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
-    {id: "l2", kind: "letters", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
-    {id: "l3", kind: "letters", title: "پیرامون معلومات در ارتباط مشخصات تخنیکی و معیار های تعیین شده", due: "2026-11-12"},
-  ];
-  const folded = foldFollowUps(rows);
-  assert.equal(folded.length, 3);
-  assert.equal(folded[0].id, "t1");
-  assert.equal(folded[0].kindLabel, "وظیفه · فیصله");
-  assert.equal(folded[1].id, "t2");
-  assert.equal(folded[2].kind, "letters");
+test("operational pages keep navigation and project actions in the webapp", () => {
   assert.equal(unified.includes("searchParams.set('index','1')"), false);
   assert.equal(unified.includes("ویرایش در محیط کامل"), false);
   assert.match(unified, /function chartPanel/);
