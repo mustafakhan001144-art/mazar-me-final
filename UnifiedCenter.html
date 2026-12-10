@@ -1438,30 +1438,6 @@
     const names={tasks:'وظیفه',decisions:'فیصله',letters:'مکتوب',meetings:'جلسه',inspections:'بازدید',findings:'یافته',complaints:'شکایت',projects:'پروژه',requests:'درخواست',violations:'ساختمان',checks:'پیگیری',reports:'گزارش'};
     return names[kind]||kind||'';
   }
-  function foldFollowUps(items){
-    const names={tasks:'وظیفه',decisions:'فیصله',letters:'مکتوب',meetings:'جلسه',inspections:'بازدید',findings:'یافته',complaints:'شکایت',projects:'پروژه',requests:'درخواست',violations:'ساختمان',checks:'پیگیری',reports:'گزارش'};
-    const prefer={tasks:0,findings:1,complaints:2,inspections:3,letters:4,decisions:5,meetings:6,projects:7};
-    const groups=new Map();
-    (items||[]).forEach(item=>{
-      const title=String(item.title||item.id||'').replace(/\s+/g,' ').trim();
-      const due=String(item.due||'');
-      const key=title+'|'+due;
-      if(!groups.has(key)) groups.set(key,[]);
-      groups.get(key).push(item);
-    });
-    const out=[];
-    groups.forEach(group=>{
-      group.sort((a,b)=>(prefer[a.kind]??9)-(prefer[b.kind]??9));
-      const keep=Object.assign({},group[0]);
-      const kinds=[];
-      group.forEach(row=>{const name=names[row.kind]||row.kind||'';if(name&&kinds.indexOf(name)<0)kinds.push(name);});
-      keep.kindLabel=kinds.join(' · ');
-      keep.folded=group.length;
-      out.push(keep);
-    });
-    out.sort((a,b)=>String(a.due||'9999').localeCompare(String(b.due||'9999')));
-    return out;
-  }
   function chartPanel(bars){
     const max=Math.max(1,...bars.map(item=>Number(item[1])||0));
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -1517,6 +1493,11 @@
     if(!preset.title) preset.title=row.title||row.name||row.subject||'';
     return preset;
   }
+  async function explicitProjectRecords(kind,row){
+    if(kind!=='projects'||!row.id)return [];
+    const data=await call('mazarGISRelatedRecords',kind,row.id);
+    return (data.records||[]).filter(item=>item.kind!=='gis');
+  }
   async function relatedRecords(kind,row){
     if(kind!=='projects') return [];
     const serial=String(row.serial||'').trim();
@@ -1546,16 +1527,16 @@
     const table=e('table',{class:'data-table'});
     table.append(e('thead',{},e('tr',{},head.map(text=>e('th',{text})))));
     const body=e('tbody',{});
-    [{kind:'projects',title:row.title||row.name,due:row.due,state:row.state}].concat(list).forEach(item=>{
+    [{kind:'projects',id:row.id,title:row.title||row.name,due:row.due,state:row.state}].concat(list).forEach(item=>{
       body.append(e('tr',{},
         e('td',{text:kindLabelOf(item.kind)}),
-        e('td',{text:item.title||item.serial||'—'}),
+        e('td',{},button(item.title||item.serial||'—',()=>{modalClose();openDossier(item.kind,item.id);},'text-button')),
         e('td',{text:date(item.due||item.date)}),
         e('td',{text:label(item.state)})
       ));
     });
     table.append(body);
-    const note=list.length?e('p',{class:'sub',text:'همین پروژه در کنار بازدید، یافته و وظیفهٔ مرتبط. ردیف تکراری با عنوان و مهلت یکسان یکی شده است.'}):e('p',{class:'sub',text:'بازدید یا یافتهٔ متصل به این پروژه هنوز ثبت نشده است.'});
+    const note=list.length?e('p',{class:'sub',text:'هر ردیف به دوسیۀ ثبت‌شدۀ همان پروژه پیوند دارد.'}):e('p',{class:'sub',text:'برای این پروژه رابطۀ ثبت‌شده‌ای در دوسیه‌های قابل دسترس وجود ندارد.'});
     openModal('مقایسه سوابق پروژه',note,e('div',{class:'table-wrap'},table));
   }
 
@@ -2501,7 +2482,46 @@
   async function backfillLegacySerials(){try{renderBusy('در حال ایجاد کدهای کوتاه برای ثبت‌های قبلی…');const result=await call('unifiedCenterBackfillShortSerials');await refreshBoot();render();toast(result.updated?`${result.updated} ثبت به کد کوتاه مجهز شد.`:'همه ثبت‌ها از قبل کد کوتاه داشتند.');}catch(err){toast(err.message,'error');render();}}
   async function loadRecords(kind){try{S.records=[];renderBusy(`در حال دریافت ${formOf(kind).label}…`);const result=await call('unifiedCenterRecords',kind,'',150);S.kind=kind;S.records=result.rows;S.view='records';S.searchTitle='';render();}catch(err){toast(err.message,'error');S.view='group';render();}}
   function renderResults(title){S.view='search';S.searchTitle=title||'';render();}
-  function resultsPanel(){const title=S.searchTitle||(S.kind?formOf(S.kind).label:'نتایج جست‌وجو');return e('section',{class:'panel'},e('div',{class:'kpi-row'},e('div',{},e('h3',{text:title}),e('p',{class:'sub',text:S.records.length?`${S.records.length} ثبت قابل دسترسی پیدا شد.`:'نتیجه‌ای پیدا نشد.'})),S.kind&&formOf(S.kind).create?button('ثبت جدید',()=>openForm(S.kind),'primary'):null),recordsTable(S.records));}
+  function resultsPanel(){
+    const cfg=S.kind?formOf(S.kind):null;
+    const title=S.searchTitle||(cfg?cfg.label:'نتایج جست‌وجو');
+    const rows=S.records;
+    const count=e('p',{class:'sub',role:'status'});
+    const results=e('div');
+    const panel=e('section',{class:'panel'},e('div',{class:'kpi-row'},
+      e('div',{},e('h3',{text:title}),count),
+      cfg?.create?button('ثبت جدید',()=>openForm(S.kind),'primary'):null));
+    const controls=e('div',{class:'actions',style:'margin-block: 8px 12px'});
+    const filter=e('input',{type:'search',class:'search','aria-label':'پالایش فهرست جاری',
+      placeholder:'پالایش فهرست جاری با کد، عنوان، اداره یا وضعیت'});
+    function query(value){
+      return String(value??'').normalize('NFKC').toLowerCase()
+        .replace(/[يى]/g,'ی').replace(/ك/g,'ک')
+        .replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15))
+        .replace(/[\u200c\u200d]/g,' ').trim();
+    }
+    function draw(){
+      const terms=query(filter.value).split(/\s+/).filter(Boolean);
+      const visible=terms.length?rows.filter(row=>{
+        const haystack=query([row.id,row.serial,row.number,row.title,row.unit,label(row.state)].join(' '));
+        return terms.every(term=>haystack.includes(term));
+      }):rows;
+      count.textContent=terms.length
+        ?visible.length+' از '+rows.length+' ثبت در فهرست جاری'
+        :rows.length?rows.length+' ثبت در فهرست جاری':'نتیجه‌ای پیدا نشد.';
+      results.replaceChildren(terms.length&&!visible.length
+        ?e('div',{class:'empty',text:'در فهرست جاری نتیجه‌ای برای این پالایش پیدا نشد.'})
+        :recordsTable(visible));
+    }
+    const clear=button('پاک کردن پالایش',()=>{
+      filter.value='';filter.focus();draw();
+    },'secondary');
+    filter.addEventListener('input',draw);
+    if(rows.length)panel.append(controls);
+    controls.append(filter,clear);
+    panel.append(results);draw();
+    return panel;
+  }
   function recordsTable(rows){if(!rows.length)return e('div',{class:'empty',text:'هنوز ثبت قابل نمایش وجود ندارد.'});return e('div',{class:'table-wrap'},e('table',{class:'data-table'},e('thead',{},e('tr',{},['کد داخلی','عنوان / موضوع','اداره مسئول','مهلت / تاریخ','وضعیت',''].map(x=>e('th',{text:x})))),e('tbody',{},rows.map(r=>e('tr',{},e('td',{},serial(r.serial||r.id)),e('td',{},button(r.title,()=>openDossier(r.kind,r.id),'text-button'),r.number?e('div',{class:'muted',text:'شماره رسمی: '+r.number}):null),e('td',{text:r.unit||'—'}),e('td',{text:date(r.due||r.date)}),e('td',{},e('span',{class:'pill '+stateClass(r.state),text:label(r.state)})),e('td',{},button('باز کردن',()=>openDossier(r.kind,r.id),'small')))))));}
   function stateClass(s){return ['overdue','reviewing','paused'].includes(s)?'critical':s==='review'||s==='waiting'||s==='followup'?'warning':['verified','archived','done'].includes(s)?'good':'';}
   function renderBusy(text){app.replaceChildren(e('div',{class:'notice info',text}));}
@@ -2616,7 +2636,7 @@
       toolbarActions.append(button('ویرایش',()=>openForm(kind,presetFromRow(kind,row)),'primary'));
     }
     if(kind==='projects'){
-      toolbarActions.append(button('مقایسه سوابق',async()=>{try{const list=await relatedRecords(kind,row);showCompare(row,list);}catch(err){toast(err.message,'error');}},'secondary'));
+      toolbarActions.append(button('مقایسه سوابق',async()=>{try{const list=await explicitProjectRecords(kind,row);showCompare(row,list);}catch(err){toast(err.message,'error');}},'secondary'));
     }
     toolbar.append(pageTitle,toolbarActions);
     const details=e('article',{class:'panel'});
@@ -2684,7 +2704,7 @@
     tracking.append(button('نمایش QR داخلی',()=>showQr(kind,id),'primary'));
     const main=e('main',{});main.append(toolbar,e('section',{class:'split'},details,tracking));
     if(kind==='projects'){
-      relatedRecords(kind,row).then(list=>{
+      explicitProjectRecords(kind,row).then(list=>{
         if(!S.selected||S.selected.id!==id||!list.length) return;
         const box=e('article',{class:'panel'});
         box.append(e('h3',{text:'بازدید و یافتهٔ همین پروژه'}),e('p',{class:'sub',text:'این موارد جدا از مشخصات پروژه هستند و در چاپ A4 هم می‌آیند.'}));
@@ -3321,7 +3341,30 @@ var MZCAL = (function () {
 <!-- Mazar daily workflow: additive interface; existing pages stay intact. -->
 <style id="mz-staff-style">
 .mz-staff-bar{max-width:1248px;margin:14px auto;padding:14px;background:#fff;border:1px solid #cbd8db;border-radius:12px;direction:rtl;font:15px/1.7 Tahoma,Arial}.mz-staff-actions{display:flex;gap:10px;flex-wrap:wrap}.mz-staff-bar button,.mz-staff-dialog button{padding:9px 15px;border:1px solid #b7c9ce;border-radius:8px;background:#eef5f5;color:#123e48;font:inherit;cursor:pointer}.mz-staff-dialog button:disabled{opacity:.5;cursor:wait}.mz-staff-layer{position:fixed;inset:0;z-index:10000;background:#001c36aa;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:20px}.mz-staff-dialog{background:#fff;border-radius:14px;padding:20px;width:min(900px,100%);direction:rtl;font:15px/1.7 Tahoma,Arial;color:#18333f}.mz-staff-dialog h2{margin:0 0 12px}.mz-staff-dialog [hidden]{display:none!important}.mz-staff-dialog label{display:block;margin:10px 0}.mz-staff-dialog input:not([type=checkbox]),.mz-staff-dialog select,.mz-staff-dialog textarea{width:100%;padding:9px;border:1px solid #afc4ca;border-radius:7px;font:inherit;background:#fff;color:#18333f}.mz-staff-dialog textarea{min-height:65px}.mz-staff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mz-staff-q{border-top:1px solid #d7e1e4;padding:12px 0}.mz-staff-error{color:#a32939;white-space:pre-wrap}.mz-staff-table{width:100%;border-collapse:collapse}.mz-staff-table td,.mz-staff-table th{padding:8px;border-bottom:1px solid #d7e1e4;text-align:right}.mz-staff-scroll{overflow-x:auto}.mz-staff-muted{color:#536f77;font-size:13px}#mz-staff-print{display:none}@media(max-width:600px){.mz-staff-layer{padding:5px}.mz-staff-dialog{padding:12px}.mz-staff-grid{grid-template-columns:1fr}.mz-staff-bar{margin:8px}.mz-staff-actions button{flex:1}}@media print{body[data-mz-staff-print]>*{display:none!important}body[data-mz-staff-print]>#mz-staff-print{display:block!important;position:static!important;padding:0!important;margin:0!important;direction:rtl;font:11pt/1.5 Tahoma,Arial;color:#000}#mz-staff-print .mz-staff-head{display:flex!important;position:static!important;inset:auto!important;width:100%!important;max-width:100%!important;height:auto!important;justify-content:space-between!important;align-items:center!important;margin:0 0 8mm!important;transform:none!important;direction:ltr!important;background:#fff!important;color:#000!important;padding:0!important;border-radius:0!important;box-shadow:none!important}#mz-staff-print .mz-staff-head *{color:#000!important}#mz-staff-print .mz-staff-head img{max-height:24mm!important;max-width:27mm!important;object-fit:contain}#mz-staff-print .mz-staff-head .mz-official-titles,#mz-staff-print .mz-staff-head .official-copy{text-align:center;direction:rtl}#mz-staff-print table{width:100%;border-collapse:collapse}#mz-staff-print th,#mz-staff-print td{border:1px solid #777;padding:5px;text-align:right}#mz-staff-print tr{break-inside:avoid}#mz-staff-print .mz-staff-receipt{border-top:2px dashed #333;margin-top:8mm;padding-top:4mm;break-inside:avoid;display:flex;align-items:center;justify-content:space-between;gap:10mm}#mz-staff-print canvas{width:24mm;height:24mm}#mz-staff-print h2,#mz-staff-print h3{margin:3mm 0}#mz-staff-print p{margin:2mm 0}.mz-staff-layer{display:none!important}}
-.mz-todo-row{display:grid!important;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;padding:8px;border:1px solid #d7e1e4;border-radius:8px;background:#fff}.mz-todo-row input{width:18px;height:18px;accent-color:#066e6a}.mz-todo-row span{overflow-wrap:anywhere}@media print{#mz-staff-bar,#mz-staff-todo,.mz-staff-layer{display:none!important}#mz-staff-print{font-size:10pt!important;line-height:1.3!important}#mz-staff-print th,#mz-staff-print td{padding:3px!important}#mz-staff-print .mz-staff-head{margin-bottom:3mm!important}#mz-staff-print .mz-staff-receipt{margin-top:3mm!important;padding-top:2mm!important}}.mz-staff-todo{margin-top:10px;border-top:1px solid #d7e1e4;padding-top:8px}.mz-staff-todo .mz-staff-actions{align-items:center;margin:4px 0}
+@media screen{
+  #mz-staff-todo{margin-block-start:14px;padding:clamp(12px,2vw,20px);background:var(--paper,#fff);color:var(--ink,#172e3b);border:1px solid var(--line,#d2dfe2);border-radius:16px}
+  .mz-todo-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-block-end:14px}
+  .mz-todo-head h2,.mz-todo-empty{margin:0}
+  .mz-todo-head h2{font-size:1.2rem}
+  .mz-todo-count,.mz-todo-state{border:1px solid var(--line,#d2dfe2);border-radius:999px;padding:3px 10px;font-size:.82em;white-space:nowrap}
+  .mz-todo-list{display:grid;gap:8px}
+  .mz-todo-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px 14px;padding:10px 12px;border:1px solid var(--line,#d2dfe2);border-inline-start:3px solid var(--teal,#066e6a);border-radius:10px;background:var(--bg,#f6f8f9)}
+  .mz-todo-summary{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+  .mz-todo-meta,.mz-todo-empty{color:var(--muted,#4a5d6a);font-size:.9em}
+  .mz-todo-row button,.mz-todo-create button{min-height:44px}
+  .mz-todo-create{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,10rem) auto;align-items:end;gap:10px;margin-block-start:14px}
+  .mz-todo-create label{display:grid;gap:4px;min-width:0;font-size:.9em}
+  .mz-todo-create input{min-width:0;width:100%;box-sizing:border-box;min-height:44px}
+  .mz-todo-create .mz-todo-due{direction:ltr;text-align:start}
+  #mz-staff-todo .mz-staff-error:empty{display:none}
+  @media(max-width:620px){
+    .mz-todo-row{grid-template-columns:minmax(0,1fr) auto}
+    .mz-todo-summary{grid-column:1/-1}
+    .mz-todo-row button{justify-self:end}
+    .mz-todo-create{grid-template-columns:1fr}
+  }
+}
+@media print{#mz-staff-bar,#mz-staff-todo,.mz-staff-layer{display:none!important}#mz-staff-print{font-size:10pt!important;line-height:1.3!important}#mz-staff-print th,#mz-staff-print td{padding:3px!important}#mz-staff-print .mz-staff-head{margin-bottom:3mm!important}#mz-staff-print .mz-staff-receipt{margin-top:3mm!important;padding-top:2mm!important}}.mz-staff-todo{margin-top:10px;border-top:1px solid #d7e1e4;padding-top:8px}.mz-staff-todo .mz-staff-actions{align-items:center;margin:4px 0}
 </style>
 <script>
 (function(){
@@ -3492,20 +3535,25 @@ var MZCAL = (function () {
     let box=bar.querySelector('#mz-staff-todo');
     if(!box){box=el('div',null,{id:'mz-staff-todo',class:'mz-staff-todo'});bar.append(box);}
     const open=(boot.tasks||[]).filter(t=>!t.closed);
-    const list=el('div'), msg=el('p',null,{class:'mz-staff-error',role:'status'});
-    if(!open.length)list.append(el('p','کار بازی نیست. عنوان را بنویسید تا به فهرست اضافه شود.',{class:'mz-staff-muted'}));
+    const list=el('div',null,{class:'mz-todo-list'}),msg=el('p',null,{class:'mz-staff-error',role:'status'});
+    if(!open.length)list.append(el('p','کاری برای پیگیری باقی نمانده است.',{class:'mz-todo-empty'}));
     open.forEach(t=>{
       const unit=(boot.units||[]).find(u=>u.id===t.unit);
-      const line=el('div',null,{class:'mz-staff-actions'});
-      const check=input('checkbox');check.disabled=!!boot.user.readOnly;check.setAttribute('aria-label','ثبت تکمیل و شواهد: '+t.name);check.onchange=()=>{check.checked=false;taskDetail(t.id);};line.classList.add('mz-todo-row');line.append(check,el('span',t.name+' · '+(unit?unit.name:(t.unit||'—'))+' · '+(t.due?fmtDate(t.due):'بدون مهلت')+' · '+taskState(t.state)));
-      line.append(button('باز کردن',()=>taskDetail(t.id)));
+      const line=el('div',null,{class:'mz-todo-row'});
+      const summary=el('div',null,{class:'mz-todo-summary'});
+      const meta=[unit?unit.name:t.unit,t.due?fmtDate(t.due):'بدون مهلت'].filter(Boolean);
+      summary.append(el('strong',t.name),el('span',meta.join(' · '),{class:'mz-todo-meta'}));
+      const openTask=button('باز کردن',()=>taskDetail(t.id));
+      openTask.setAttribute('aria-label','باز کردن کار: '+t.name);
+      line.append(summary,el('span',taskState(t.state),{class:'mz-todo-state'}),openTask);
       list.append(line);
     });
-    const nodes=[el('strong','فهرست کار'),el('p',open.length+' کار باز · برای ثبت تکمیل و شواهد، علامت کار را انتخاب کنید.',{class:'mz-staff-muted'}),list];
+    const head=el('div',null,{class:'mz-todo-head'});
+    head.append(el('h2','فهرست کار'),el('span',open.length+' کار باز',{class:'mz-todo-count'}));
+    const nodes=[head,list];
     if(!boot.user.readOnly){
       const name=input('text'), due=input('text','');
-      name.setAttribute('aria-label','عنوان کار');
-      name.placeholder='عنوان کار';due.placeholder='مهلت 2026-12-15';
+      name.placeholder='عنوان کار';due.placeholder='2026-12-15';due.classList.add('mz-todo-due');
       const add=button('افزودن به فهرست کار',async()=>{
         if(add.disabled)return;
         add.disabled=true; msg.textContent='';
@@ -3519,7 +3567,10 @@ var MZCAL = (function () {
         }catch(err){msg.textContent=err.message;}
         finally{add.disabled=false;}
       });
-      nodes.push(row(name,due,add));
+      const create=el('div',null,{class:'mz-todo-create'});
+      const titleField=el('label','عنوان کار'), dueField=el('label','مهلت (اختیاری)');
+      titleField.append(name);dueField.append(due);create.append(titleField,dueField,add);
+      nodes.push(create);
     }
     nodes.push(msg);
     box.replaceChildren(...nodes);

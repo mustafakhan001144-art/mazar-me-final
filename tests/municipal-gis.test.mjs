@@ -184,3 +184,15 @@ test('GIS import uses explicit pin coordinates and rejects map centers and unsup
   assert.match(root,/canMapWrite&&gisData.ready\?button\('وارد کردن موقعیت',promptMapImport/);
   assert.match(root,/openGISForm\('Point',coordinates,null,true\)/);
 });
+
+test('project comparison uses explicit authorized record relationships',async()=>{
+  const start=root.indexOf('async function explicitProjectRecords(');
+  const end=root.indexOf('async function relatedRecords(',start);
+  assert.ok(start>=0&&end>start);
+  const calls=[];
+  const records=[{kind:'findings',id:'F1'},{kind:'gis',id:'G1'},{kind:'tasks',id:'T1'}];
+  const load=vm.runInNewContext('('+root.slice(start,end).trim()+')',{call:async(...args)=>{calls.push(args);return {records};}});
+  assert.deepEqual(Array.from(await load('projects',{id:'P1',title:'Same title'})),[records[0],records[2]]);
+  assert.deepEqual(calls,[['mazarGISRelatedRecords','projects','P1']]);
+  assert.match(root,/modalClose\(\);openDossier\(item.kind,item.id\)/);
+});

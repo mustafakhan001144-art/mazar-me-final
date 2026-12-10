@@ -268,17 +268,14 @@ function mzProfessionalOverview_(ctx, gisContext) {
     }, extra || {});
   };
 
-  // Collapse a task and its source only when they are actually linked.
-  // Different cases can share the same need, title or due date.
+  // Linked tasks and source records have independent deadlines and dossier actions.
   const followUps = [];
   const activeTasks = tasks.filter(isOpen);
-  const sourceKeys = new Set(activeTasks.filter(r=>r.sourceKind&&r.sourceId)
-    .map(r=>r.sourceKind+'/'+r.sourceId));
   const actionableLetters = letters.filter(function(row) {return row.needsAction === 'yes' && isOpen(row);});
   const lateTasks = activeTasks.filter(isOverdue);
   const overdueFindings = findings.filter(isOverdue);
   const append = function(kind, row) {
-    if (!row.id || (kind !== 'tasks' && sourceKeys.has(kind+'/'+row.id))) return;
+    if (!row.id) return;
     followUps.push({
       kind: kind, id: row.id,
       title: row.name || row.subject || row.number || '',
@@ -861,7 +858,7 @@ function mazarGISRelatedRecords(kind, id) {
       const title = (typeof ucTitle_ === 'function' ? ucTitle_(register,row) : row.name || row.subject || row.title || row.id);
       result.push({kind:register,id:String(row.id),title:String(title || row.id).slice(0,180),
         serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
-        state:String(row.state || row.phase || '')});
+        state:String(row.state || row.phase || ''),due:String(row.due || ''),date:String(row.date || '')});
     });
   });
   const book = SpreadsheetApp.openById(ctx.config.book);
