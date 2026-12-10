@@ -24,6 +24,14 @@
   html[data-mz-theme="dark"] .late{color:#ffb1a6}
 }
 @media print{.mz-theme-toggle{display:none!important}}
+@media screen {
+  .mz-attachment-selection{display:grid;gap:6px;margin-block:6px}
+  .mz-attachment-selection[hidden]{display:none}
+  .mz-attachment-selection>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .mz-attachment-selection bdi{overflow-wrap:anywhere}
+  .mz-attachment-selection button{min-height:36px}
+}
+@media print{.mz-attachment-selection{display:none!important}}
 </style>
 <script>
 (function(){
@@ -52,5 +60,71 @@
     apply();
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+})();
+</script>
+
+<script>
+(function(){
+  'use strict';
+  const selections=new WeakMap();
+  function action(text,callback){
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=text;
+    button.addEventListener('click',callback);
+    return button;
+  }
+  function update(input){
+    let panel=selections.get(input);
+    const files=Array.from(input.files||[]);
+    if(!panel){
+      if(!files.length)return;
+      panel=document.createElement('div');
+      panel.className='mz-attachment-selection';
+      const anchor=input.closest('label')||input;
+      anchor.after(panel);
+      selections.set(input,panel);
+    }
+    panel.replaceChildren();
+    panel.hidden=!files.length;
+    function remove(index){
+      if(input.disabled)return;
+      if(index===undefined||files.length===1){
+        input.value='';
+      }else{
+        try{
+          const remaining=new DataTransfer();
+          files.forEach((file,i)=>{if(i!==index)remaining.items.add(file);});
+          input.files=remaining.files;
+        }catch(_){
+          panel.querySelector('[role="status"]').textContent='حذف یک فایل ممکن نشد. همه را لغو کنید و فایل‌های مورد نیاز را دوباره انتخاب کنید.';
+          return;
+        }
+      }
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+      input.focus();
+    }
+    files.forEach((file,index)=>{
+      const row=document.createElement('div');
+      const name=document.createElement('bdi');
+      name.textContent=file.name;
+      row.append(name);
+      if(files.length===1||typeof DataTransfer==='function'){
+        const button=action('حذف ضمیمه',()=>remove(index));
+        button.setAttribute('aria-label','حذف ضمیمه: '+file.name);
+        row.append(button);
+      }
+      panel.append(row);
+    });
+    if(files.length>1){
+      const status=document.createElement('span');
+      status.setAttribute('role','status');
+      panel.append(action('لغو انتخاب همه ضمیمه‌ها',()=>remove()),status);
+    }
+  }
+  document.addEventListener('change',event=>{
+    const input=event.target;
+    if(input.matches?.('input[type="file"]'))update(input);
+  });
 })();
 </script>
