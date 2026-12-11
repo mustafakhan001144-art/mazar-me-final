@@ -838,6 +838,10 @@
       return {rows:data.records.filter(function(r){return [r.title,r.serial,r.id,r.number,r.unit,r.location].join(' ').toLowerCase().indexOf(q)>=0;}).map(listRow)};
     }
     if(name==='unifiedCenterDossier')return dossier(data,args[0],args[1]);
+    if(name==='mazarProjectHistory'){
+      return data.records.filter(row=>row.project===args[0] && ['inspections','findings','tasks'].includes(row.kind))
+        .map(row=>Object.assign(listRow(row),{observation:row.observations||row.observation||'',recommendation:row.recommendation||''}));
+    }
     if(name==='unifiedCenterCreate'||name==='unifiedCenterUpdate')return createRecord(data,args[0]||{});
     if(name==='unifiedCenterAction')return act(data,args[0]||{});
     if(name==='unifiedCenterQr'){
@@ -1518,45 +1522,32 @@
     return preset;
   }
   async function relatedRecords(kind,row){
-    if(kind!=='projects') return [];
-    const serial=String(row.serial||'').trim();
-    const title=String(row.title||row.name||row.subject||'').trim();
-    const queries=[serial,title].filter(query=>query.length>=4);
-    const seen={};
-    const out=[];
-    for(const query of queries){
-      const result=await call('unifiedCenterSearch',query);
-      const rows=Array.isArray(result)?result:(result&&result.rows)||[];
-      rows.forEach(item=>{
-        if(!item||item.id===row.id) return;
-        if(['inspections','findings','tasks','violations','checks'].indexOf(item.kind)<0) return;
-        const key=item.kind+'/'+item.id;
-        if(seen[key]) return;
-        const blob=[item.title,item.number,item.serial].join(' ');
-        const hit=(serial&&blob.indexOf(serial)>=0)||(title&&String(item.title||'').indexOf(title.slice(0,24))>=0);
-        if(!hit) return;
-        seen[key]=1;
-        out.push(item);
-      });
-    }
-    return out.slice(0,12);
+    return kind==='projects'?call('mazarProjectHistory',row.id):[];
   }
   function showCompare(row,list){
-    const head=['نوع','عنوان','مهلت','وضعیت'];
+    const head=['نوع','عنوان','تاریخ / مهلت','وضعیت','مشاهدات و پیگیری'];
     const table=e('table',{class:'data-table'});
     table.append(e('thead',{},e('tr',{},head.map(text=>e('th',{text})))));
     const body=e('tbody',{});
     [{kind:'projects',title:row.title||row.name,due:row.due,state:row.state}].concat(list).forEach(item=>{
+      const notes=[item.observation,item.recommendation,item.remarks].filter(Boolean);
       body.append(e('tr',{},
         e('td',{text:kindLabelOf(item.kind)}),
-        e('td',{text:item.title||item.serial||'—'}),
-        e('td',{text:date(item.due||item.date)}),
-        e('td',{text:label(item.state)})
+        e('td',{},item.id?linkedProjectRecord(item):e('span',{text:item.title||'—'})),
+        e('td',{text:date(item.date||item.due)}),
+        e('td',{text:label(item.state)}),
+        e('td',{},notes.length?notes.map(text=>e('p',{style:'white-space:pre-wrap',text})):e('span',{text:'—'}))
       ));
     });
     table.append(body);
-    const note=list.length?e('p',{class:'sub',text:'همین پروژه در کنار بازدید، یافته و وظیفهٔ مرتبط. ردیف تکراری با عنوان و مهلت یکسان یکی شده است.'}):e('p',{class:'sub',text:'بازدید یا یافتهٔ متصل به این پروژه هنوز ثبت نشده است.'});
-    openModal('مقایسه سوابق پروژه',note,e('div',{class:'table-wrap'},table));
+    const note=list.length?[]:[e('p',{class:'sub',text:'بازدید، یافته یا وظیفهٔ مرتبط ثبت نشده است.'})];
+    openModal('مقایسه سوابق پروژه',...note,e('div',{class:'table-wrap'},table));
+  }
+  function linkedProjectRecord(item){
+    return button([item.serial,item.title].filter(Boolean).join(' · ')||item.id,()=>{
+      modalRoot.replaceChildren();
+      openDossier(item.kind,item.id);
+    },'text-button');
   }
 
   function isoToday(){
@@ -2669,9 +2660,9 @@
         if(!S.selected||S.selected.id!==id||!list.length) return;
         const box=e('article',{class:'panel'});
         box.append(e('h3',{text:'بازدید و یافتهٔ همین پروژه'}),e('p',{class:'sub',text:'این موارد جدا از مشخصات پروژه هستند و در چاپ A4 هم می‌آیند.'}));
-        list.forEach(item=>box.append(e('div',{class:'follow-item'},e('div',{},e('div',{style:'font-weight:700',text:item.title||item.serial||'—'}),e('div',{style:'font-size:12px;color:var(--muted)',text:kindLabelOf(item.kind)+(item.due?' · '+item.due:'')})),e('span',{class:'badge',text:label(item.state)}))));
+        list.forEach(item=>box.append(e('div',{class:'follow-item'},e('div',{},linkedProjectRecord(item),e('div',{style:'font-size:12px;color:var(--muted)',text:kindLabelOf(item.kind)+((item.date||item.due)?' · '+date(item.date||item.due):'')})),e('span',{class:'badge',text:label(item.state)}))));
         main.append(box);
-      }).catch(()=>{});
+      }).catch(err=>{if(S.selected?.id===id) toast(err.message,'error');});
     }
     app.replaceChildren(header(),nav(),main);
   }
