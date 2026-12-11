@@ -911,3 +911,38 @@ function workflowHubSelfCheck() {
   if (ready) Object.keys(WORKFLOW_HUB_SHEETS_).forEach(function(name) { counts[name] = workflowHubRows_(book, name).length; });
   return { ok: ready, ready: ready, user: { id: ctx.user.id, role: ctx.user.role }, counts: counts };
 }
+
+// Resolve project history using the register's stored relationships.
+function mazarProjectHistory(projectId) {
+  const {db, user} = workflowHubContext_();
+  const project = user && getRow_(db, 'projects', projectId);
+  check_(project && readable_(db, user, 'projects', project), 'missing', 'دوسیهٔ پروژه پیدا نشد.');
+  return mzProjectHistoryRows_(db, user, project.id);
+}
+
+function mzProjectHistoryRows_(db, user, projectId) {
+  const canRead = (kind, row) => readable_(db, user, kind, row);
+  const visits = (db.inspections || []).filter(row => row.project === projectId && canRead('inspections', row));
+  const visitIds = new Set(visits.map(row => row.id));
+  const findings = (db.findings || []).filter(row =>
+    (row.snapshot?.entry?.project || row.project) === projectId ||
+    (!(row.snapshot?.entry?.project || row.project) && visitIds.has(row.inspection))
+  ).filter(row => canRead('findings', row));
+  const findingIds = new Set(findings.map(row => row.id));
+  const tasks = (db.tasks || []).filter(row => (
+    (row.sourceKind === 'projects' && row.sourceId === projectId) ||
+    (row.sourceKind === 'inspections' && visitIds.has(row.sourceId)) ||
+    (row.sourceKind === 'findings' && findingIds.has(row.sourceId))
+  ) && canRead('tasks', row));
+  const summarize = (kind, rows) => rows.map(row => ({
+    kind, id: row.id, title: row.name || row.title || row.subject || '',
+    serial: row.snapshot?.registry?.serial || '', state: row.state || '',
+    date: String(row.date || ''), due: String(row.due || ''),
+    observation: kind === 'inspections' ? row.observations || '' : kind === 'findings' ? row.observation || '' : '',
+    recommendation: kind === 'findings' ? row.recommendation || '' : '',
+    remarks: kind === 'inspections' ? row.snapshot?.entry?.remarks || '' : ''
+  }));
+  return [
+    ...summarize('inspections', visits), ...summarize('findings', findings), ...summarize('tasks', tasks)
+  ].sort((a, b) => (b.date || b.due).localeCompare(a.date || a.due) || a.id.localeCompare(b.id));
+}
