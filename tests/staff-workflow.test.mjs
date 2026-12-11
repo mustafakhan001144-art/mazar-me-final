@@ -68,7 +68,7 @@ test('legacy catalogue custom wording survives read-only migration',()=>{const {
 const CLIENT_HTML=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8');
 const CLIENT_SCRIPT=[...CLIENT_HTML.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)][0][1];
 const CLIENT_CATALOGUE=install().env.mzStaffTemplates_();
-function installClient(manager=true){
+function installClient(manager=true,visit=null){
  class Node{
   constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.style={};this.attrs={};this.value='';this.textContent='';this.checked=false;this.hidden=false;this.files=[];}
   append(...nodes){for(const n of nodes){if(n.parent)n.remove();this.children.push(n);n.parent=this;}}
@@ -82,7 +82,7 @@ function installClient(manager=true){
  const body=new Node('body'),document={body,readyState:'loading',createElement:tag=>new Node(tag),addEventListener(){},getElementById(){return null;}},calls=[],window={addEventListener(){},crypto:null};
  const catalogue=JSON.parse(JSON.stringify(CLIENT_CATALOGUE));let revision='rev1';
  const bootstrap=()=>({user:{id:'e1',manager},templates:catalogue,templatesRev:revision,units:[{id:'u1',name:'District 4',type:'district'}],projects:[],employees:[],forms:[],tasks:[],today:'2026-11-29'});
- const proxy=()=>{let success,chain;const target={withSuccessHandler(fn){success=fn;return chain;},withFailureHandler(){return chain;}};chain=new Proxy(target,{get(obj,key){if(key in obj)return typeof obj[key]==='function'?obj[key].bind(obj):obj[key];return arg=>{calls.push({name:key,arg:arg==null?arg:JSON.parse(JSON.stringify(arg))});if(key==='mazarStaffSaveTemplates'){revision='rev2';success({ok:true});}else success(bootstrap());};}});return chain;};
+ const proxy=()=>{let success,chain;const target={withSuccessHandler(fn){success=fn;return chain;},withFailureHandler(){return chain;}};chain=new Proxy(target,{get(obj,key){if(key in obj)return typeof obj[key]==='function'?obj[key].bind(obj):obj[key];return arg=>{calls.push({name:key,arg:arg==null?arg:JSON.parse(JSON.stringify(arg))});if(key==='mazarStaffSaveTemplates'){revision='rev2';success({ok:true});}else if(key==='mazarStaffForm'&&visit)success(visit);else success(bootstrap());};}});return chain;};
  const google={script:{run:proxy()}};window.google=google;
  new Function('window','document','google','location','confirm',CLIENT_SCRIPT)(window,document,google,{search:''},()=>true);
  return {api:window.MZSTAFF,body,calls,buttons:label=>body.walk().filter(n=>n.tagName==='BUTTON'&&n.textContent===label)};
@@ -96,6 +96,45 @@ test('manager editor can create add copy reorder delete and save',async()=>{
 });
 test('staff cannot open template authoring controls',async()=>{const x=installClient(false);await x.api.open('settings');assert.equal(x.buttons('ساخت فورم جدید').length,0);assert.equal(x.calls.some(c=>c.name==='mazarStaffSaveTemplates'),false);});
 
+
+test('field entry preserves visit status and optional answers in the submission',async()=>{
+ const serial='FRM-1405-0001';
+ const visit={
+  form:{Form_Serial:serial,Target_Entity:'Project',Scheduled_Date:'2026-11-29',Status:'چاپ شده'},
+  unit:'Engineering',answers:[],template:{questions:[
+   {id:'zero',text:'Quantity',section:'Measurements',type:'number'},
+   {id:'missing',text:'Access',section:'Access',type:'check'},
+   {id:'excluded',text:'Permit',section:'Access',type:'document'},
+   {id:'blank',text:'Remarks',section:'Access',type:'text',optional:true}
+  ]}
+ };
+ const client=installClient(false,visit);
+ await client.api.open('entry',serial);
+ const nodes=client.body.walk();
+ assert.deepEqual(nodes.filter(n=>n.tagName==='H3').map(n=>n.textContent),['Measurements','Access']);
+ const questions=nodes.filter(n=>n.className==='mz-staff-q');
+ const status=index=>questions[index].walk().find(n=>n.tagName==='SELECT');
+ const quantity=questions[0].walk().find(n=>n.attrs.type==='number');
+ quantity.value='0';
+ status(1).value='unverified';
+ status(1).onchange();
+ assert.equal(questions[1].children.find(n=>n.tagName==='DIV').hidden,true);
+ status(1).value='answered';
+ status(1).onchange();
+ assert.equal(questions[1].children.find(n=>n.tagName==='DIV').hidden,false);
+ status(1).value='unverified';
+ status(1).onchange();
+ status(2).value='na';
+ status(2).onchange();
+ await client.buttons('ثبت نهایی')[0].onclick();
+ const {arg}=client.calls.find(call=>call.name==='mazarStaffSubmit');
+ assert.equal(arg.serial,serial);
+ assert.equal(arg.date,'2026-11-29');
+ assert.equal(arg.answers[0].value,'0');
+ assert.deepEqual(arg.answers.map(a=>[a.questionId,a.na,a.unverified,a.skipped===true]),[
+  ['zero',false,false,false],['missing',false,true,false],['excluded',true,false,false],['blank',false,false,true]
+ ]);
+});
 
 test('all checklist surfaces share the same implementation',()=>{const h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8'),u=readFileSync(new URL('../UnifiedCenter.html',import.meta.url),'utf8'),w=readFileSync(new URL('../Workflow.html',import.meta.url),'utf8');assert.ok(u.includes(h));assert.ok(w.includes(h));assert.ok(u.includes("if(S.group==='checklists')return window.MZSTAFF?window.MZSTAFF.panel()"));assert.ok(w.includes("function fieldView(){return e('main',{},window.MZSTAFF?window.MZSTAFF.panel()"));assert.ok(!w.includes('questions:extra.value.split'));});
 test('both QR query formats enter the unified form lookup',()=>{const u=readFileSync(new URL('../UnifiedCenter.html',import.meta.url),'utf8'),h=readFileSync(new URL('../StaffWorkflow.html',import.meta.url),'utf8');assert.ok(u.includes('(?:checklist|staffForm)'));assert.ok(u.includes("await window.MZSTAFF.open('entry',parsed.serial)"));assert.ok(h.includes("params.get('staffForm')||params.get('checklist')"));});
