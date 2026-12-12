@@ -1262,8 +1262,12 @@ function mazarOperationsHealth() {
 function mzIntelConfig_() {
   try {
     const props=PropertiesService.getScriptProperties();
-    if(props.getProperty('MZ_INTEL')!=='1')return null;
-    const flags=JSON.parse(props.getProperty('MZ_SERVICES')||'{}');
+    // The authorized municipal project alone gets local defaults. Explicit settings win.
+    const master=props.getProperty('MZ_INTEL');
+    const localDefault=typeof ScriptApp!=='undefined' && ScriptApp.getScriptId()==='1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww';
+    if(master==null ? !localDefault : master!=='1')return null;
+    const saved=props.getProperty('MZ_SERVICES');
+    const flags=saved==null ? {desk:localDefault,field:localDefault,weather:false} : JSON.parse(saved);
     return {desk:flags.desk===true,field:flags.field===true,weather:flags.weather===true};
   } catch(_) { return null; }
 }
@@ -1276,7 +1280,7 @@ function mazarIntelConfigure(flags) {
       ['desk','field','weather'].every(k=>typeof flags[k]==='boolean'),'input','تنظیم نامعتبر');
     const value={desk:flags.desk,field:flags.field,weather:flags.weather};
     const props=PropertiesService.getScriptProperties();
-    props.setProperties({MZ_SERVICES_BACKUP:props.getProperty('MZ_SERVICES')||'{}',MZ_SERVICES:JSON.stringify(value)});
+    props.setProperties({MZ_SERVICES_BACKUP:props.getProperty('MZ_SERVICES')||JSON.stringify(mzIntelConfig_()),MZ_SERVICES:JSON.stringify(value)});
     return value;
   });
 }

@@ -2,7 +2,11 @@
 
 Base revision 56be749. No migration, deploy or production writes. The root StaffWorkflow fragment is embedded verbatim in both root pages and mirrored in client/. The Workflow mirror also catches up to the existing root staff UI. Edit the fragment and update all copies together.
 
-## Enable only on an isolated copy
+## Authorized rollout
+
+The configured Mazar script project defaults to local desk and field tools. The city bulletin stays off unless configured. Existing explicit registry settings override these defaults. Set MZ_INTEL to 0 for an immediate server-side disable and reload clients. Removing that override restores project defaults. Other projects remain disabled unless explicitly enabled.
+
+## Testing on an isolated copy
 
 1. Export the full Apps Script project including live-only Code.gs, deployment version, script properties and workbook with its permissions to restricted backup storage. Verify restore on a copy. Use a separate script, synthetic workbook and isolated Drive folders. Confirm all IDs, triggers, mail and notifications point to test resources. Do not run the production deployment action.
 2. Overlay StaffWorkflow.gs, UnifiedCenter.html and Workflow.html in the copy with the existing geo helper. Set script property MZ_INTEL to 1. An admin opens جارویس in the work list and enables desk, field or bulletin. MZ_SERVICES_BACKUP holds the previous settings. UI flags take effect after reload. They do not revoke data already loaded. Existing server permissions still govern every read and submission.
@@ -10,7 +14,7 @@ Base revision 56be749. No migration, deploy or production writes. The root Staff
    `{"date":"2026-12-12","source":"Synthetic station","observation":"Test only"}`.
    Check health in the admin dialog. No external transport, URLs, API keys or billable calls. Shared five-minute cache, ten cache misses per minute best effort via Apps Script CacheService. Eviction can reset counters. The gateway rejects all other services. No continuous uptime monitor.
 4. Test assigned and denied forms, cross-unit visibility, permission revocation, concurrent replay, restricted leadership, iframe GPS/download support and actual mobile devices. Compare printed draft pages, receipt, QR, logos and signatures with approved A4 and PDF samples. The optional draft action adds text to the existing print engine. It cannot issue correspondence, approve or publish. Only the existing manager action can turn a proposed discrepancy into a corrective instruction. Keep drafts under review. No new approval register.
-5. Disable by removing MZ_INTEL and reloading. Restore the previous configuration from MZ_SERVICES_BACKUP if needed. Roll back code with the saved version. Do not roll back canonical records or overwrite subsequent work. Delete synthetic copies per retention policy.
+5. Disable by setting MZ_INTEL to 0 and reloading. Restore the previous configuration from MZ_SERVICES_BACKUP if needed. Roll back code with the saved version. Do not roll back canonical records or overwrite subsequent work. Delete synthetic copies per retention policy.
 
 ## Field use
 

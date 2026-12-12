@@ -365,3 +365,20 @@ test('intelligence registry defaults off, restricts administration and never bro
   ctx.user.role='anonymous';
   assert.throws(()=>env.mazarIntelGateway('weather'));
 });
+
+test('local defaults apply only to the designated project and respect operator overrides',()=>{
+  const {env}=install();
+  const properties={};
+  env.PropertiesService={getScriptProperties:()=>({getProperty:key=>properties[key]??null})};
+  env.ScriptApp={getScriptId:()=> 'copy'};
+  assert.equal(env.mzIntelConfig_(),null);
+  env.ScriptApp.getScriptId=()=> '1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww';
+  assert.deepEqual({...env.mazarStaffBootstrap().intelligence},{desk:true,field:true,weather:false});
+  properties.MZ_SERVICES='{"desk":false,"field":true}';
+  assert.equal(env.mzIntelConfig_().desk,false);
+  properties.MZ_SERVICES='broken';
+  assert.equal(env.mzIntelConfig_(),null);
+  properties.MZ_SERVICES='{}';
+  properties.MZ_INTEL='0';
+  assert.equal(env.mzIntelConfig_(),null);
+});
