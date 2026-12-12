@@ -125,11 +125,6 @@
     @media print{.official-static-mast{display:none!important}}
   </style>
 
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
   <style>
     .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large {
       background-color: rgba(11,49,66,.25);
@@ -175,7 +170,6 @@
   </style>
 
 
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" crossorigin=""></script>
   <style>
     .qr-scan-modal .modal{max-width:520px}
     #mz-qr-reader{width:100%;min-height:280px;border-radius:12px;overflow:hidden;background:#0b3142}
@@ -263,6 +257,24 @@
   <div id="app" class="shell"><div class="notice info">در حال بارگذاری مرکز عملیات…</div></div>
   <div id="modalRoot"></div>
   <section id="printRecord" class="print-record"></section>
+  <script>
+  // Optional CDN resources must never block parsing, sign-in or staff controls.
+  function loadOptionalScript(src){
+    const script=document.createElement('script');
+    script.crossOrigin='';script.src=src;
+    document.head.append(script);
+    return script;
+  }
+  for(const href of ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css', 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css']){
+    const link=document.createElement('link');
+    link.rel='stylesheet';link.crossOrigin='';link.href=href;
+    document.head.append(link);
+  }
+  const leafletAsset=loadOptionalScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js');
+  leafletAsset.addEventListener('load',()=>loadOptionalScript('https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js'));
+  loadOptionalScript('https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js');
+
+  </script>
   <script>
 (function(){
   'use strict';
@@ -1142,6 +1154,13 @@
   const notice=(text,type='info')=>e('div',{class:'notice '+type,text});
   function escapeHtml(value){return String(value==null?'':value).replace(/[&<>"']/g,ch=>'&'+({'&':'amp','<':'lt','>':'gt','"':'quot',"'":'#39'}[ch])+';');}
   const nonce=()=>`UC${Date.now()}${Math.random().toString(36).slice(2,13)}`;
+  // Bound reads only. Never replay a mutation when a response is slow.
+  async function startupRead(promise,ms,message){
+    let timer;
+    try{return await Promise.race([promise,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error(message)),ms);
+    })]);}finally{clearTimeout(timer);}
+  }
   function call(name,...args){return new Promise((resolve,reject)=>{const runner=google.script.run.withSuccessHandler(resolve).withFailureHandler(err=>reject(new Error(err&&err.message||String(err))));runner[name](...args);});}
   function toast(text,type='good'){const node=notice(text,type);node.style.position='fixed';node.style.left='16px';node.style.bottom='16px';node.style.zIndex='50';node.style.maxWidth='440px';document.body.append(node);setTimeout(()=>node.remove(),4200);}
   function officeNotice(text){const body=String(text||'').trim().slice(0,500);if(!body)return;call('mazarNotifyOffice',body).catch(()=>{});}
@@ -2065,7 +2084,10 @@
 
     function initializeMap(){
       try{
-        if(typeof L==='undefined')return;
+        if(typeof L==='undefined'){
+          leafletAsset.addEventListener('load',()=>{if(more.open&&mapBox.isConnected)initializeMap();},{once:true});
+          return;
+        }
         const el=mapBox;
         if(!el.isConnected||el._mzReady)return;
         const center=mapData.center||{lat:36.7069,lng:67.1109};
@@ -2919,7 +2941,7 @@
   function openPrintableFormWizard(defaultCategory){if(window.MZSTAFF)return window.MZSTAFF.open('print',null,{category:defaultCategory});toast('مرکز واحد فورم‌ها هنوز آماده نیست.','error');}
   function openDirectiveWizard(){if(S.boot.user.role!=='ADMIN'){toast('ثبت فرمان چندمرحله‌ای فقط برای آمر مجاز است.','error');return;}const master={},items=[];const form=e('form',{onsubmit:ev=>ev.preventDefault()});const mgrid=e('div',{class:'form-grid'});const f=(key,text,type='text',required=true)=>{const input=e('input',{type,name:key});master[key]=input;mgrid.append(e('div',{class:'field'},e('label',{text:text+(required?' *':'')}),input));};f('number','شماره رسمی مکتوب اصلی');f('issue','تاریخ صدور','date');f('received','تاریخ دریافت','date',false);const unit=e('select',{name:'unit'});unit.append(e('option',{value:'',text:'اداره مسئول را انتخاب کنید'}));(S.boot.references.units||[]).forEach(x=>unit.append(e('option',{value:x.id,text:x.name})));master.unit=unit;mgrid.append(e('div',{class:'field'},e('label',{text:'اداره مسئول *'}),unit));const owner=e('select',{name:'owner'});owner.append(e('option',{value:S.boot.user.id,text:S.boot.user.name||'خودم'}));(S.boot.references.users||[]).filter(x=>x.id!==S.boot.user.id).forEach(x=>owner.append(e('option',{value:x.id,text:x.name})));master.owner=owner;mgrid.append(e('div',{class:'field'},e('label',{text:'مسئول پیگیری'}),owner));f('issuer','مرجع صادرکننده');f('due','مهلت عمومی','date',false);const subject=e('input',{type:'text'});master.subject=subject;mgrid.append(e('div',{class:'field full'},e('label',{text:'موضوع *'}),subject));const details=e('textarea',{});master.details=details;mgrid.append(e('div',{class:'field full'},e('label',{text:'متن یا معلومات'}),details));const file=e('input',{type:'file',multiple:true,accept:'.pdf,.jpg,.jpeg,.png'});master.files=file;mgrid.append(e('div',{class:'field full'},e('label',{text:'اسکن مکتوب اصلی'}),file));const ordersBox=e('div');const addOrder=()=>{const item={};const wrap=e('section',{class:'directive-item'});wrap.append(e('div',{class:'kpi-row'},e('h4',{text:'فقره سفارش'}),button('برداشتن',()=>{items.splice(items.indexOf(item),1);wrap.remove();},'danger small')));const grid=e('div',{class:'form-grid'});const add=(key,text,type='text')=>{const input=e('input',{type});item[key]=input;grid.append(e('div',{class:'field'},e('label',{text:text+' *'}),input));};add('clauseNo','شماره فقره');add('name','موضوع سفارش');const u=e('select',{});u.append(e('option',{value:'',text:'اداره مسئول'}));(S.boot.references.units||[]).forEach(x=>u.append(e('option',{value:x.id,text:x.name})));item.unit=u;grid.append(e('div',{class:'field'},e('label',{text:'اداره / ناحیه مسئول *'}),u));const o=e('select',{});o.append(e('option',{value:S.boot.user.id,text:S.boot.user.name||'خودم'}));(S.boot.references.users||[]).filter(x=>x.id!==S.boot.user.id).forEach(x=>o.append(e('option',{value:x.id,text:x.name})));item.owner=o;grid.append(e('div',{class:'field'},e('label',{text:'مسئول پیگیری'}),o));add('due','مهلت اجرا','date');const pri=e('select',{});[['urgent','عاجل'],['high','مهم'],['normal','عادی']].forEach(([v,t])=>pri.append(e('option',{value:v,text:t})));item.priority=pri;grid.append(e('div',{class:'field'},e('label',{text:'اولویت'}),pri));const desc=e('textarea',{});item.details=desc;grid.append(e('div',{class:'field full'},e('label',{text:'جزئیات سفارش'}),desc));wrap.append(grid);items.push(item);ordersBox.append(wrap);};addOrder();const msg=e('div');const close=openModal('فرمان‌های شیخ صاحب / سفارشات مرکزی',e('p',{class:'sub',text:'یک مکتوب اصلی ثبت می‌شود و برای هر فقره، یک هدایت مستقل با مسئول و مهلت ایجاد خواهد شد. وظیفهٔ تعقیب در سازوکار موجود سیستم ساخته می‌شود.'}),form);const save=async()=>{try{const required=['number','issue','unit','subject'];for(const k of required)if(!master[k].value.trim())throw Error('معلومات مکتوب اصلی را تکمیل کنید.');if(!items.length)throw Error('حداقل یک فقره سفارش لازم است.');let files=[];if(file.files.length){if(file.files.length>2||[...file.files].some(x=>x.size>3*1024*1024))throw Error('حداکثر دو فایل تا ۳ مگابایت مجاز است.');files=await Promise.all([...file.files].map(async x=>({name:x.name,base64:await toBase64(x)})));}const payload={master:{number:master.number.value,issue:master.issue.value,received:master.received.value,unit:master.unit.value,owner:master.owner.value,issuer:master.issuer.value,subject:master.subject.value,details:master.details.value,due:master.due.value,files},orders:items.map(x=>({clauseNo:x.clauseNo.value,name:x.name.value,unit:x.unit.value,owner:x.owner.value,due:x.due.value,priority:x.priority.value,details:x.details.value}))};if(payload.orders.some(x=>!x.clauseNo||!x.name||!x.unit||!x.due))throw Error('تمام معلومات ضروری هر فقره را تکمیل کنید.');const result=await call('unifiedCenterCreateDirectiveBundle',payload);close();toast(`${result.orders.length} فقره سفارش ثبت شد.`);await refreshBoot();openDossier('letters',result.parent.id);}catch(err){msg.replaceChildren(notice(err.message,'error'));}};form.append(e('h3',{text:'مرحله ۱ · مکتوب اصلی'}),mgrid,e('div',{class:'kpi-row',style:'margin-top:18px'},e('h3',{text:'مرحله ۲ · فقره‌های سفارش'}),button('افزودن فقره',addOrder,'secondary')),ordersBox,msg,e('div',{class:'form-foot'},button('انصراف',()=>close()),button('ثبت مکتوب و سفارشات',save,'primary')));}
   window.__mzOpen=function(kind,id){if(kind&&id)openDossier(String(kind),String(id));};
-  async function refreshBoot(){S.boot=await call('unifiedCenterBootstrap');revealHiddenKinds();}
+  async function refreshBoot(){S.boot=await startupRead(call('unifiedCenterBootstrap'),45000,'پاسخ سرور دریافت نشد. اتصال را بررسی کنید و دوباره کوشش کنید.');revealHiddenKinds();}
   function revealHiddenKinds(){
     const groups=S.boot&&S.boot.groups||[];
     const add=(id,kind)=>{const group=groups.find(item=>item.id===id);if(group&&formOf(kind)&&group.kinds.indexOf(kind)<0)group.kinds.push(kind);};
@@ -2937,23 +2959,21 @@
     const request = ++dashboardRequest;
     const boot = S.boot;
     try{
-      const [dash,gis]=await Promise.all([
-        call('unifiedCenterDashboardFull'),
-        Promise.resolve().then(()=>call('mazarGISReadFeatures')).catch(gisError=>{
-          console.warn('GIS feature data unavailable',gisError);
-          return null;
-        })
-      ]);
+      const dash=await startupRead(call('unifiedCenterDashboardFull'),45000,'شاخص‌ها دریافت نشد.');
       if(!boot || S.boot !== boot || request !== dashboardRequest) return;
-      if(gis){
-        dash.map=dash.map||{};
-        dash.map.gis=gis;
-      }
       S.dashboardError=false;
       S.boot.dashboard=dash;
       S.boot.map=dash.map||S.boot.map;
       S.boot.overview=dash.professional||null;
       if(S.view==='dashboard') render();
+      // Populate GIS separately so a slow map cannot hold the dashboard open.
+      try{
+        const gis=await startupRead(call('mazarGISReadFeatures'),30000,'اطلاعات نقشه دریافت نشد.');
+        if(!gis||S.boot!==boot||request!==dashboardRequest)return;
+        dash.map=dash.map||S.boot.map||{};
+        dash.map.gis=gis;S.boot.map=dash.map;
+        if(S.view==='dashboard'&&!app.querySelector('details[open]')&&!app.contains(document.activeElement))render();
+      }catch(error){console.warn('GIS feature data unavailable',error);}
     }catch(err){
       if(S.boot===boot&&request===dashboardRequest&&S.view==='dashboard'){
         S.dashboardError=true;render();
@@ -3000,17 +3020,19 @@
     app.replaceChildren(e('header',{class:'mast'},e('div',{class:'brand'},e('div',{class:'seal',text:'◆'}),e('div',{},e('h1',{text:'شاروالی شهر مزار شریف'}),e('p',{text:'ثبت پیام شهروند · ناحیه '+(nahia||'—')})))),e('main',{},e('section',{class:'panel'},e('h2',{text:'فورم پیام'}),e('p',{class:'sub',text:'فقط همین فورم باز است. دیدن پروژه‌ها، مکاتیب و داشبورد از این صفحه ممکن نیست.'}),e('div',{class:'form-grid'},e('div',{class:'field'},e('label',{text:'بخش خدمات'}),area),e('div',{class:'field'},e('label',{text:'میزان رضایت'}),rating),e('div',{class:'field full'},e('label',{text:'شرح پیام *'}),details),e('div',{class:'field'},e('label',{text:'شماره تماس، اختیاری'}),phone)),msg,e('div',{class:'form-foot'},send))));
   }
   async function start(){
-    let qs=new URLSearchParams(location.search);
+    let qs;
     try{
-      const route=await new Promise(resolve=>google.script.url.getLocation(resolve));
+      const route=await startupRead(new Promise(resolve=>google.script.url.getLocation(resolve)),
+        10000,'نشانی صفحه دریافت نشد. دوباره کوشش کنید.');
       qs=new URLSearchParams(route.parameter||{});
-    }catch(err){}
+    }catch(error){
+      app.replaceChildren(notice(error.message,'error'),button('کوشش دوباره',start));
+      return;
+    }
     if(qs.get('citizen')==='1'){renderCitizenForm(String(qs.get('nahia')||'').replace(/[^\d]/g,''));return;}
     try{app.replaceChildren(e('div',{class:'notice info',text:'در حال بارگذاری مرکز عملیات…'}));await refreshBoot();render();
     
     try{
-      const route=await new Promise(resolve=>google.script.url.getLocation(resolve));
-      const qs=new URLSearchParams(route.parameter||{});
       const openKind=qs.get('open')||qs.get('kind');
       const openId=qs.get('id')||qs.get('record');
       if(openKind&&openId){await openDossier(openKind,openId);}
