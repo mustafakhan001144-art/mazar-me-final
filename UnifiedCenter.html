@@ -2973,25 +2973,35 @@
   let dashboardRequest = 0;
   function autoDashboardStatus(host){
     const failed=S.dashboardError;
-    host.append(e('p',{role:'status',text:failed?'شاخص‌ها دریافت نشد. دوباره کوشش کنید.':'در حال دریافت شاخص‌ها…'}));
+    const slow=S.dashboardSlow;
+    host.append(e('p',{role:'status','aria-live':'polite',text:failed?'شاخص‌ها دریافت نشد. دوباره کوشش کنید.':slow?'دریافت شاخص‌ها زمان می‌گیرد؛ می‌توانید هم‌زمان به پرونده‌ها و ثبت‌های دیگر بروید.':'در حال دریافت شاخص‌ها…'}));
     if(failed)host.append(button('کوشش دوباره',()=>{S.dashboardError=false;render();loadDashboardAsync();},'secondary'));
   }
   async function loadDashboardAsync(){
     const request = ++dashboardRequest;
     const boot = S.boot;
+    S.dashboardSlow=false;
+    const slowTimer=setTimeout(()=>{
+      if(S.boot===boot&&request===dashboardRequest&&S.view==='dashboard'){
+        S.dashboardSlow=true;render();
+      }
+    },10000);
     try{
       const dash=await call('unifiedCenterDashboardFull');
       if(!boot || S.boot !== boot || request !== dashboardRequest) return;
       S.dashboardError=false;
+      S.dashboardSlow=false;
       S.boot.dashboard=dash;
       S.boot.map=dash.map||S.boot.map;
       S.boot.overview=dash.professional||null;
       if(S.view==='dashboard') render();
     }catch(err){
       if(S.boot===boot&&request===dashboardRequest&&S.view==='dashboard'){
-        S.dashboardError=true;render();
+        S.dashboardError=true;S.dashboardSlow=false;render();
       }
       console.warn('dashboard deferred load',err);
+    }finally{
+      clearTimeout(slowTimer);
     }
   }
   function mzBytesToB64(bytes){let text='';for(let i=0;i<bytes.length;i+=0x8000){text+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000));}return btoa(text);}
