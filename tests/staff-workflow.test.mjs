@@ -331,3 +331,37 @@ test('operations health is manager-only and reports canonical task integrity',()
  ctx.user.role='expert';
  assert.throws(()=>env.mazarOperationsHealth());
 });
+
+test('intelligence registry defaults off, restricts administration and never broadens project access',()=>{
+  const {env,ctx,db}=install();
+  const props={},cache=new Map();
+  env.PropertiesService={getScriptProperties:()=>({getProperty:k=>props[k],setProperties:p=>Object.assign(props,p)})};
+  env.CacheService={getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})};
+  const flags={desk:true,field:true,weather:true};
+  assert.equal(env.mazarStaffBootstrap().intelligence,null);
+  assert.throws(()=>env.mazarIntelConfigure(flags));
+  props.MZ_INTEL='1';
+  assert.throws(()=>env.mazarIntelConfigure(flags));
+  ctx.user.role='admin';
+  assert.throws(()=>env.mazarIntelConfigure({...flags,url:'https://example.org'}));
+  env.mazarIntelConfigure(flags);
+  ctx.user.role='expert';
+  db.projects.push({id:'secret',state:'open'});
+  env.readable_=(_db,_user,_kind,p)=>p.id!=='secret';
+  env.mzCoordsOf_=()=>({lat:36,lng:67});
+  const result=env.mazarStaffBootstrap();
+  assert.equal(result.projects.length,1);
+  assert.equal(result.projects[0].point.lat,36);
+  assert.throws(()=>env.mazarIntelGateway('https://example.org'));
+  props.MZ_CITY_WEATHER=JSON.stringify({date:'1990-01-01',source:'test',observation:'old'});
+  assert.equal(env.mazarIntelGateway('weather').status,'unavailable');
+  props.MZ_CITY_WEATHER=JSON.stringify({date:ctx.now.today,source:'test',observation:'clear'});
+  assert.equal(env.mazarIntelGateway('weather').status,'ok');
+  delete props.MZ_CITY_WEATHER;
+  assert.equal(env.mazarIntelGateway('weather').observation,'clear');
+  cache.clear();
+  for(let i=0;i<10;i++)env.mazarIntelGateway('weather');
+  assert.equal(env.mazarIntelGateway('weather').status,'limited');
+  ctx.user.role='anonymous';
+  assert.throws(()=>env.mazarIntelGateway('weather'));
+});

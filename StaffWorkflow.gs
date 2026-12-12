@@ -670,12 +670,13 @@ function mzStaffTaskRows_(ctx) {
 function mazarStaffBootstrap() {
   const ctx = mzStaffReadContext_();
   const units = ctx.db.units.filter(u=>u.active !== 'no').map(u=>({id:u.id,name:u.name,type:u.type || ''}));
-  const projects = ctx.db.projects.filter(p=>p.state !== 'draft' && readable_(ctx.db,ctx.user,'projects',p)).map(p=>({id:p.id,name:p.name,unit:p.unit,location:p.location || ''}));
+  const intelligence=mzIntelConfig_();
+  const projects = ctx.db.projects.filter(p=>p.state !== 'draft' && readable_(ctx.db,ctx.user,'projects',p)).map(p=>({id:p.id,name:p.name,unit:p.unit,...((intelligence?.desk && typeof mzCoordsOf_==="function") ? {point:mzCoordsOf_(p)} : {}),location:p.location || ''}));
   const employees = ctx.db.users.filter(u=>u.active === 'yes' && u.role !== 'leadership' && (isManager_(ctx.user) || u.unit === ctx.user.unit || u.id === ctx.user.id)).map(u=>({id:u.id,name:u.name,unit:u.unit || ''}));
   const forms = workflowHubRows_(ctx.book,'Inspection_Forms_Master').filter(f=>ctx.user.role!=='leadership'&&workflowHubCanCompleteForm_(ctx,f)).sort((a,b)=>String(b.Created_At).localeCompare(String(a.Created_At))).slice(0,100).map(f=>({serial:f.Form_Serial,target:f.Target_Entity,state:f.Status}));
   const tasks = mzStaffTaskRows_(ctx).map(t=>({id:t.id,rev:t.rev,name:t.name,unit:t.unit,due:t.due,state:taskState_(ctx.db,t,ctx.now.today),closed:terminal_(t)}));
   const templates=mzStaffCatalogue_(ctx.book);
-  return {today:ctx.now.today,user:{id:ctx.user.id,unit:ctx.user.unit||'',manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'},deskWeight:workflowHubSettings_(ctx.book).Evaluation_Desk_Weight||'',officePolicy:isManager_(ctx.user)?mzOfficePolicy_(workflowHubSettings_(ctx.book)):null,templates,templatesRev:digest_(JSON.stringify(templates)),units,projects,employees,forms,tasks};
+  return {intelligence,registryAdmin:ctx.user.role==="admin",today:ctx.now.today,user:{id:ctx.user.id,unit:ctx.user.unit||'',manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'},deskWeight:workflowHubSettings_(ctx.book).Evaluation_Desk_Weight||'',officePolicy:isManager_(ctx.user)?mzOfficePolicy_(workflowHubSettings_(ctx.book)):null,templates,templatesRev:digest_(JSON.stringify(templates)),units,projects,employees,forms,tasks};
 }
 
 function mazarStaffPrepare(input) {
@@ -1255,4 +1256,50 @@ function mazarOperationsHealth() {
   const ctx=mzStaffReadContext_();
   workflowHubManager_(ctx);
   return {checkedAt:ctx.now.now, tasks:mzOperationsHealthCounts_({...ctx.db,tasks:mzStaffTaskRows_(ctx)},ctx.now.today), backupConfigured:Boolean(ctx.config.backups)};
+}
+
+// Only local providers. Script owner controls the master switch and the dated city bulletin.
+function mzIntelConfig_() {
+  try {
+    const props=PropertiesService.getScriptProperties();
+    if(props.getProperty('MZ_INTEL')!=='1')return null;
+    const flags=JSON.parse(props.getProperty('MZ_SERVICES')||'{}');
+    return {desk:flags.desk===true,field:flags.field===true,weather:flags.weather===true};
+  } catch(_) { return null; }
+}
+
+function mazarIntelConfigure(flags) {
+  return locked_(()=>{
+    const ctx=mzStaffContext_();
+    check_(ctx.user.role==='admin' && mzIntelConfig_(),'access','فقط مدیر سیستم');
+    check_(flags && Object.keys(flags).length===3 &&
+      ['desk','field','weather'].every(k=>typeof flags[k]==='boolean'),'input','تنظیم نامعتبر');
+    const value={desk:flags.desk,field:flags.field,weather:flags.weather};
+    const props=PropertiesService.getScriptProperties();
+    props.setProperties({MZ_SERVICES_BACKUP:props.getProperty('MZ_SERVICES')||'{}',MZ_SERVICES:JSON.stringify(value)});
+    return value;
+  });
+}
+
+function mazarIntelGateway(service) {
+  const ctx=mzStaffReadContext_(), config=mzIntelConfig_();
+  check_(config && service==='weather' && config.field && config.weather,'access','خدمت غیر فعال است');
+  try {
+    const cache=CacheService.getScriptCache();
+    const key='mzCityWeather:'+ctx.now.today;
+    const hit=cache.get(key);
+    if(hit)return JSON.parse(hit);
+    return locked_(()=>{
+      const minute='mzWeatherCalls:'+Math.floor(Date.now()/60000);
+      const count=Number(cache.get(minute)||0);
+      if(count>=10)return {status:'limited'};
+      cache.put(minute,String(count+1),65);
+      const b=JSON.parse(PropertiesService.getScriptProperties().getProperty('MZ_CITY_WEATHER')||'null');
+      if(!b || b.date!==ctx.now.today || ![b.source,b.observation].every(v=>typeof v==='string'&&v.trim()&&v.length<=120))
+        return {status:'unavailable'};
+      const result={status:'ok',date:b.date,source:b.source,observation:b.observation};
+      cache.put(key,JSON.stringify(result),300);
+      return result;
+    });
+  } catch(_) { return {status:'unavailable'}; }
 }
