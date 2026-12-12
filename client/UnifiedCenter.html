@@ -2483,11 +2483,18 @@
   function renderBusy(text){app.replaceChildren(e('div',{class:'notice info',text}));}
   function openModal(title,...content){const close=()=>modalRoot.replaceChildren();const layer=e('div',{class:'modal-layer',onclick:ev=>{if(ev.target===layer)close();}},e('section',{class:'modal',role:'dialog','aria-modal':'true'},e('header',{class:'modal-head'},e('h2',{text:title}),e('button',{class:'x',type:'button','aria-label':'بستن',onclick:close,text:'×'})),e('div',{class:'modal-body'},content)));modalRoot.replaceChildren(layer);return close;}
   function control(field,value=''){let input;const name='uc_'+field.key;if(field.type==='select'){input=e('select',{name});input.append(e('option',{value:'',text:'انتخاب کنید'}));Object.entries(field.options||{}).forEach(([key,text])=>input.append(e('option',{value:key,text,selected:key===value?true:null})));}else if(field.type==='ref'){input=e('select',{name});input.append(e('option',{value:'',text:'انتخاب کنید'}));(S.boot.references[field.ref]||[]).forEach(row=>input.append(e('option',{value:row.id,text:`${row.name}${row.serial?' · '+row.serial:''}`,selected:row.id===value?true:null})));}else if(field.type==='long'||field.type==='multi'||field.type==='supervisors'||field.type==='districts'){input=e('textarea',{name,placeholder:field.placeholder||''});input.value=value||'';}else{const type=field.type==='date'?'date':field.type==='email'?'email':field.type==='tel'?'tel':field.type==='number'||field.type==='percent'||field.type==='coordinate'?'number':'text';input=e('input',{name,type,placeholder:field.placeholder||'',value:value||''});if(field.type==='percent')input.setAttribute('min','0'),input.setAttribute('max','100'),input.setAttribute('step','0.01');if(field.type==='coordinate'){input.setAttribute('step','any');input.setAttribute('inputmode','decimal');input.dataset.coord=field.key;}}return input;}
-  function openForm(kind,preset={}){const cfg=formOf(kind);if(!cfg||(!cfg.create&&!preset.id)){toast('اجازه ثبت در این بخش ندارید.','error');return;}const inputs={};const fields=cfg.fields.filter(f=>!f.manager||S.boot.user.role==='ADMIN');const form=e('form',{onsubmit:ev=>ev.preventDefault()});const grid=e('div',{class:'form-grid'});fields.forEach(field=>{const val=preset[field.key]||((field.key==='owner'&&S.boot.user.role!=='MAYOR')?S.boot.user.id:'');const input=control(field,val);inputs[field.key]=input;if(kind==='letters'&&field.key==='unit'&&val==='ALL-DISTRICTS'&&input.value!==val){
+  function openForm(kind,preset={}){const cfg=formOf(kind);if(!cfg||(!cfg.create&&!preset.id)){toast('اجازه ثبت در این بخش ندارید.','error');return;}const inputs={};const fields=cfg.fields.filter(f=>!f.manager||S.boot.user.role==='ADMIN');const form=e('form',{onsubmit:ev=>ev.preventDefault()});const grid=e('div',{class:'form-grid'});
+    const quickVisit=kind==='inspections'&&!preset.id;
+    const visitDetails=e('div',{class:'form-grid'});
+    fields.forEach(field=>{
+      const defaultValue=quickVisit&&field.key==='date'?isoToday():
+        (field.key==='owner'&&S.boot.user.role!=='MAYOR'?S.boot.user.id:'');
+      const val=preset[field.key]||defaultValue;const input=control(field,val);inputs[field.key]=input;if(kind==='letters'&&field.key==='unit'&&val==='ALL-DISTRICTS'&&input.value!==val){
       input.append(e('option',{value:val,text:'آمریت تمام ناحیه‌ها'}));input.value=val;
     }const help=field.required?'* ضروری':field.entry?'اختیاری · اطلاعات تکمیلی':'';
       if(field.key==='latitude'||field.key==='longitude') return;
-      grid.append(e('div',{class:'field '+(field.type==='long'||field.type==='multi'||field.type==='supervisors'||field.type==='districts'?'full':'')},e('label',{text:field.label+(field.required?' *':'')}),input,help?e('small',{text:help}):null));
+      const target=quickVisit&&!field.required&&['unit','purpose'].includes(field.key)?visitDetails:grid;
+      target.append(e('div',{class:'field '+(field.type==='long'||field.type==='multi'||field.type==='supervisors'||field.type==='districts'?'full':'')},e('label',{text:field.label+(field.required?' *':'')}),input,help?e('small',{text:help}):null));
     });
     
     if(fields.some(f=>f.key==='latitude')&&fields.some(f=>f.key==='longitude')){
@@ -2577,8 +2584,14 @@
       grid.append(e('div',{class:'field full'},e('label',{text:'اسکن یا ضمیمه سند'}),fileInput,
         e('small',{text:'حداکثر دو فایل، هر کدام تا 3 مگابایت.'})));
     }
+    if(visitDetails.childElementCount){
+      const hasPreset=['unit','purpose'].some(key=>preset[key]);
+      grid.append(e('details',{class:'field full',open:hasPreset?true:null},
+        e('summary',{text:'اداره مسئول و هدف بازدید'}),visitDetails));
+    }
     const message=e('div',{'aria-live':'polite'});
-    const close=openModal((preset.id?'ویرایش · ':'ثبت جدید · ')+cfg.label,form);
+    const title=quickVisit?'ثبت بازدید ساحوی':(preset.id?'ویرایش · ':'ثبت جدید · ')+cfg.label;
+    const close=openModal(title,form);
     const controls=[];
     let busy=false,pending=null;
     async function save(intent){
@@ -3481,19 +3494,48 @@ html[data-mz-theme="dark"] #mz-staff-bar{
   }
   function entry(data,d){
     const controls=[],date=input('date',boot.today),notes=el('textarea'),proof=input('file');proof.multiple=true;proof.accept='.pdf,.jpg,.jpeg,.png';d.body.append(field('تاریخ بازدید',date));
+    let sectionName=null;
     data.template.questions.forEach((q,i)=>{
-      const type=q.type||'score',box=el('section',null,{class:'mz-staff-q'}),na=input('checkbox'),unverified=input('checkbox'),note=el('textarea'),reference=input('text'),unit=input('text',q.unit||''),main=el('div');note.placeholder='محل نمونه، توضیح مسئول یا شرح مورد';reference.placeholder='شماره / تاریخ / نام سند یا شاهد';let value=null,planned=null,actual=null,doc=null,copies=null;
+      if(q.section&&q.section!==sectionName)d.body.append(el('h3',q.section));
+      sectionName=q.section;
+      const type=q.type||'score',box=el('section',null,{class:'mz-staff-q'}),status=select([
+        {id:'answered',name:'ثبت پاسخ'},
+        {id:'na',name:'قابل تطبیق نیست'},
+        {id:'unverified',name:'امکان بررسی نبود'}
+      ]),note=el('textarea'),reference=input('text'),unit=input('text',q.unit||''),main=el('div');note.placeholder='محل نمونه، توضیح مسئول یا شرح مورد';reference.placeholder='شماره / تاریخ / نام سند یا شاهد';let value=null,planned=null,actual=null,doc=null,copies=null;
       if(['metric','measurement','reconcile'].includes(type)){planned=input('number');actual=input('number');[planned,actual].forEach(n=>{n.min='0';n.step='any';if(q.limit)n.max=String(q.limit);});main.append(grid(field(type==='metric'?'پلان':type==='reconcile'?'رقم گزارش‌شده':'مقدار نقشه / معیار (در صورت موجودیت)',planned),field(type==='reconcile'?'رقم تثبیت‌شده':'اندازه / مقدار واقعی',actual)));if(q.unit==='واحد کار')main.append(field('واحد مقدار *',unit));else if(q.unit)main.append(el('p','واحد: '+q.unit,{class:'mz-staff-muted'}));if(type!=='metric')main.append(field('مرجع رقم یا معیار مبنا',reference));}
       else if(type==='document'){doc=select([{id:'reviewed',name:'سند بررسی شد'},{id:'copied',name:'بررسی شد و کاپی گرفتیم'},{id:'requested',name:'درخواست شد؛ هنوز نرسیده'},{id:'missing',name:'ارائه نشد / موجود نبود'}],'وضعیت سند');copies=select([{id:'paper',name:'کاپی کاغذی'},{id:'digital',name:'کاپی دیجیتال'},{id:'both',name:'کاغذی و دیجیتال'}],'نوع کاپی');const cf=field('نوع کاپی گرفته‌شده',copies);cf.hidden=true;doc.onchange=()=>cf.hidden=doc.value!=='copied';main.append(doc,field('شماره / تاریخ / مرجع سند بررسی‌شده',reference),cf);}
       else if(type==='check'||type==='yesno'){value=select([{id:String(q.max||5),name:type==='check'?'مطابق / انجام شده':'بلی'},...(type==='check'?[{id:String(Number(q.max||5)/2),name:'قسمی / ناقص'}]:[]),{id:'0',name:type==='check'?'عدم مطابقت / انجام نشده':'نخیر'}],'نتیجه بررسی');main.append(value);}
       else if(type==='text'){value=el('textarea');main.append(value);}
       else{value=input('number');value.min='0';value.step='any';if(type==='score')value.max=String(q.max||5);main.append(field(type==='number'?'رقم'+(q.unit?' ('+q.unit+')':''):'نمره 0 تا '+(q.max||5),value));}
       if(q.evidenceRequired&&type!=='document'&&!['measurement','reconcile'].includes(type))main.append(field('مرجع شاهد / سند *',reference));
-      na.onchange=()=>{if(na.checked)unverified.checked=false;main.hidden=na.checked||unverified.checked;};unverified.onchange=()=>{if(unverified.checked)na.checked=false;main.hidden=na.checked||unverified.checked;};
-      const detail=el('details');detail.append(el('summary','ملاحظات، مرجع و شواهد سوال'),note);if(!q.evidenceRequired&&type!=='document'&&!['measurement','reconcile'].includes(type))detail.append(field('مرجع شاهد / سند (اختیاری)',reference));
-      add(box,el('strong',(i+1)+'. '+q.text+(q.optional?' (اختیاری)':'')),q.hint?el('p',q.hint,{class:'mz-staff-muted'}):null,main,row(field('قابل تطبیق نیست',na),field('امکان بررسی نبود',unverified)),detail);d.body.append(box);controls.push({q,na,unverified,note,reference,unit,value,planned,actual,doc,copies});
+      status.value='answered';
+      status.onchange=()=>{main.hidden=status.value!=='answered';};
+      const detail=el('details');
+      detail.append(el('summary','ملاحظات و شواهد سوال'),field('ملاحظات',note));
+      if(!q.evidenceRequired&&type!=='document'&&!['measurement','reconcile'].includes(type))detail.append(field('مرجع شاهد / سند (اختیاری)',reference));
+      add(box,el('strong',(i+1)+'. '+q.text+(q.optional?' (اختیاری)':'')),q.hint?el('p',q.hint,{class:'mz-staff-muted'}):null,field('وضعیت بررسی',status),main,detail);
+      d.body.append(box);
+      controls.push({q,status,note,reference,unit,value,planned,actual,doc,copies});
     });
-    d.body.append(field('ملاحظات عمومی (اختیاری)',notes),field('عکس یا اسکن اسناد (اختیاری؛ مرجع کاپی کاغذی در سوال ثبت شود)',proof),saveButton('ثبت نهایی',d,async()=>{const answers=controls.map(x=>({questionId:x.q.id,na:x.na.checked,unverified:x.unverified.checked,note:x.note.value,reference:x.reference.value,unit:x.unit.value,value:x.value?.value,planned:x.planned?.value,actual:x.actual?.value,documentStatus:x.doc?.value,copies:x.copies?.value,skipped:x.q.optional&&!x.na.checked&&!x.unverified.checked&&!(x.value?.value||x.planned?.value||x.actual?.value||x.doc?.value||x.note.value||x.reference.value)}));await rpc('mazarStaffSubmit',{serial:data.form.Form_Serial,date:date.value,answers,notes:notes.value,files:await files(proof)});await reload();await showForm(data.form.Form_Serial);}));
+    const extras=el('details');
+    extras.append(el('summary','ملاحظات عمومی و ضمایم'),field('ملاحظات عمومی',notes),
+      field('عکس یا اسکن اسناد (حداکثر دو فایل، هر فایل تا ۳ مگابایت)',proof));
+    d.body.append(extras,saveButton('ثبت نهایی',d,async()=>{
+      const answers=controls.map(x=>{
+        const na=x.status.value==='na',unverified=x.status.value==='unverified';
+        const note=x.note.value,reference=x.reference.value,value=x.value?.value;
+        const planned=x.planned?.value,actual=x.actual?.value,documentStatus=x.doc?.value;
+        return {
+          questionId:x.q.id,na,unverified,note,reference,unit:x.unit.value,value,planned,actual,
+          documentStatus,copies:x.copies?.value,
+          skipped:x.q.optional&&!na&&!unverified&&!(value||planned||actual||documentStatus||note||reference)
+        };
+      });
+      await rpc('mazarStaffSubmit',{serial:data.form.Form_Serial,date:date.value,answers,notes:notes.value,files:await files(proof)});
+      await reload();
+      await showForm(data.form.Form_Serial);
+    }));
   }
   function issue(serial,proposal,existing=[]){const d=dialog('هدایت اصلاحی آمر'),action=el('textarea'),due=input('date'),owner=select(boot.employees,'مسئول تعقیب');const link=select(existing,'یافتۀ جدید');owner.value=boot.user.id;action.value=proposal.recommendation||'';d.body.append(el('p',proposal.title),el('p',proposal.observation),field('ارتباط با یافتۀ باز همین اداره',link),field('هدایت اصلاحی *',action),grid(field('مهلت *',due),field('مسئول تعقیب',owner)),saveButton('ثبت هدایت و پیگیری',d,async()=>{await rpc('mazarStaffIssue',{serial,questionId:proposal.questionId,relatedFinding:link.value,action:action.value,due:due.value,owner:owner.value});await reloadTasks();followList();}));}
   function taskState(state){return ({open:'باز',progress:'تحت اجرا',waiting:'در انتظار پاسخ',overdue:'مهلت گذشته',review:'در انتظار ختم آمر',verified:'ختم شده',archived:'آرشیف',followup:'نیازمند پیگیری'})[state]||state;}
