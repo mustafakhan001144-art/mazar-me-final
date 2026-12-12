@@ -2817,6 +2817,12 @@
   }
   async function printDossier(kind,id,row){
     try{
+      let copyTo='';
+      if(kind==='letters'){
+        const input=window.prompt('کاپی‌ها به (اختیاری)؛ نام ادارات را وارد کنید:', '');
+        if(input===null)return;
+        copyTo=input.trim();
+      }
       const data=await call('unifiedCenterQr',kind,id);
       const cfg=formOf(kind);
       const related=kind==='projects'?await relatedRecords(kind,row):[];
@@ -2841,6 +2847,7 @@
         sheet.append(e('h2',{text:'بازدید، یافته و پیگیری همین پروژه'}),rel);
       }
       sheet.append(e('div',{class:'signature'},e('span',{text:'امضای تهیه‌کننده'}),e('span',{text:'امضای بررسی‌کننده'}),e('span',{text:'مهر / تاریخ'})));
+      if(copyTo)sheet.append(e('p',{style:'white-space:pre-wrap;direction:rtl;text-align:right',text:'کاپی‌ها به: '+copyTo}));
       printRecord.replaceChildren(sheet);
       const mzImg=sheet.querySelector('.mz-exact-pdf-head-v4 img');
       if(mzImg&&typeof mzImg.decode==='function'){mzImg.decode().then(()=>window.print(),()=>window.print());}
