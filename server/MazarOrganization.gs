@@ -1041,6 +1041,10 @@ function mazarDistrictVerificationTask(input) {
   });
 }
 
+function mzDistrictDraftKey_(ctx,key) {
+  return digest_(ctx.config.book+'/'+ctx.user.id+'/'+String(key)).slice(0,32);
+}
+
 function mazarDistrictIntakeOpen(key) {
   const ctx=mazarOrgContext_(),book=SpreadsheetApp.openById(ctx.config.book);
   const scope=mzDistrictIntakeScope_(ctx,book,String(key));
@@ -1050,20 +1054,29 @@ function mazarDistrictIntakeOpen(key) {
   const fields=['Version','Response_Status','Source','Issue_Date','Received_Date','Remarks',
     ...MZ_DISTRICT_RESPONSE_HEADERS_.slice(10,17)];
   return {district:String(key),name:scope.unit.Name_Dari,manager:scope.manager,
-    draftKey:digest_(ctx.config.book+'/'+ctx.user.id+'/'+String(key)).slice(0,32),
+    draftKey:mzDistrictDraftKey_(ctx,key),
     row:row?Object.fromEntries(fields.map(field=>[field,row[field]])):{Version:'0'}};
 }
 
 function mazarDistrictIntakeSave(input) {
+  return mzDistrictIntakeWrite_(input,false);
+}
+
+function mazarDistrictIntakeSync(input) {
+  return mzDistrictIntakeWrite_(input,true);
+}
+
+function mzDistrictIntakeWrite_(input,sync) {
   return locked_(()=>{
     const ctx=mazarOrgContext_(),d=input||{},key=String(d.District_Key||'');
     const book=SpreadsheetApp.openById(ctx.config.book);
     const {unit,canonical,manager}=mzDistrictIntakeScope_(ctx,book,key),sheet=mzDistrictIntakeSheet_(book);
+    if(sync)check_(d.Draft_Key===mzDistrictDraftKey_(ctx,key),'access','حساب یا ناحیۀ صف با دسترسی فعلی مطابقت ندارد.');
     check_(sheet,'setup','ابتدا از بانک معلومات پشتیبان بگیرید و دفتر را فعال کنید.');
-    const old=mzDistrictIntakeRows_(sheet).filter(row=>row.District_Key===key).pop();
-    check_(String(d.Version||'0')===(old?.Version||'0'),'conflict','ثبت تغییر کرده است؛ صفحه را تازه‌سازی کنید.');
-    const row={District_Key:key,Org_ID:unit.Org_ID,Canonical_Unit_ID:canonical.id,Version:String(Number(old?.Version||0)+1),
-      Previous_ID:old?.Response_ID||'',Response_ID:uuid_('DISTRESP'),Updated_By:ctx.user.id,Updated_At:ctx.now.now,
+    const rows=mzDistrictIntakeRows_(sheet).filter(row=>row.District_Key===key);
+    const old=rows[rows.length-1],expected=String(d.Version||'0');
+    const row={District_Key:key,Org_ID:unit.Org_ID,Canonical_Unit_ID:canonical.id,
+      Updated_By:ctx.user.id,Updated_At:ctx.now.now,
       Response_Status:manager?mazarOrgText_(d.Response_Status,80):'جواب ثبت شده'};
     check_(['جواب ثبت شده','جواب ثبت نشده','منبع ناقص · نیازمند تکمیل'].includes(row.Response_Status),'status','وضعیت جواب نامعتبر است.');
     ['Source','Issue_Date','Received_Date','Remarks','Letter_ID','Inspection_ID','Evidence_ID']
@@ -1074,6 +1087,19 @@ function mazarDistrictIntakeSave(input) {
       check_(!value||/^\d+$/.test(value)&&Number.isSafeInteger(Number(value)),'number','ارقام را به شکل عدد صحیح انگلیسی وارد کنید.');
       row[field]=value;
     });
+    const requestFields=['Response_Status','Source','Issue_Date','Received_Date','Remarks',
+      ...MZ_DISTRICT_RESPONSE_HEADERS_.slice(10,17),...(manager?['Letter_ID','Inspection_ID','Evidence_ID']:[])];
+    check_(/^(0|[1-9]\d*)$/.test(expected)&&Number.isSafeInteger(Number(expected)+1),
+      'conflict','نسخۀ ثبت معتبر نیست؛ صفحه را تازه‌سازی کنید.');
+    const version=String(Number(expected)+1);
+    // A lost reply can be recovered from the exact successor in the revision ledger.
+    const prior=rows.find(item=>item.Version===version&&item.Updated_By===ctx.user.id&&
+      item.Canonical_Unit_ID===canonical.id&&requestFields.every(field=>String(item[field]??'')===row[field]));
+    if(prior)return {id:prior.Response_ID,version:prior.Version,currentVersion:old.Version,replayed:true};
+    const currentVersion=old?.Version||'0';
+    if(sync&&expected!==currentVersion)return {conflict:true,currentVersion};
+    check_(expected===currentVersion,'conflict','ثبت تغییر کرده است؛ صفحه را تازه‌سازی کنید.');
+    Object.assign(row,{Version:version,Previous_ID:old?.Response_ID||'',Response_ID:uuid_('DISTRESP')});
     if(!manager)['Letter_ID','Inspection_ID','Evidence_ID'].forEach(field=>{row[field]=old?.[field]||''});
     if(manager&&row.Letter_ID)mazarOrgCanonicalRecord_(ctx,'letters',row.Letter_ID,canonical.id);
     const inspections=manager&&row.Inspection_ID?mazarOrgCanonicalRecord_(ctx,'inspections',row.Inspection_ID,canonical.id):null;
