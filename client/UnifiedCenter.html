@@ -125,6 +125,22 @@
     @media print{.official-static-mast{display:none!important}}
   </style>
 
+  <style>
+    @media screen {
+      .module::after{pointer-events:none}
+      .record-dossier .split{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+      .record-dossier .record-values{min-width:0;table-layout:fixed}
+      .record-dossier .record-values th{width:34%;white-space:normal}
+      .record-dossier{overflow-wrap:anywhere}
+    }
+    @media screen and (max-width:1060px) {
+      .record-dossier .split{grid-template-columns:minmax(0,1fr)}
+    }
+    @media screen and (max-width:680px) {
+      .search input{min-width:0}
+    }
+  </style>
+
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="">
@@ -2683,8 +2699,8 @@
     summary.append(e('div',{},e('strong',{text:'مهلت: '}),date(row.due)));
     summary.append(e('div',{},e('strong',{text:'تاریخ: '}),date(row.date||row.issue)));
     details.append(summary,e('hr'));
-    const valueTable=e('table',{class:'data-table'}), body=e('tbody',{});
-    pairs.forEach(([key,value])=>body.append(e('tr',{},e('th',{text:key}),e('td',{text:value}))));
+    const valueTable=e('table',{class:'data-table record-values'}), body=e('tbody',{});
+    pairs.forEach(([key,value])=>body.append(e('tr',{},e('th',{scope:'row',text:key}),e('td',{text:value}))));
     valueTable.append(body);details.append(valueTable);
     
     const lat=Number(row.latitude||row.values&&row.values.find&& (row.values.find(v=>/عرض|latitude/i.test(v.label||''))||{}).value);
@@ -2733,7 +2749,7 @@
     tracking.append(e('p',{},'شناسه ثبت: ',serial(row.id)));
     tracking.append(e('p',{class:'muted',text:'اسکن QR تنها کد داخلی را نشان می‌دهد. بازیابی جزئیات همچنان به ورود با حساب مجاز نیاز دارد.'}));
     tracking.append(button('نمایش QR داخلی',()=>showQr(kind,id),'primary'));
-    const main=e('main',{});main.append(toolbar,e('section',{class:'split'},details,tracking));
+    const main=e('main',{class:'record-dossier'});main.append(toolbar,e('section',{class:'split'},details,tracking));
     if(kind==='projects'){
       relatedRecords(kind,row).then(list=>{
         if(!S.selected||S.selected.id!==id||!list.length) return;
