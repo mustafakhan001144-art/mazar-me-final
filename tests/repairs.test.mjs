@@ -331,3 +331,17 @@ test("dashboard queue ranks urgent work, separates deadlines, and never hides di
   assert.equal(result[7].due,'');
   assert.equal(make(undefined,'2026-12-02').length,0);
 });
+
+test("dashboard explains a slow response without allowing a stale request to redraw the view", () => {
+  const client = readFileSync(new URL("../client/UnifiedCenter.html", import.meta.url), "utf8");
+  const slowNotice = "دریافت شاخص‌ها زمان می‌گیرد";
+  for (const source of [unified, client]) {
+    assert.match(source, /const slow=S\.dashboardSlow/);
+    assert.match(source, /'aria-live':'polite'/);
+    assert.ok(source.includes(slowNotice));
+    assert.match(source, /S\.dashboardSlow=false;\s*const slowTimer=setTimeout/);
+    assert.match(source, /S\.boot===boot&&request===dashboardRequest&&S\.view==='dashboard'/);
+    assert.match(source, /clearTimeout\(slowTimer\)/);
+  }
+  assert.equal(unified, client);
+});
