@@ -1477,30 +1477,6 @@
     const names={tasks:'وظیفه',decisions:'فیصله',letters:'مکتوب',meetings:'جلسه',inspections:'بازدید',findings:'یافته',complaints:'شکایت',projects:'پروژه',requests:'درخواست',violations:'ساختمان',checks:'پیگیری',reports:'گزارش'};
     return names[kind]||kind||'';
   }
-  function foldFollowUps(items){
-    const names={tasks:'وظیفه',decisions:'فیصله',letters:'مکتوب',meetings:'جلسه',inspections:'بازدید',findings:'یافته',complaints:'شکایت',projects:'پروژه',requests:'درخواست',violations:'ساختمان',checks:'پیگیری',reports:'گزارش'};
-    const prefer={tasks:0,findings:1,complaints:2,inspections:3,letters:4,decisions:5,meetings:6,projects:7};
-    const groups=new Map();
-    (items||[]).forEach(item=>{
-      const title=String(item.title||item.id||'').replace(/\s+/g,' ').trim();
-      const due=String(item.due||'');
-      const key=title+'|'+due;
-      if(!groups.has(key)) groups.set(key,[]);
-      groups.get(key).push(item);
-    });
-    const out=[];
-    groups.forEach(group=>{
-      group.sort((a,b)=>(prefer[a.kind]??9)-(prefer[b.kind]??9));
-      const keep=Object.assign({},group[0]);
-      const kinds=[];
-      group.forEach(row=>{const name=names[row.kind]||row.kind||'';if(name&&kinds.indexOf(name)<0)kinds.push(name);});
-      keep.kindLabel=kinds.join(' · ');
-      keep.folded=group.length;
-      out.push(keep);
-    });
-    out.sort((a,b)=>String(a.due||'9999').localeCompare(String(b.due||'9999')));
-    return out;
-  }
   function chartPanel(bars){
     const max=Math.max(1,...bars.map(item=>Number(item[1])||0));
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -1556,6 +1532,11 @@
     if(!preset.title) preset.title=row.title||row.name||row.subject||'';
     return preset;
   }
+  async function explicitProjectRecords(kind,row){
+    if(kind!=='projects'||!row.id)return [];
+    const data=await call('mazarGISRelatedRecords',kind,row.id);
+    return (data.records||[]).filter(item=>item.kind!=='gis');
+  }
   async function relatedRecords(kind,row){
     return kind==='projects'?call('mazarProjectHistory',row.id):[];
   }
@@ -1564,7 +1545,7 @@
     const table=e('table',{class:'data-table'});
     table.append(e('thead',{},e('tr',{},head.map(text=>e('th',{text})))));
     const body=e('tbody',{});
-    [{kind:'projects',title:row.title||row.name,due:row.due,state:row.state}].concat(list).forEach(item=>{
+    [{kind:'projects',id:row.id,title:row.title||row.name,due:row.due,state:row.state}].concat(list).forEach(item=>{
       const notes=[item.observation,item.recommendation,item.remarks].filter(Boolean);
       body.append(e('tr',{},
         e('td',{text:kindLabelOf(item.kind)}),
@@ -1580,8 +1561,7 @@
   }
   function linkedProjectRecord(item){
     return button([item.serial,item.title].filter(Boolean).join(' · ')||item.id,()=>{
-      modalRoot.replaceChildren();
-      openDossier(item.kind,item.id);
+      modalClose();openDossier(item.kind,item.id);
     },'text-button');
   }
 
@@ -2010,7 +1990,41 @@
     const cancelButton=button('لغو',()=>{if(window.__mzMapCancel)window.__mzMapCancel();},'warn');
     undoButton.style.display='none';finishButton.style.display='none';cancelButton.style.display='none';
     const setupGIS=(!gisData.ready&&S.boot.user.role==='ADMIN')?button('راه‌اندازی دفتر مکان‌ها',async()=>{try{const result=await call('mazarGISSetupRegister');toast(result.existing?'دفتر مکان‌ها قبلاً آماده است.':'دفتر GIS با پشتیبان قبلی ایجاد شد.');await loadDashboardAsync();}catch(err){toast(err.message||String(err),'error');}},'primary'):null;
-    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,riskOnly,allRecords,cityReset,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم حدود ساختمان',()=>{if(window.__mzMapDrawPolygon)window.__mzMapDrawPolygon();},'primary'):null,setupGIS,nahiaStatus);
+    function mapImportCoordinates(value){
+      const input=String(value||'').trim();
+      const pair=text=>/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(text);
+      let match=pair(input);
+      if(!match){
+        let url;
+        try{url=new URL(input);}catch(_){throw Error('لینک کامل Google Maps یا عرض و طول جغرافیایی را وارد کنید.');}
+        const allowed=['google.com','www.google.com','maps.google.com'];
+        if(url.protocol!=='https:'||url.username||url.password||!allowed.includes(url.hostname)||
+          (url.hostname!=='maps.google.com'&&!/^\/maps(?:\/|$)/.test(url.pathname))){
+          throw Error('لینک کامل Google Maps را باز کنید یا مختصات پین را کاپی کنید.');
+        }
+        match=pair(url.searchParams.get('query')||url.searchParams.get('q')||'')||
+          /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)(?=!|$)/.exec(url.pathname);
+      }
+      if(!match||Math.abs(Number(match[1]))>90||Math.abs(Number(match[2]))>180)
+        throw Error('مختصات پین معتبر نیست. عرض و طول جغرافیایی خود پین را کاپی کنید.');
+      return [Number(match[2]),Number(match[1])];
+    }
+    function promptMapImport(){
+      if(!window.__mzGISPreviewImport){toast('نقشه هنوز آماده نشده است.','error');return;}
+      const location=e('input',{type:'text',dir:'ltr',placeholder:'36.7069, 67.1109','aria-label':'لینک Google Maps یا مختصات پین'});
+      const feedback=e('p',{role:'alert',class:'muted'});
+      const preview=button('نمایش پین',()=>{
+        let coordinates;
+        try{coordinates=mapImportCoordinates(location.value);}catch(err){feedback.textContent=err.message;return;}
+        close();
+        window.__mzGISPreviewImport(coordinates);
+      },'primary');
+      const close=openModal('وارد کردن موقعیت از Google Maps',
+        e('p',{text:'لینک کامل پین یا مختصات آن را وارد کنید. برای لینک کوتاه، ابتدا آن را در Google Maps باز کنید.'}),location,feedback,preview);
+      location.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();preview.click();}});
+      location.focus();
+    }
+    const mapTools=e('div',{class:'actions mz-gis-tools'},button('خیابان',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('street');},'secondary'),button('ماهواره',()=>{if(window.__mzMapSetBase)window.__mzMapSetBase('satellite');},'secondary'),nahiaSelect,boundaryToggle,scopeToggle,riskOnly,allRecords,cityReset,labelsToggle,recordsToggle,placesToggle,linesToggle,canMapWrite&&gisData.ready?button('وارد کردن موقعیت',promptMapImport,'secondary'):null,canMapWrite&&gisData.ready?button('پین مکان / ساختمان',()=>{if(window.__mzMapDrawPoint)window.__mzMapDrawPoint();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم قطعه سرک',()=>{if(window.__mzMapDrawLine)window.__mzMapDrawLine();},'primary'):null,canMapWrite&&gisData.ready?button('ترسیم حدود ساختمان',()=>{if(window.__mzMapDrawPolygon)window.__mzMapDrawPolygon();},'primary'):null,setupGIS,nahiaStatus);
     const drawTools=e('div',{class:'mz-gis-tools'},drawStatus,undoButton,finishButton,cancelButton);
     nahiaSelect.addEventListener('change',()=>{if(window.__mzMapSelectNahia)window.__mzMapSelectNahia(nahiaSelect.value);});
     const inventory=e('div',{class:'mz-gis-inventory'});
@@ -2144,65 +2158,37 @@
         const districtBaseStyle={color:'#155b63',weight:2,opacity:.9,fillColor:'#2d9a91',fillOpacity:.055,dashArray:'5 4'};
         const districtSelectedStyle={color:'#b36b00',weight:4,opacity:1,fillColor:'#e4a72b',fillOpacity:.22,dashArray:null};
         const districtByNumber=new Map();
+        const nahiaRecordLabels={projects:'پروژه',letters:'مکاتیب',decisions:'هدایات / فیصله‌ها',tasks:'پیگیری‌ها',inspections:'بازدیدهای ساحوی',findings:'یافته‌ها',violations:'ساختمان‌ها / تخلفات',complaints:'شکایات',activities:'فعالیت‌ها',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',reports:'گزارش‌ها',contracts:'قراردادها',gis:'اماکن و مسیرهای GIS'};
         const districtLayer=L.geoJSON(districtGeoJSON,{
           style:()=>({...districtBaseStyle}),
           onEachFeature:(feature,layer)=>{
-            const p=feature.properties||{},n=String(p.district_number||'');
-            const name='ناحیه '+n+(p.name?' · '+p.name:'');
-            layer.bindPopup('<div dir="rtl" style="text-align:right;min-width:170px"><b>'+escapeHtml(name)+'</b><br><small>حدود تقریبی؛ نه مرز رسمی شاروالی</small></div>');
-            layer.bindTooltip('ناحیه '+n,{sticky:true});
-            layer.on('popupopen',ev=>{
-              const root=ev.popup.getElement();if(!root)return;
-              root.querySelectorAll('button.nahia-record-open').forEach(btn=>{
-                if(btn.dataset.bound)return;btn.dataset.bound='1';
-                btn.addEventListener('click',()=>{
-                  const kind=decodeURIComponent(btn.dataset.kind||''),id=decodeURIComponent(btn.dataset.id||'');
-                  if(kind==='gis'){if(window.__mzGISLocate)window.__mzGISLocate(id);}
-                  else window.__mzOpen(kind,id);
-                });
-              });
-            });
-            districtByNumber.set(n,layer);
-            layer.on('click',ev=>{if(window.__mzDrawMapClick&&window.__mzDrawMapClick(ev.latlng)){if(ev.originalEvent)L.DomEvent.stopPropagation(ev.originalEvent);return;}window.__mzMapSelectNahia(n);});
+            const properties=feature.properties||{},number=String(properties.district_number||'');
+            layer.bindPopup(()=>nahiaPopupContent(number,properties.name));
+            layer.bindTooltip('ناحیه '+number,{sticky:true});
+            districtByNumber.set(number,layer);
+            layer.on('click',ev=>{if(window.__mzDrawMapClick&&window.__mzDrawMapClick(ev.latlng)){if(ev.originalEvent)L.DomEvent.stopPropagation(ev.originalEvent);return;}window.__mzMapSelectNahia(number);});
           }
         });
         districtLayer.addTo(map);
-        const nahiaRecordLabels={projects:'پروژه',letters:'مکاتیب',decisions:'هدایات / فیصله‌ها',tasks:'پیگیری‌ها',inspections:'بازدیدهای ساحوی',findings:'یافته‌ها',violations:'ساختمان‌ها / تخلفات',complaints:'شکایات',activities:'فعالیت‌ها',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',reports:'گزارش‌ها',contracts:'قراردادها',gis:'اماکن و مسیرهای GIS'};
-        function nahiaPopupHtml(n,layer){
-          const district=(gisData.districts||[]).find(x=>String(x.number||'')===String(n));
-          const summary=district&&district.relatedSummary?district.relatedSummary:{counts:{},records:[]};
-          const counts=summary.counts||{},records=summary.records||[];
-          const chips=Object.keys(nahiaRecordLabels).filter(k=>Number(counts[k]||0)>0).map(k=>'<span style="display:inline-block;background:#edf4f3;border-radius:7px;padding:3px 7px;margin:2px;font-size:11px">'+escapeHtml(nahiaRecordLabels[k])+' '+escapeHtml(counts[k])+'</span>').join('');
-          const rows=records.slice(0,35).map(r=>'<button type="button" class="btn small secondary nahia-record-open" data-kind="'+encodeURIComponent(r.kind)+'" data-id="'+encodeURIComponent(r.id)+'" style="display:block;width:100%;text-align:right;margin:3px 0;white-space:normal">'+escapeHtml(nahiaRecordLabels[r.kind]||r.kind)+' · '+escapeHtml(r.title||r.serial||r.id)+(r.serial?' · '+escapeHtml(r.serial):'')+'</button>').join('');
-          return '<div dir="rtl" style="min-width:220px;max-width:300px;text-align:right"><b>'+escapeHtml('ناحیه '+n+' · '+(layer.feature.properties.name||''))+'</b><br><small>حدود تقریبی؛ نه مرز رسمی شاروالی. ارتباطات فقط براساس ارجاع ثبت‌شده است.</small><div style="margin:6px 0">'+(chips||'<small>هنوز معلومات صریح مرتبط ثبت نشده است.</small>')+'</div><div style="max-height:220px;overflow:auto">'+(rows||'')+'</div></div>';
+        function nahiaPopupContent(number,name){
+          const district=(gisData.districts||[]).find(row=>String(row.number)===number);
+          const {counts={},records=[]}=district?.relatedSummary||{};
+          const chips=Object.keys(nahiaRecordLabels).filter(kind=>Number(counts[kind])>0).map(kind=>
+            e('span',{style:'display:inline-block;background:var(--soft,#edf4f3);border-radius:7px;padding:3px 7px;margin:2px;font-size:11px',text:nahiaRecordLabels[kind]+' '+counts[kind]}));
+          const rows=records.slice(0,35).map(record=>e('button',{
+            type:'button',class:'btn small secondary nahia-record-open',
+            style:'display:block;width:100%;text-align:start;margin:3px 0;white-space:normal',
+            text:[nahiaRecordLabels[record.kind]||record.kind,record.title||record.id,record.serial].filter(Boolean).join(' · '),
+            onclick:()=>record.kind==='gis'?window.__mzGISLocate?.(record.id):window.__mzOpen(record.kind,record.id)
+          }));
+          const hint=district?'هنوز معلومات صریح مرتبط ثبت نشده است.':'ثبت ناحیه برای این محدوده در دسترس نیست.';
+          return e('div',{dir:'rtl',style:'min-width:220px;max-width:300px;text-align:start'},
+            e('b',{text:'ناحیه '+number+(name?' · '+name:'')}),
+            e('br'),
+            e('small',{text:'حدود تقریبی؛ نه مرز رسمی شاروالی. ارتباطات فقط براساس ارجاع ثبت‌شده است.'}),
+            e('div',{style:'margin:6px 0'},chips.length?chips:e('small',{text:hint})),
+            e('div',{style:'max-height:220px;overflow:auto'},rows));
         }
-        window.__mzMapSelectNahia=function(value){
-          const n=String(value||'');
-          if(!n){window.__mzMapReset();return;}
-          const layer=districtByNumber.get(n);
-          if(!layer)return;
-          nahiaSelect.value=n;
-          districtByNumber.forEach(item=>item.setStyle({...districtBaseStyle}));
-          layer.setStyle({...districtSelectedStyle});
-          if(!map.hasLayer(districtLayer))districtLayer.addTo(map);
-          nahiaStatus.textContent='ناحیه '+num(n)+' · '+(layer.feature.properties.name||'');
-          layer.setPopupContent(nahiaPopupHtml(n,layer));
-          map.fitBounds(layer.getBounds(),{padding:[22,22],maxZoom:16});
-          layer.openPopup();
-          boundaryToggle.textContent='حدود نواحی: روشن';
-        };
-        window.__mzMapToggleBoundaries=function(){
-          if(map.hasLayer(districtLayer)){map.removeLayer(districtLayer);boundaryToggle.textContent='نمایش حدود نواحی';}
-          else{districtLayer.addTo(map);boundaryToggle.textContent='پنهان‌کردن حدود نواحی';}
-        };
-        window.__mzMapReset=function(){
-          nahiaSelect.value='';
-          nahiaStatus.textContent='همه نواحی';
-          districtByNumber.forEach(item=>item.setStyle({...districtBaseStyle}));
-          if(!map.hasLayer(districtLayer))districtLayer.addTo(map);
-          boundaryToggle.textContent='پنهان‌کردن حدود نواحی';
-          map.setView([center.lat,center.lng],cityZoom);
-        };
         let selectedNahia='';
         let scopeOnly=false,recordsVisible=true,placesVisible=true,linesVisible=true,labelsVisible=true;
         let drawMode='',drawCoords=[],draftLine=null,draftPolygon=null;
@@ -2287,7 +2273,7 @@
           refreshLabels();
         }
         function refreshMap(){refreshRecords();refreshGIS();}
-        function openGISForm(geometryType,coordinates,existing){
+        function openGISForm(geometryType,coordinates,existing,imported=false){
           const line=geometryType==='LineString';
           const choices=line?[['road_work','قطعه پروژه سرک‌سازی'],['road','سرک / گذر'],['canal','کانال / جویچه'],['drainage','آبرو / زهکشی']]:[['residential','خانه / ساختمان مسکونی'],['commercial','ساختمان تجارتی / دکان'],['government','ادارۀ دولتی'],['municipal','تأسیسات شاروالی'],['market','مارکیت'],['school','مکتب'],['health','مرکز صحی'],['service','خدمات عمومی'],['other','مکان دیگر']];
           const type=e('select',{});choices.forEach(p=>type.append(e('option',{value:p[0],text:p[1]})));
@@ -2295,7 +2281,7 @@
           const mapLabel=e('input',{type:'text',placeholder:'برچسب روی نقشه'});mapLabel.value=existing?existing.label:'';
           const district=e('select',{});district.append(e('option',{value:'',text:'ناحیۀ مرتبط را انتخاب کنید'}));(gisData.districts||[]).forEach(x=>district.append(e('option',{value:x.id,text:x.name})));district.value=existing?existing.nahiaId:'';
           const project=e('select',{});project.append(e('option',{value:'',text:'پروژۀ مرتبط (اختیاری)'}));(gisData.projects||[]).forEach(x=>project.append(e('option',{value:x.id,text:(x.serial?x.serial+' · ':'')+x.name})));project.value=existing?existing.relatedId:'';
-          const source=e('select',{});[['map_digitized','نقطه‌گذاری روی نقشه'],['field_gps','ثبت GPS ساحوی'],['official_document','نقشه / سند رسمی'],['reported','گزارش‌شده']].forEach(p=>source.append(e('option',{value:p[0],text:p[1]})));source.value=existing?existing.source:'map_digitized';
+          const source=e('select',{});[['map_digitized','نقطه‌گذاری روی نقشه'],['field_gps','ثبت GPS ساحوی'],['official_document','نقشه / سند رسمی'],['reported','گزارش‌شده']].forEach(p=>source.append(e('option',{value:p[0],text:p[1]})));source.value=existing?existing.source:imported?'reported':'map_digitized';
           const confidence=e('select',{});[['unverified','در انتظار تثبیت'],['approximate','تقریبی'],['gps','GPS ثبت‌شده'],['surveyed','مساحی تأییدشده'],['document','مستند به سند']].forEach(p=>confidence.append(e('option',{value:p[0],text:p[1]})));confidence.value=existing?existing.confidence:'unverified';
           const work=e('select',{});[['not_applicable','قابل تطبیق نیست'],['planned','پلان‌شده'],['active','در جریان'],['suspended','متوقف'],['completed','تکمیل‌شده']].forEach(p=>work.append(e('option',{value:p[0],text:p[1]})));work.value=existing?existing.workStatus:'not_applicable';
           const notes=e('textarea',{placeholder:'منبع و توضیحات ساحه؛ معلومات شخصی ساکنان ثبت نشود'});notes.value=existing?existing.notes:'';
@@ -2315,6 +2301,18 @@
           },'primary');
           close=openModal(existing?'ویرایش مکان':'ثبت مکان تازه',note,e('p',{class:'sub',text:coordText}),grid,e('div',{class:'form-foot'},button('بستن',()=>close(),'secondary'),save));
         }
+        window.__mzGISPreviewImport=function(coordinates){
+          if(!canMapWrite||!gisData.ready)return;
+          const latLng=[coordinates[1],coordinates[0]];
+          const marker=L.marker(latLng).addTo(map);
+          marker.bindPopup(e('div',{},e('p',{text:'پیش‌نمایش موقعیت واردشده'}),button('ثبت این مکان',()=>{
+            marker.closePopup();
+            openGISForm('Point',coordinates,null,true);
+          },'primary')));
+          marker.once('popupclose',()=>map.removeLayer(marker));
+          map.setView(latLng,17);
+          marker.openPopup();
+        };
         window.__mzGISRelated=async function(projectId){
           try{
             const data=await call('mazarGISRelatedRecords','projects',projectId);
@@ -2366,6 +2364,7 @@
           const layer=districtByNumber.get(n);if(!layer)return;selectedNahia=n;nahiaSelect.value=n;
           districtByNumber.forEach(x=>x.setStyle({...districtBaseStyle}));layer.setStyle({...districtSelectedStyle});
           if(!map.hasLayer(districtLayer))districtLayer.addTo(map);
+          boundaryToggle.textContent='حدود نواحی: روشن';
           nahiaStatus.textContent='ناحیه '+num(n)+' · '+(layer.feature.properties.name||'');
           map.fitBounds(layer.getBounds(),{padding:[22,22],maxZoom:16});layer.openPopup();refreshMap();
         };
@@ -2536,7 +2535,46 @@
   async function backfillLegacySerials(){try{renderBusy('در حال ایجاد کدهای کوتاه برای ثبت‌های قبلی…');const result=await call('unifiedCenterBackfillShortSerials');await refreshBoot();render();toast(result.updated?`${result.updated} ثبت به کد کوتاه مجهز شد.`:'همه ثبت‌ها از قبل کد کوتاه داشتند.');}catch(err){toast(err.message,'error');render();}}
   async function loadRecords(kind){try{S.records=[];renderBusy(`در حال دریافت ${formOf(kind).label}…`);const result=await call('unifiedCenterRecords',kind,'',150);S.kind=kind;S.records=result.rows;S.view='records';S.searchTitle='';render();}catch(err){toast(err.message,'error');S.view='group';render();}}
   function renderResults(title){S.view='search';S.searchTitle=title||'';render();}
-  function resultsPanel(){const title=S.searchTitle||(S.kind?formOf(S.kind).label:'نتایج جست‌وجو');return e('section',{class:'panel'},e('div',{class:'kpi-row'},e('div',{},e('h3',{text:title}),e('p',{class:'sub',text:S.records.length?`${S.records.length} ثبت قابل دسترسی پیدا شد.`:'نتیجه‌ای پیدا نشد.'})),S.kind&&formOf(S.kind).create?button('ثبت جدید',()=>openForm(S.kind),'primary'):null),recordsTable(S.records));}
+  function resultsPanel(){
+    const cfg=S.kind?formOf(S.kind):null;
+    const title=S.searchTitle||(cfg?cfg.label:'نتایج جست‌وجو');
+    const rows=S.records;
+    const count=e('p',{class:'sub',role:'status'});
+    const results=e('div');
+    const panel=e('section',{class:'panel'},e('div',{class:'kpi-row'},
+      e('div',{},e('h3',{text:title}),count),
+      cfg?.create?button('ثبت جدید',()=>openForm(S.kind),'primary'):null));
+    const controls=e('div',{class:'actions',style:'margin-block: 8px 12px'});
+    const filter=e('input',{type:'search',class:'search','aria-label':'پالایش فهرست جاری',
+      placeholder:'پالایش فهرست جاری با کد، عنوان، اداره یا وضعیت'});
+    function query(value){
+      return String(value??'').normalize('NFKC').toLowerCase()
+        .replace(/[يى]/g,'ی').replace(/ك/g,'ک')
+        .replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15))
+        .replace(/[\u200c\u200d]/g,' ').trim();
+    }
+    function draw(){
+      const terms=query(filter.value).split(/\s+/).filter(Boolean);
+      const visible=terms.length?rows.filter(row=>{
+        const haystack=query([row.id,row.serial,row.number,row.title,row.unit,label(row.state)].join(' '));
+        return terms.every(term=>haystack.includes(term));
+      }):rows;
+      count.textContent=terms.length
+        ?visible.length+' از '+rows.length+' ثبت در فهرست جاری'
+        :rows.length?rows.length+' ثبت در فهرست جاری':'نتیجه‌ای پیدا نشد.';
+      results.replaceChildren(terms.length&&!visible.length
+        ?e('div',{class:'empty',text:'در فهرست جاری نتیجه‌ای برای این پالایش پیدا نشد.'})
+        :recordsTable(visible));
+    }
+    const clear=button('پاک کردن پالایش',()=>{
+      filter.value='';filter.focus();draw();
+    },'secondary');
+    filter.addEventListener('input',draw);
+    if(rows.length)panel.append(controls);
+    controls.append(filter,clear);
+    panel.append(results);draw();
+    return panel;
+  }
   function recordsTable(rows){if(!rows.length)return e('div',{class:'empty',text:'هنوز ثبت قابل نمایش وجود ندارد.'});return e('div',{class:'table-wrap'},e('table',{class:'data-table'},e('thead',{},e('tr',{},['کد داخلی','عنوان / موضوع','اداره مسئول','مهلت / تاریخ','وضعیت',''].map(x=>e('th',{text:x})))),e('tbody',{},rows.map(r=>e('tr',{},e('td',{},serial(r.serial||r.id)),e('td',{},button(r.title,()=>openDossier(r.kind,r.id),'text-button'),r.number?e('div',{class:'muted',text:'شماره رسمی: '+r.number}):null),e('td',{text:r.unit||'—'}),e('td',{text:date(r.due||r.date)}),e('td',{},e('span',{class:'pill '+stateClass(r.state),text:label(r.state)})),e('td',{},button('باز کردن',()=>openDossier(r.kind,r.id),'small')))))));}
   function stateClass(s){return ['overdue','reviewing','paused'].includes(s)?'critical':s==='review'||s==='waiting'||s==='followup'?'warning':['verified','archived','done'].includes(s)?'good':'';}
   function renderBusy(text){app.replaceChildren(e('div',{class:'notice info',text}));}
@@ -2726,7 +2764,9 @@
     if(kind==='projects'){
       toolbarActions.append(button('چاپ فورم مطالبه اسناد از انجینر ناظر',()=>printEngineerRequest(row),'secondary'));
       if(formOf('inspections')?.create)toolbarActions.append(button('ثبت بازدید ساحوی پروژه',()=>{const p=presetFromRow('projects',row),f=formOf('inspections').fields.find(x=>x.ref==='projects');openForm('inspections',{unit:p.unit,location:p.location,...(f?{[f.key]:row.id}:{})});},'primary'));
-      toolbarActions.append(button('مقایسه سوابق',async()=>{try{const list=await relatedRecords(kind,row);showCompare(row,list);}catch(err){toast(err.message,'error');}},'secondary'));
+      toolbarActions.append(button('مقایسه سوابق',async()=>{try{const [history,links]=await Promise.all([relatedRecords(kind,row),explicitProjectRecords(kind,row)]);
+        const seen=new Set(history.map(item=>item.kind+'/'+item.id));
+        showCompare(row,history.concat(links.filter(item=>!seen.has(item.kind+'/'+item.id))));}catch(err){toast(err.message,'error');}},'secondary'));
     }
     toolbar.append(pageTitle,toolbarActions);
     const details=e('article',{class:'panel'});
@@ -2794,7 +2834,7 @@
     tracking.append(button('نمایش QR داخلی',()=>showQr(kind,id),'primary'));
     const main=e('main',{class:'record-dossier'});main.append(toolbar,e('section',{class:'split'},details,tracking));
     if(kind==='projects'){
-      relatedRecords(kind,row).then(list=>{
+      explicitProjectRecords(kind,row).then(list=>{
         if(!S.selected||S.selected.id!==id||!list.length) return;
         const box=e('article',{class:'panel'});
         box.append(e('h3',{text:'بازدید و یافتهٔ همین پروژه'}),e('p',{class:'sub',text:'این موارد جدا از مشخصات پروژه هستند و در چاپ A4 هم می‌آیند.'}));
@@ -3895,8 +3935,7 @@ html[data-mz-theme="dark"] #mz-staff-bar{
     const nodes=[list];
     if(!boot.user.readOnly){
       const name=input('text'), due=input('text','');
-      name.setAttribute('aria-label','عنوان کار');
-      name.placeholder='عنوان کار';due.placeholder='مهلت 2026-12-15';
+      name.placeholder='عنوان کار';due.placeholder='2026-12-15';due.classList.add('mz-todo-due');
       const add=button('افزودن به فهرست کار',async()=>{
         if(add.disabled)return;
         add.disabled=true; msg.textContent='';
@@ -3910,7 +3949,10 @@ html[data-mz-theme="dark"] #mz-staff-bar{
         }catch(err){msg.textContent=err.message;}
         finally{add.disabled=false;}
       });
-      nodes.push(row(name,due,add));
+      const create=el('div',null,{class:'mz-todo-create'});
+      const titleField=el('label','عنوان کار'), dueField=el('label','مهلت (اختیاری)');
+      titleField.append(name);dueField.append(due);create.append(titleField,dueField,add);
+      nodes.push(create);
     }
     nodes.push(msg);
     box.replaceChildren(...nodes);

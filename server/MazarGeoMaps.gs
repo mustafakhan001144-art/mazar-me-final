@@ -217,7 +217,7 @@ function mzDashboardContext_(ctx) {
   return Object.assign({}, ctx, {db: withoutTrainingRows_(ctx.db)});
 }
 
-function mzProfessionalOverview_(ctx) {
+function mzProfessionalOverview_(ctx, gisContext) {
   ctx = mzDashboardContext_(ctx || (typeof ucContext_ === 'function' ? ucContext_() : null));
   if (!ctx) return {};
   const today = ctx.now.today;
@@ -268,17 +268,14 @@ function mzProfessionalOverview_(ctx) {
     }, extra || {});
   };
 
-  // Collapse a task and its source only when they are actually linked.
-  // Different cases can share the same need, title or due date.
+  // Linked tasks and source records have independent deadlines and dossier actions.
   const followUps = [];
   const activeTasks = tasks.filter(isOpen);
-  const sourceKeys = new Set(activeTasks.filter(r=>r.sourceKind&&r.sourceId)
-    .map(r=>r.sourceKind+'/'+r.sourceId));
   const actionableLetters = letters.filter(function(row) {return row.needsAction === 'yes' && isOpen(row);});
   const lateTasks = activeTasks.filter(isOverdue);
   const overdueFindings = findings.filter(isOverdue);
   const append = function(kind, row) {
-    if (!row.id || (kind !== 'tasks' && sourceKeys.has(kind+'/'+row.id))) return;
+    if (!row.id) return;
     followUps.push({
       kind: kind, id: row.id,
       title: row.name || row.subject || row.number || '',
@@ -299,7 +296,7 @@ function mzProfessionalOverview_(ctx) {
   });
 
   const mapPoints = mzMapPoints_(ctx);
-  const gis = mzGISMapData_(ctx);
+  const gis = mzGISMapData_(gisContext || ctx);
 
   return {
     today: (typeof solar_ === 'function' ? solar_(today) : today),
@@ -361,9 +358,8 @@ function mazarEnhancedDashboard() {
   const ctx = (typeof ucContext_ === 'function') ? ucContext_() : mzRequireStaff_();
   const reportingCtx = mzDashboardContext_(ctx);
   const base = (typeof ucDashboard_ === 'function') ? ucDashboard_(reportingCtx) : {};
-  const overview = mzProfessionalOverview_(reportingCtx);
+  const overview = mzProfessionalOverview_(reportingCtx, ctx);
   const spatial = (typeof mzSpatialIntelligence_ === 'function') ? mzSpatialIntelligence_(reportingCtx) : null;
-  if (overview.map) overview.map.gis = mzGISMapData_(ctx);
   let executive=null;
   try { executive=mzExecutiveAnalytics_(reportingCtx); } catch (error) { executive={unavailable:true}; console.error('Executive dashboard analytics unavailable'); }
   return Object.assign({}, base, {
@@ -632,27 +628,40 @@ function mzGISMapData_(ctx) {
   const explicitDistrictIds = new Set(districts.map(d=>String(d.id)));
   const relatedKinds = ['projects','letters','decisions','tasks','inspections','findings','violations','complaints','activities','requests','receipts','reports','contracts'];
   const kindLabels = {projects:'پروژه',letters:'مکتوب',decisions:'هدایت / فیصله',tasks:'پیگیری',inspections:'بازدید ساحوی',findings:'یافته',violations:'ساختمان / تخلف',complaints:'شکایت',activities:'فعالیت',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',reports:'گزارش',contracts:'قرارداد'};
+  const summaries = new Map();
   districts.forEach(function(district) {
-    const counts = {}, records = [];
-    relatedKinds.forEach(function(kind) {
-      (ctx.db[kind] || []).forEach(function(row) {
-        if (!row || !row.id || (typeof ucCanRead_ === 'function' && !ucCanRead_(ctx,kind,row))) return;
-        if (!mzExplicitDistrictIds_(ctx,row,kind,explicitDistrictIds).includes(String(district.id))) return;
-        counts[kind] = (counts[kind] || 0) + 1;
-        if (records.length < 80) {
+    const existing = summaries.get(String(district.id));
+    const counts = existing ? existing.counts : {}, records = existing ? existing.records : [];
+    district.relatedSummary = {counts:counts,records:records};
+    summaries.set(String(district.id), district.relatedSummary);
+  });
+  if (summaries.size) relatedKinds.forEach(function(kind) {
+    (ctx.db[kind] || []).forEach(function(row) {
+      if (!row || !row.id || (typeof ucCanRead_ === 'function' && !ucCanRead_(ctx,kind,row))) return;
+      const ids = mzExplicitDistrictIds_(ctx,row,kind,explicitDistrictIds);
+      let record;
+      ids.forEach(function(id) {
+        const summary = summaries.get(id);
+        summary.counts[kind] = (summary.counts[kind] || 0) + 1;
+        if (summary.records.length >= 80) return;
+        if (!record) {
           const title = typeof ucTitle_ === 'function' ? ucTitle_(kind,row) : row.name || row.subject || row.title || row.id;
-          records.push({kind:kind,id:String(row.id),title:String(title || row.id).slice(0,160),
+          record = {kind:kind,id:String(row.id),title:String(title || row.id).slice(0,160),
             serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
-            state:String(row.state || row.phase || '')});
+            state:String(row.state || row.phase || '')};
         }
+        summary.records.push(record);
       });
     });
-    const linked = features.filter(feature => String(feature.nahiaId) === String(district.id));
-    counts.gis = linked.length;
-    linked.forEach(feature => {
-      if (records.length < 80) records.push({kind:'gis',id:feature.id,title:feature.label || feature.name,serial:'',state:feature.state});
-    });
-    district.relatedSummary = {counts:counts,records:records};
+  });
+  summaries.forEach(summary => { summary.counts.gis = 0; });
+  features.forEach(function(feature) {
+    const summary = summaries.get(String(feature.nahiaId));
+    if (!summary) return;
+    summary.counts.gis += 1;
+    if (summary.records.length < 80) {
+      summary.records.push({kind:'gis',id:feature.id,title:feature.label || feature.name,serial:'',state:feature.state});
+    }
   });
   return {
     ready:!!sheet, features:features,
@@ -825,7 +834,7 @@ function mazarGISRelatedRecords(kind, id) {
   const ctx = mzGISContext_();
   check_(kind === 'projects', 'input', 'نمایش روابط مکانی فعلاً از دوسیۀ پروژه آغاز می‌شود.');
   const project = (ctx.db.projects || []).find(row=>String(row.id)===String(id));
-  check_(project && (typeof ucCanRead_ !== 'function' || ucCanRead_(ctx,'projects',project)), 'access', 'دوسیه پیدا نشد یا دسترسی ندارید.');
+  check_(project && typeof ucCanRead_ === 'function' && ucCanRead_(ctx,'projects',project), 'access', 'دوسیه پیدا نشد یا دسترسی ندارید.');
   const relations = [
     ['inspections',['project','projectId','Project_Record_ID']],
     ['findings',['project','projectId','Project_Record_ID']],
@@ -849,7 +858,7 @@ function mazarGISRelatedRecords(kind, id) {
       const title = (typeof ucTitle_ === 'function' ? ucTitle_(register,row) : row.name || row.subject || row.title || row.id);
       result.push({kind:register,id:String(row.id),title:String(title || row.id).slice(0,180),
         serial:String((typeof ucSerial_ === 'function' ? ucSerial_(row) : row.serial) || ''),
-        state:String(row.state || row.phase || '')});
+        state:String(row.state || row.phase || ''),due:String(row.due || ''),date:String(row.date || '')});
     });
   });
   const book = SpreadsheetApp.openById(ctx.config.book);

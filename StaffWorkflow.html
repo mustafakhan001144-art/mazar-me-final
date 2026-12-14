@@ -436,8 +436,7 @@ html[data-mz-theme="dark"] #mz-staff-bar{
     const nodes=[list];
     if(!boot.user.readOnly){
       const name=input('text'), due=input('text','');
-      name.setAttribute('aria-label','عنوان کار');
-      name.placeholder='عنوان کار';due.placeholder='مهلت 2026-12-15';
+      name.placeholder='عنوان کار';due.placeholder='2026-12-15';due.classList.add('mz-todo-due');
       const add=button('افزودن به فهرست کار',async()=>{
         if(add.disabled)return;
         add.disabled=true; msg.textContent='';
@@ -451,7 +450,10 @@ html[data-mz-theme="dark"] #mz-staff-bar{
         }catch(err){msg.textContent=err.message;}
         finally{add.disabled=false;}
       });
-      nodes.push(row(name,due,add));
+      const create=el('div',null,{class:'mz-todo-create'});
+      const titleField=el('label','عنوان کار'), dueField=el('label','مهلت (اختیاری)');
+      titleField.append(name);dueField.append(due);create.append(titleField,dueField,add);
+      nodes.push(create);
     }
     nodes.push(msg);
     box.replaceChildren(...nodes);
