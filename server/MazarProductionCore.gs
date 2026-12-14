@@ -343,3 +343,45 @@ function productionDeleteRecord(kind, id, rev) {
   check_(result.ok,result.code,result.message);
   return result.data;
 }
+
+// Editor only. Never invoke from a trigger or from the web app.
+// Bind the production backup path only after creating and validating a fresh snapshot.
+function mzRepairLiveBackup_() {
+  const config=config_();
+  requireOwner_(config);
+  return locked_(()=>{
+    const current=config_();
+    requireOwner_(current);
+    const old='1R4WGtwkjr4GaCGgH3kzdIhHBGmfPuVsk';
+    const target='1qHJ5XXftVhat9ZPiqC-cpm0IXL-goY9p';
+    if(current.mode!=='live'||current.book!=='1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI'||current.backups!==old)
+      throw Error('Unexpected environment or backup directory');
+    const folder=DriveApp.getFolderById(target);
+    if(folder.isTrashed()||folder.getSharingAccess()!==DriveApp.Access.PRIVATE||
+       folder.getEditors().length||folder.getViewers().length||
+       folder.getOwner()?.getEmail().toLowerCase()!==current.owner.toLowerCase())
+      throw Error('Check backup folder ownership and sharing');
+    const store=props_();
+    const keys=['MZ_LAST_BACKUP','MZ_LAST_BACKUP_MANIFEST','MZ_BACKUPS'];
+    const previous=keys.map(k=>store.getProperty(k));
+    try{
+      const db=readDb_(current.book).db;
+      const id=createBackup_({...current,backups:target},db);
+      const file=DriveApp.getFileById(id);
+      const parent=file.getParents().next().getParents().next();
+      if(parent.getId()!==target)throw Error('Incorrect snapshot location');
+      const backup=validateBackup_(JSON.parse(file.getBlob().getDataAsString()),'live');
+      for(const key of Object.keys(db)){
+        if(backup.tables[key]?.length!==db[key].length)throw Error('Incomplete snapshot');
+      }
+      if(store.getProperty('MZ_BACKUPS')!==old||store.getProperty('MZ_LAST_BACKUP_MANIFEST')!==id)
+        throw Error('Backup settings changed');
+      store.setProperties({MZ_BACKUPS:target,MZ_BACKUP_ERROR:''},false);
+      return 'Live backup validated and destination updated';
+    }catch(error){
+      keys.slice(0,2).forEach((key,i)=>previous[i]==null?store.deleteProperty(key):store.setProperty(key,previous[i]));
+      store.setProperty('MZ_BACKUP_ERROR','Backup validation failed');
+      throw error;
+    }
+  });
+}

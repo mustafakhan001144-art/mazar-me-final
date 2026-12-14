@@ -1255,7 +1255,10 @@ function mzOperationsHealthCounts_(db, today) {
 function mazarOperationsHealth() {
   const ctx=mzStaffReadContext_();
   workflowHubManager_(ctx);
-  return {checkedAt:ctx.now.now, tasks:mzOperationsHealthCounts_({...ctx.db,tasks:mzStaffTaskRows_(ctx)},ctx.now.today), backupConfigured:Boolean(ctx.config.backups)};
+  return {checkedAt:ctx.now.now, tasks:mzOperationsHealthCounts_({...ctx.db,tasks:mzStaffTaskRows_(ctx)},ctx.now.today), backupConfigured:Boolean(ctx.config.backups),
+    backupError:Boolean(ctx.config.p?.MZ_BACKUP_ERROR),
+    lastBackup:ctx.config.p?.MZ_LAST_BACKUP || '',
+    testDestination:ctx.config.mode==='live' && ctx.config.backups==='1R4WGtwkjr4GaCGgH3kzdIhHBGmfPuVsk'};
 }
 
 // Only local providers. Script owner controls the master switch and the dated city bulletin.
