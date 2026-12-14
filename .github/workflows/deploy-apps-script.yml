@@ -78,6 +78,11 @@ jobs:
               clasp pull --versionNumber "$current" >/dev/null
               jq -r '"Runtime: " + (.webapp.executeAs // "unspecified") + " audience " + (.webapp.access // "unspecified")' appsscript.json
               node "$GITHUB_WORKSPACE/scripts/check-runtime.mjs"
+              editor="$(mktemp -d)"
+              cp .clasp.json "$editor/"
+              (cd "$editor" && clasp pull >/dev/null)
+              changes="$(diff -qr --exclude='.clasp*' . "$editor" || [[ $? == 1 ]])"
+              if [[ -z "$changes" ]]; then echo "Editor matches production"; else echo "Editor differs from production"; echo "$changes" | wc -l; fi
             fi
             exit 0
           fi
