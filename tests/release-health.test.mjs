@@ -44,3 +44,14 @@ test('Refuse shared destinations and preserve the prior manifest on failure',()=
  assert.equal(p.MZ_LAST_BACKUP_MANIFEST,'previous');
  assert.equal(p.MZ_LAST_BACKUP,'past');
 });
+test('Visible repair command rejects non-owners before invoking the helper',()=>{
+ const {ctx}=fixture();
+ let calls=0;
+ ctx.mzRepairLiveBackup_=()=>{calls++;return 'verified'};
+ ctx.requireOwner_=()=>{throw Error('owner only')};
+ assert.throws(()=>ctx.repairLiveBackup(),/owner only/);
+ assert.equal(calls,0);
+ ctx.requireOwner_=()=>{};
+ assert.equal(ctx.repairLiveBackup(),'verified');
+ assert.equal(calls,1);
+});

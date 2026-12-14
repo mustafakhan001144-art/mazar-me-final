@@ -385,3 +385,11 @@ function mzRepairLiveBackup_() {
     }
   });
 }
+
+// Visible Apps Script Run menu command. Keep the helper and all validation private.
+function repairLiveBackup() {
+  requireOwner_(config_());
+  const result = mzRepairLiveBackup_();
+  console.log(result);
+  return result;
+}
