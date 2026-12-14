@@ -11,6 +11,7 @@ on:
       - 'Workflow.html'
       - 'client/**'
       - 'tests/**'
+      - 'tools/quality/**'
       - '.github/workflows/test-staff-workflow.yml'
   pull_request:
 permissions:
@@ -23,6 +24,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check embedded task tools against locked source
+        working-directory: tools/quality
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build
+          git diff --exit-code -- ../../TaskCenter.html NOTICE.txt
       - name: Run regression and unified workflow tests
         run: node --test tests/*.mjs
 
