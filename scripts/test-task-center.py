@@ -23,6 +23,15 @@ with sync_playwright() as p:
         page.goto('http://localhost/task-center')
         page.get_by_text('بازدید سرک',exact=True).wait_for()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.locator('#quality').click()
+        assert 'تمام وظایف مجاز' in page.locator('#body').inner_text()
+        assert page.locator('#body details').count()==1
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.locator('#close').click()
+        page.locator('#search').fill('سرك')
+        assert page.get_by_text('بررسی مکتوب',exact=True).count()==0
+        assert page.get_by_text('بازدید سرک',exact=True).count()==1
+        page.locator('#search').fill('')
         if width==1440:
             page.locator('.card').first.drag_to(page.locator('.lane').nth(2))
             assert page.get_by_label('ارسال برای بررسی ختم').is_checked()
