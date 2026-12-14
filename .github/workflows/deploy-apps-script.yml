@@ -43,6 +43,9 @@ jobs:
           node-version: '22'
       - name: Validate source before deployment
         run: node --test tests/*.mjs
+      - name: Assemble optimized HTML before loading credentials
+        if: inputs.action == 'candidate'
+        run: bash tools/html/build.sh "$RUNNER_TEMP/optimized"
       - name: Install clasp
         run: npm install -g @google/clasp@3.4.1
       - name: Write clasp credentials
@@ -71,6 +74,11 @@ jobs:
           if [[ "$RELEASE_ACTION" == inspect || "$RELEASE_ACTION" == archive-89-102 ]]; then
             [[ "$current" == "$EXPECTED_LIVE" && -z "$TARGET_VERSION" ]]
             node "$GITHUB_WORKSPACE/scripts/clasp-inventory.mjs"
+            if [[ "$RELEASE_ACTION" == inspect ]]; then
+              clasp pull --versionNumber "$current" >/dev/null
+              jq -r '"Runtime: " + (.webapp.executeAs // "unspecified") + " audience " + (.webapp.access // "unspecified")' appsscript.json
+              node "$GITHUB_WORKSPACE/scripts/check-runtime.mjs"
+            fi
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == promote ]]; then
@@ -124,13 +132,13 @@ jobs:
             fi
           }
           cp "$GITHUB_WORKSPACE/MunicipalTheme.html" ./MunicipalTheme.html
-          cp "$GITHUB_WORKSPACE/UnifiedCenter.html" ./UnifiedCenter.html
-          cp "$GITHUB_WORKSPACE/TaskCenter.html" ./TaskCenter.html
+          cp "$RUNNER_TEMP/optimized/UnifiedCenter.html" ./UnifiedCenter.html
+          cp "$RUNNER_TEMP/optimized/TaskCenter.html" ./TaskCenter.html
           if [[ -f "$GITHUB_WORKSPACE/DistrictIntake.html" ]]; then
-            cp "$GITHUB_WORKSPACE/DistrictIntake.html" ./DistrictIntake.html
+            cp "$RUNNER_TEMP/optimized/DistrictIntake.html" ./DistrictIntake.html
           fi
-          cp "$GITHUB_WORKSPACE/OrganizationChart.html" ./OrganizationChart.html
-          cp "$GITHUB_WORKSPACE/Workflow.html" ./Workflow.html
+          cp "$RUNNER_TEMP/optimized/OrganizationChart.html" ./OrganizationChart.html
+          cp "$RUNNER_TEMP/optimized/Workflow.html" ./Workflow.html
           overlay "$GITHUB_WORKSPACE/StaffWorkflow.gs" StaffWorkflow
           overlay "$GITHUB_WORKSPACE/OfficeOps.gs" OfficeOps
           overlay "$GITHUB_WORKSPACE/server/MazarProductionCore.gs" MazarProductionCore

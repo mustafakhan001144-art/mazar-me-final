@@ -70,11 +70,10 @@ function workflowHubText_(value, limit) {
 
 function workflowHubContext_() {
   if (typeof mzRequireStaff_ === 'function') {
-    try {
-      const ctx = mzRequireStaff_();
-      const loaded = readDb_(ctx.config.book);
-      return { config: ctx.config, db: loaded.db, indexes: loaded.indexes, user: ctx.user, email: ctx.email, now: time_() };
-    } catch (e) { /* fall through */ }
+    // Never retry a denied staff check under the legacy authorization path.
+    const ctx = mzRequireStaff_();
+    const loaded = readDb_(ctx.config.book);
+    return { config: ctx.config, db: loaded.db, indexes: loaded.indexes, user: ctx.user, email: ctx.email, now: time_() };
   }
   const config = config_();
   check_(config.book, 'setup', 'بانک معلومات هنوز نصب نشده است.');

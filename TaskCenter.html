@@ -230,6 +230,9 @@ async function openHealth(){
       body.append(filterKey?button(text,()=>{dom('detail').close();dom('scope').value='all';dom('search').value='';focus=filterKey;view='list';render()}):node('p',text));
     });
     body.append(node('p',report.backupConfigured?'پوشۀ پشتیبان تنظیم شده است.':'پوشۀ پشتیبان تنظیم نشده است.'));
+    if(report.testDestination)body.append(node('p','هشدار: پشتیبان سیستم اصلی در پوشۀ آزمایشی تنظیم شده است.'));
+    if(report.backupError)body.append(node('p','خطای پشتیبان ثبت شده است. مالک سیستم باید صحت نسخه را بررسی کند.'));
+    if(report.lastBackup)body.append(node('p','آخرین پشتیبان ثبت‌شده · '+report.lastBackup));
     if(report.backupConfigured){
       const backupList=node('div');
       const recent=button('بررسی آخرین پشتیبان‌ها',async()=>{

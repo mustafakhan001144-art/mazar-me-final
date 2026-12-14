@@ -12,6 +12,11 @@ on:
       - 'client/**'
       - 'tests/**'
       - 'tools/quality/**'
+      - 'tools/html/**'
+      - 'scripts/test-built.py'
+      - 'server/**'
+      - 'OrganizationChart.html'
+      - 'DistrictIntake.html'
       - '.github/workflows/test-staff-workflow.yml'
   pull_request:
 permissions:
@@ -37,6 +42,15 @@ jobs:
         run: |
           python -m pip install playwright==1.62.0
           python scripts/test-task-center.py
+      - name: Check optimized dashboard, task and offline intake pages
+        run: |
+          out="$RUNNER_TEMP/optimized"
+          bash tools/html/build.sh "$out"
+          python scripts/test-built.py "$out"
+          mkdir -p "$out/scripts"
+          cp scripts/test-{task-center,district-drafts}.py "$out/scripts/"
+          python "$out/scripts/test-task-center.py"
+          CHROMIUM_PATH="$(command -v google-chrome)" python "$out/scripts/test-district-drafts.py"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
