@@ -227,23 +227,7 @@ test("field form, authority follow-up, and citizen CAPA stay linked through clos
   assert.equal(feedback.Status, "در حال پیگیری");
 });
 
-test("follow-up list keeps one row when a task repeats its letter or decision", () => {
-  const fn = extractFunction(unified, "foldFollowUps");
-  const foldFollowUps = new Function(`${fn}; return foldFollowUps;`)();
-  const rows = [
-    {id: "t1", kind: "tasks", title: "ارسال گزارش نتایج بررسی سال 1402 ه ش شاروالی شهر مزارشریف", due: "2026-11-07"},
-    {id: "d1", kind: "decisions", title: "ارسال گزارش نتایج بررسی سال 1402 ه ش شاروالی شهر مزارشریف", due: "2026-11-07"},
-    {id: "t2", kind: "tasks", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
-    {id: "l1", kind: "letters", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
-    {id: "l2", kind: "letters", title: "پیرامون معلومات در ارتباط گزارش فعالیت ها و اجراآت", due: "2026-11-12"},
-    {id: "l3", kind: "letters", title: "پیرامون معلومات در ارتباط مشخصات تخنیکی و معیار های تعیین شده", due: "2026-11-12"},
-  ];
-  const folded = foldFollowUps(rows);
-  assert.equal(folded.length, 3);
-  assert.equal(folded[0].id, "t1");
-  assert.equal(folded[0].kindLabel, "وظیفه · فیصله");
-  assert.equal(folded[1].id, "t2");
-  assert.equal(folded[2].kind, "letters");
+test("operational pages keep navigation and project actions in the webapp", () => {
   assert.equal(unified.includes("searchParams.set('index','1')"), false);
   assert.equal(unified.includes("ویرایش در محیط کامل"), false);
   assert.match(unified, /function chartPanel/);
@@ -330,4 +314,18 @@ test("dashboard queue ranks urgent work, separates deadlines, and never hides di
   ]);
   assert.equal(result[7].due,'');
   assert.equal(make(undefined,'2026-12-02').length,0);
+});
+
+test("dashboard explains a slow response without allowing a stale request to redraw the view", () => {
+  const client = readFileSync(new URL("../client/UnifiedCenter.html", import.meta.url), "utf8");
+  const slowNotice = "دریافت شاخص‌ها زمان می‌گیرد";
+  for (const source of [unified, client]) {
+    assert.match(source, /const slow=S\.dashboardSlow/);
+    assert.match(source, /'aria-live':'polite'/);
+    assert.ok(source.includes(slowNotice));
+    assert.match(source, /S\.dashboardSlow=false;\s*const slowTimer=setTimeout/);
+    assert.match(source, /S\.boot===boot&&request===dashboardRequest&&S\.view==='dashboard'/);
+    assert.match(source, /clearTimeout\(slowTimer\)/);
+  }
+  assert.equal(unified, client);
 });

@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Stage a candidate or switch production to an existing version
+        description: Inspect production, save a version, or promote an existing version
         type: choice
         options: [candidate, promote, inspect]
-        default: candidate
+        default: inspect
       expected_live:
         description: Expected production version
         type: string
@@ -140,5 +140,5 @@ jobs:
             exit 1
           fi
           clasp push
-          clasp create-deployment --json -d "Candidate $GITHUB_SHA"
+          clasp create-version "Candidate $GITHUB_SHA"
           [[ "$(live_version)" == "$current" ]]

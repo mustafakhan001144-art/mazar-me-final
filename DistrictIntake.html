@@ -13,7 +13,13 @@ button:disabled{opacity:.6;cursor:wait}:focus-visible{outline:2px solid #1764ae;
 </style></head>
 <body><header><p>شاروالی مزارشریف · آمریت نظارت و ارزیابی</p><h1>فورم رسمی جواب ناحیه</h1></header>
 <main><section class="card"><h2 id="district">در حال بررسی دسترسی…</h2>
-<p id="msg" role="status"></p><form id="form" hidden></form></section></main>
+<p id="msg" role="status"></p>
+<section id="outbox" hidden aria-label="صف ارسال">
+<p id="queue-status" role="status"></p>
+<details id="queue-details" hidden><summary>نمایش معلومات در انتظار</summary><dl></dl></details>
+<button type="button" id="retry">کوشش دوباره</button>
+<button type="button" id="remove">حذف از صف</button>
+</section><form id="form" hidden></form></section></main>
 <script>
 'use strict';
 const fields=[['Source','مرجع یا نمبر سند اصلی',true],['Issue_Date','تاریخ صدور استعلام'],['Received_Date','تاریخ دریافت جواب استعلام'],
@@ -21,7 +27,10 @@ const fields=[['Source','مرجع یا نمبر سند اصلی',true],['Issue_D
  ['Homes','خانه‌های مسکونی'],['Sanitation_Registered','خانه‌های قید صفایی'],['High_Rises','تعداد بلندمنزل‌ها'],
  ['Taxed_And_Visa','بلندمنزل‌های تکس و ویزه‌شده'],['Reported_Violations','تخلفات ساختمانی گزارش‌شده'],['Remarks','ملاحظات']];
 const form=document.getElementById('form'),status=document.getElementById('msg'),title=document.getElementById('district');
-let saved=null, pending=false, busy=false, draftDbPromise, draftStamp;
+const outbox=document.getElementById('outbox'),queueStatus=document.getElementById('queue-status');
+const queueDetails=document.getElementById('queue-details'),retry=document.getElementById('retry');
+const remove=document.getElementById('remove'),syncInterval=30000,maxAttempts=4;
+let saved=null, busy=false, draftDbPromise, draftStamp;
 const storageKey=()=>saved?.draftKey?'mazar-district-draft-'+saved.draftKey:'';
 function draftDb(){
   if(!draftDbPromise){
@@ -38,15 +47,18 @@ function draftDb(){
   }
   return draftDbPromise;
 }
-async function draftTransaction(mode,operation){
+async function draftTransaction(mode,operation,suffix=''){
   const key=storageKey();
   if(!key)throw new Error('No authorized draft key');
   const db=await draftDb();
   return new Promise((resolve,reject)=>{
     const transaction=db.transaction('drafts',mode);
-    const request=operation(transaction.objectStore('drafts'),key);
+    let request;
+    try{request=operation(transaction.objectStore('drafts'),key+suffix)}
+    catch(error){transaction.abort();reject(error);return}
     transaction.oncomplete=()=>resolve(request.result);
-    transaction.onabort=()=>reject(transaction.error);
+    transaction.onabort=()=>reject(transaction.error||new Error('Local storage transaction aborted'));
+    transaction.onerror=()=>reject(transaction.error||new Error('Local storage transaction failed'));
   });
 }
 function clearLegacy(){
@@ -73,7 +85,6 @@ async function persist(values){
 }
 async function discard(submission){
   clearLegacy();
-  pending=false;
   try{
     await draftTransaction('readwrite',(store,key)=>{
       if(!submission)return store.delete(key);
@@ -84,14 +95,14 @@ async function discard(submission){
       };
       return current;
     });
-    draftStamp=undefined;
+    if(!submission||submission.stamp===draftStamp)draftStamp=undefined;
     return true;
   }catch(_){return false}
 }
 async function operate(action){
   if(busy)return;
   busy=true;
-  const buttons=Array.from(form.querySelectorAll('button'));
+  const buttons=Array.from(document.querySelectorAll('button'));
   buttons.forEach(button=>button.disabled=true);
   try{await action()}finally{busy=false;buttons.forEach(button=>button.disabled=false)}
 }
@@ -113,7 +124,7 @@ async function draw(){
   fields.forEach(([key,label,required],index)=>{
     const wrapper=document.createElement('label'),input=document.createElement(key==='Remarks'?'textarea':'input');
     const text=document.createElement('span');text.textContent=label+(required?' *':'');wrapper.append(text,input);
-    input.name=key;input.required=Boolean(required);input.value=(restorable?draft.values[key]:saved.row[key])??'';
+    input.name=key;input.required=Boolean(required);input.defaultValue=(restorable?draft.values[key]:saved.row[key])??'';
     if(index>=3&&index<=9){input.inputMode='numeric';input.pattern='[0-9]+'}
     if(key==='Remarks'||key==='Source')wrapper.className='wide';
     form.append(wrapper);
@@ -136,32 +147,138 @@ async function draw(){
   });
   form.append(button,keep,clear);form.hidden=false;
 }
+function queueTransaction(mode,operation){
+  return draftTransaction(mode,operation,':outbox');
+}
+function readQueued(){
+  return queueTransaction('readonly',(store,key)=>store.get(key));
+}
+function changeQueued(expected,next){
+  return queueTransaction('readwrite',(store,key)=>{
+    const current=store.get(key);
+    current.onsuccess=()=>{
+      if(current.result?.stamp!==expected)return;
+      if(next)store.put({...next,stamp:next.stamp||crypto.randomUUID()},key);
+      else store.delete(key);
+    };
+    return current;
+  }).then(previous=>previous?.stamp===expected);
+}
+function showQueue(item){
+  outbox.hidden=!item;
+  const details=queueDetails.querySelector('dl');
+  details.replaceChildren();
+  if(!item)return;
+  const conflict=item.state==='conflict',paused=item.attempts>=maxAttempts;
+  queueDetails.hidden=!conflict&&!paused;
+  retry.hidden=conflict;
+  queueStatus.textContent=conflict
+    ?'نسخۀ دفتر تغییر کرده است. معلومات در صف را با نسخۀ تازه مقایسه کنید و برای ثبت دوباره آن را بازبینی کنید.'
+    :paused?'ارسال متوقف شد. اتصال و دسترسی را بررسی کنید و دوباره کوشش کنید.'
+      :navigator.onLine?'جواب در صف ارسال است.':'جواب در صف این مرورگر است و پس از اتصال ارسال می‌شود.';
+  if(conflict||paused){
+    fields.forEach(([key,label])=>{
+      if(!item.values[key])return;
+      const term=document.createElement('dt'),value=document.createElement('dd');
+      term.textContent=label;value.textContent=item.values[key];
+      details.append(term,value);
+    });
+  }
+}
+async function transmit(item,tracked){
+  status.textContent='در حال ثبت…';
+  try{
+    const reply=await rpc('mazarDistrictIntakeSync',{...item.values,District_Key:saved.district,
+      Draft_Key:saved.draftKey,Version:item.version,Response_Status:'جواب ثبت شده'});
+    if(reply.conflict){
+      if(tracked)await changeQueued(item.stamp,{...item,state:'conflict'});
+      status.textContent='ثبت تغییر کرده است؛ صفحه را تازه‌سازی کنید.';
+      return;
+    }
+    if(tracked)await changeQueued(item.stamp,null);
+    if(saved.row.Version===item.version&&(reply.currentVersion||reply.version)===reply.version){
+      fields.forEach(([key])=>{
+        const input=form.elements.namedItem(key);
+        if(input&&input.value===input.defaultValue)input.value=item.values[key]??'';
+        if(input)input.defaultValue=item.values[key]??'';
+      });
+      saved.row={...item.values,Version:reply.version};
+    }
+    const cleared=await discard({stamp:item.draftStamp});
+    const newer=reply.currentVersion&&reply.currentVersion!==reply.version;
+    status.textContent='جواب ثبت شد · '+reply.id+
+      (newer?' · نسخۀ جدیدتری وجود دارد؛ قبل از ویرایش صفحه را تازه‌سازی کنید.':'')+
+      (cleared?'':' · حذف پیش‌نویس از ذخیرۀ محلی ممکن نشد.');
+  }catch(err){
+    if(tracked){
+      const attempts=item.attempts+1;
+      await changeQueued(item.stamp,{...item,attempts,nextAttempt:Date.now()+syncInterval*2**(attempts-1)});
+    }
+    status.textContent=err.message;
+  }
+}
+async function syncQueued(manual=false){
+  if(!saved||(!manual&&document.hidden))return;
+  await operate(async()=>{
+    try{
+      const item=await readQueued();
+      showQueue(item);
+      if(!item||item.state==='conflict'||!navigator.onLine||
+        (!manual&&(item.nextAttempt>Date.now()||item.attempts>=maxAttempts)))return;
+      await transmit(manual?{...item,attempts:0}:item,true);
+      showQueue(await readQueued());
+    }catch(_){
+      if(manual)status.textContent='دسترسی به صف محلی ممکن نشد.';
+    }
+  });
+}
 form.addEventListener('submit',e=>{
   e.preventDefault();
   operate(async()=>{
-    const values=Object.fromEntries(new FormData(form));
-    if(!navigator.onLine){
-      pending=await persist(values);
-      status.textContent=pending?'پیش‌نویس ذخیره شد؛ پس از وصل‌شدن انترنت، ثبت را تأیید کنید.':'آفلاین است و ذخیرۀ محلی در دسترس نیست.';
+    const item={values:Object.fromEntries(new FormData(form)),version:saved.row.Version,
+      stamp:crypto.randomUUID(),draftStamp,attempts:0,nextAttempt:0};
+    let tracked=false;
+    try{
+      tracked=await changeQueued(undefined,item);
+      if(!tracked){
+        showQueue(await readQueued());
+        status.textContent='ابتدا جواب موجود در صف را بررسی کنید.';
+        return;
+      }
+      showQueue(item);
+    }catch(_){
+      status.textContent='صف محلی در دسترس نیست. برای جلوگیری از ثبت تکراری، جواب ارسال نشد. لطفاً فضای ذخیره و دسترسی مرورگر را بررسی کنید.';
       return;
     }
-    status.textContent='در حال ثبت…';
+    if(!navigator.onLine){
+      status.textContent='جواب در صف ارسال ذخیره شد.';
+      return;
+    }
     try{
-      const version=saved.row.Version;
-      const reply=await rpc('mazarDistrictIntakeSave',{...values,District_Key:saved.district,Version:version,Response_Status:'جواب ثبت شده'});
-      saved.row={...values,Version:reply.version};
-      const cleared=await discard({stamp:draftStamp});
-      status.textContent='جواب ثبت شد · '+reply.id+(cleared?'':' · حذف پیش‌نویس از ذخیرۀ محلی ممکن نشد.');
-    }catch(err){status.textContent=err.message}
+      await transmit(item,tracked);
+      if(tracked)showQueue(await readQueued());
+    }catch(_){status.textContent='وضعیت صف محلی مشخص نشد. قبل از ارسال دوباره صف را بررسی کنید.'}
   });
 });
-window.addEventListener('online',()=>{
-  if(pending)status.textContent='اتصال برقرار شد. برای ارسال پیش‌نویس، ثبت نسخۀ جواب را بزنید.';
+retry.onclick=()=>syncQueued(true);
+remove.onclick=()=>operate(async()=>{
+  try{
+    const item=await readQueued();
+    if(!item)return;
+    if(!window.confirm('این جواب از صف همین مرورگر حذف شود؟ اگر قبلاً ثبت شده باشد، در دفتر باقی می‌ماند.'))return;
+    await changeQueued(item.stamp,null);
+    showQueue(await readQueued());
+    status.textContent='درخواست حذف از صف بررسی شد.';
+  }catch(_){status.textContent='حذف از صف محلی ممکن نشد.'}
 });
+window.addEventListener('online',()=>syncQueued());
+window.addEventListener('offline',()=>syncQueued());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncQueued()});
+window.setInterval(()=>syncQueued(),syncInterval);
 if(window.google?.script?.url){
   google.script.url.getLocation(async location=>{
     const key=location.parameter.districtIntake||'';
-    try{saved=await rpc('mazarDistrictIntakeOpen',key);await draw()}catch(err){title.textContent='فورم در دسترس نیست';status.textContent=err.message}
+    try{saved=await rpc('mazarDistrictIntakeOpen',key);await draw();await syncQueued()}catch(err){title.textContent='فورم در دسترس نیست';status.textContent=err.message}
   });
 }else{title.textContent='فورم در دسترس نیست';status.textContent='این صفحه را از نشانی رسمی شاروالی باز کنید.'}
 </script></body></html>

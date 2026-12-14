@@ -12,7 +12,13 @@ MOCK = """({key, version}) => {
     withFailureHandler(cb){this.fail=cb;return this;},
     mazarDistrictIntakeOpen(){this.ok({district:'05',name:'ناحیه 5',draftKey:key,
       row:{Version:version,Source:'نمونۀ آزمایشی',Shops:'1250'}});},
-    mazarDistrictIntakeSave(payload){window.lastPayload=payload;this.ok({id:'test',version:'4'});}
+    mazarDistrictIntakeSync(payload){
+      window.lastPayload=payload;
+      window.requestCount=(window.requestCount||0)+1;
+      if(window.failures>0){window.failures--;this.fail({message:'اتصال قطع شد'});return;}
+      if(payload.Version!==version){this.ok({conflict:true,currentVersion:version});return;}
+      this.ok({id:'test',version:String(Number(version)+1)});
+    }
   }}};
 }"""
 
@@ -22,8 +28,11 @@ def run(browser):
     html = FORM.read_text(encoding="utf-8")
     context.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
 
-    def open_form(key, version="2"):
+    def open_form(key, version="2", clock=False):
         page = context.new_page()
+        page.set_default_timeout(6000)
+        if clock:
+            page.clock.install()
         page.add_init_script(f"({MOCK})({{key:{key!r},version:{version!r}}})")
         page.goto(URL)
         page.get_by_role("button", name="ثبت نسخۀ جواب").wait_for()
@@ -32,8 +41,8 @@ def run(browser):
     page = open_form("account-a-district-05")
     page.locator('[name=Shops]').fill("1251")
     context.set_offline(True)
-    page.get_by_role("button", name="ثبت نسخۀ جواب").click()
-    page.get_by_text("پیش‌نویس ذخیره شد", exact=False).wait_for()
+    page.get_by_role("button", name="ذخیره در این مرورگر").click()
+    page.get_by_text("پیش‌نویس در این مرورگر ذخیره شد.", exact=True).wait_for()
     assert page.evaluate("window.lastPayload === undefined")
     page.close()
     context.set_offline(False)
@@ -78,6 +87,51 @@ def run(browser):
     reopened.get_by_text("جواب ثبت شد", exact=False).wait_for()
     preserved = open_form("account-a-district-05", "4")
     assert preserved.locator('[name=Shops]').input_value() == "1253"
+    queued = open_form("account-with-queue")
+    context.set_offline(True)
+    queued.locator('[name=Shops]').fill("1260")
+    queued.get_by_role("button", name="ثبت نسخۀ جواب").click()
+    queued.get_by_text("جواب در صف ارسال ذخیره شد.").wait_for()
+    assert queued.evaluate("window.lastPayload === undefined")
+    queued.close()
+    context.set_offline(False)
+    isolated = open_form("isolated-account")
+    assert isolated.locator("#outbox").is_hidden()
+    assert isolated.evaluate("window.lastPayload === undefined")
+    conflicted = open_form("account-with-queue", "3")
+    conflicted.get_by_text("نسخۀ دفتر تغییر کرده است", exact=False).wait_for()
+    conflicted.get_by_text("نمایش معلومات در انتظار").click()
+    assert conflicted.get_by_text("1260", exact=True).is_visible()
+    assert conflicted.locator('[name=Shops]').input_value() == "1250"
+    assert conflicted.evaluate("window.requestCount") == 1
+    conflicted.once("dialog", lambda dialog: dialog.accept())
+    conflicted.get_by_role("button", name="حذف از صف").click()
+    conflicted.locator("#outbox").wait_for(state="hidden")
+
+    reconnected = open_form("reconnect-account")
+    context.set_offline(True)
+    reconnected.locator('[name=Shops]').fill("1261")
+    reconnected.get_by_role("button", name="ثبت نسخۀ جواب").click()
+    reconnected.get_by_text("جواب در صف ارسال ذخیره شد.").wait_for()
+    context.set_offline(False)
+    reconnected.get_by_text("جواب ثبت شد", exact=False).wait_for()
+    assert reconnected.evaluate("window.requestCount") == 1
+    assert reconnected.evaluate("window.lastPayload.Shops") == "1261"
+
+    cadence = open_form("cadence-account", clock=True)
+    cadence.evaluate("window.failures=2")
+    cadence.locator('[name=Shops]').fill("1262")
+    cadence.get_by_role("button", name="ثبت نسخۀ جواب").click()
+    cadence.get_by_text("اتصال قطع شد").wait_for()
+    assert cadence.evaluate("window.requestCount") == 1
+    # Start the interval from a deterministic time after installing the fake clock.
+    cadence.clock.run_for(31000)
+    cadence.wait_for_function("window.requestCount === 2")
+    cadence.clock.run_for(31000)
+    assert cadence.evaluate("window.requestCount") == 2
+    cadence.clock.run_for(61000)
+    cadence.get_by_text("جواب ثبت شد", exact=False).wait_for()
+    assert cadence.evaluate("window.requestCount") == 3
     context.close()
 
 
@@ -87,4 +141,4 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=executable, args=["--no-sandbox"])
         run(browser)
         browser.close()
-    print("Persistent account-scoped drafts, stale version checks, explicit submit and cleanup passed.")
+    print("Persistent account-scoped drafts, offline queue, conflicts, reconnect and retry cadence passed.")

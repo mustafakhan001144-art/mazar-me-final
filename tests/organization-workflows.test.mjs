@@ -274,3 +274,43 @@ test('shared theme is screen-only and attached to the existing five route output
   assert.ok(core.includes('mzThemeOutput_(center)'));
   new vm.Script(theme.match(/<script>([\s\S]*?)<\/script>/)[1]);
 });
+
+test('district submit recovers only the exact acknowledged successor without writing again',()=>{
+  const {env,ctx,register}=fixture();
+  register.MZ_Org_Units.push({Org_ID:'MZ-NAHIA-02',Name_Dari:'Two',Active:'TRUE'});
+  ctx.db.units.push({id:'U08-02',type:'district',active:'yes'});
+  const rows=[],writes=[];
+  const sheet={getSheetId:()=>100};
+  env.mzDistrictIntakeSheet_=()=>sheet;
+  env.mzDistrictIntakeRows_=()=>rows;
+  const headers=vm.runInContext('MZ_DISTRICT_RESPONSE_HEADERS_',env);
+  env.Sheets.Spreadsheets.batchUpdate=({requests})=>{
+    writes.push(requests);
+    const cells=requests.find(request=>request.appendCells?.sheetId===100).appendCells.rows[0].values;
+    rows.push(Object.fromEntries(headers.map((key,index)=>[key,cells[index]?.userEnteredValue?.stringValue||''])));
+  };
+  const req={District_Key:'02',Draft_Key:env.mzDistrictDraftKey_(ctx,'02'),Version:'0',Response_Status:'جواب ثبت شده',Source:'source',Shops:'18'};
+  const first=env.mazarDistrictIntakeSave(req);
+  assert.equal(first.version,'1');
+  assert.equal(env.mazarDistrictIntakeSave({...req,Source:' source '}).id,first.id);
+  assert.equal(writes.length,1);
+  assert.throws(()=>env.mazarDistrictIntakeSave({...req,Shops:'19'}),{code:'conflict'});
+  const conflict=env.mazarDistrictIntakeSync({...req,Shops:'19'});
+  assert.equal(conflict.conflict,true);
+  assert.equal(conflict.currentVersion,'1');
+  assert.equal(env.mazarDistrictIntakeSync(req).id,first.id);
+  assert.equal(writes.length,1);
+  ctx.user.id='other-manager';
+  assert.throws(()=>env.mazarDistrictIntakeSync(req),{code:'access'});
+  assert.throws(()=>env.mazarDistrictIntakeSave(req),{code:'conflict'});
+  const next=env.mazarDistrictIntakeSave({...req,Version:'1',Shops:'19'});
+  assert.equal(next.version,'2');
+  ctx.user.id='manager';
+  const retry=env.mazarDistrictIntakeSync(req);
+  assert.equal(retry.id,first.id);
+  assert.equal(retry.version,'1');
+  assert.equal(retry.currentVersion,'2');
+  assert.equal(retry.replayed,true);
+  assert.equal(rows.length,2);
+  assert.equal(writes.length,2);
+});
