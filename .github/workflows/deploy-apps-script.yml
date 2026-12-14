@@ -71,6 +71,11 @@ jobs:
           if [[ "$RELEASE_ACTION" == inspect || "$RELEASE_ACTION" == archive-89-102 ]]; then
             [[ "$current" == "$EXPECTED_LIVE" && -z "$TARGET_VERSION" ]]
             node "$GITHUB_WORKSPACE/scripts/clasp-inventory.mjs"
+            if [[ "$RELEASE_ACTION" == inspect ]]; then
+              clasp pull --versionNumber "$current" >/dev/null
+              jq -r '"Runtime: " + (.webapp.executeAs // "unspecified") + " audience " + (.webapp.access // "unspecified")' appsscript.json
+              node "$GITHUB_WORKSPACE/scripts/check-runtime.mjs"
+            fi
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == promote ]]; then
