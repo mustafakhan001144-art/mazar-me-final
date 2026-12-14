@@ -54,6 +54,18 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary+'\n\n');
  };
  const before=list();report(before);
+ if(process.env.RELEASE_ACTION==='inspect'&&process.env.EXPECTED_LIVE==='102'){
+   try{
+     console.log('Verified candidate IDs: '+plan(before).length);
+   }catch(error){
+     console.log('Cleanup blocked: '+error.message);
+     for(const row of before){
+       if(!keep.some(([id])=>id===row.deploymentId)&&!targets.includes(row.deploymentId)){
+         console.log('Unmatched deployment V'+row.versionNumber+' '+row.deploymentId);
+       }
+     }
+   }
+ }
  if(process.env.RELEASE_ACTION==='archive-89-102'){
    assert.equal(process.env.GITHUB_REF,'refs/heads/main');
    assert.equal(process.env.DEPLOYMENT_ID,production);
