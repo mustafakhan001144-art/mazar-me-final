@@ -7,7 +7,7 @@ on:
       action:
         description: Inspect production, save a version, or promote an existing version
         type: choice
-        options: [candidate, promote, inspect, archive-89-102]
+        options: [candidate, promote, inspect, archive-89-102, stage-backup-command]
         default: inspect
       expected_live:
         description: Expected production version
@@ -79,6 +79,32 @@ jobs:
               jq -r '"Runtime: " + (.webapp.executeAs // "unspecified") + " audience " + (.webapp.access // "unspecified")' appsscript.json
               node "$GITHUB_WORKSPACE/scripts/check-runtime.mjs"
             fi
+            exit 0
+          fi
+          if [[ "$RELEASE_ACTION" == stage-backup-command ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$EXPECTED_LIVE" == 102 && "$current" == 102 && "$TARGET_VERSION" == 103 ]]
+            clasp pull --versionNumber 103 >/dev/null
+            editor="$(mktemp -d)"
+            cp .clasp.json "$editor/"
+            (cd "$editor" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$editor" >/dev/null || { echo "Editor changed since V103. Stopping."; exit 1; }
+            core=MazarProductionCore.js
+            if [[ ! -s "$core" ]]; then core=MazarProductionCore.gs; fi
+            test -s "$core"
+            grep -q '^function mzRepairLiveBackup_()' "$core"
+            if grep -Eq '^function repairLiveBackup\(' "$core"; then exit 1; fi
+            printf '\n' >> "$core"
+            sed -n '/^function repairLiveBackup()/,/^}/p' "$GITHUB_WORKSPACE/server/MazarProductionCore.gs" >> "$core"
+            grep -q '^function repairLiveBackup()' "$core"
+            [[ "$(live_version)" == "$current" ]]
+            clasp push
+            verify="$(mktemp -d)"
+            cp .clasp.json "$verify/"
+            (cd "$verify" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$verify" >/dev/null
+            echo "Verified editor command repairLiveBackup and all project files"
+            clasp create-version "Owner backup menu $GITHUB_SHA"
+            [[ "$(live_version)" == "$current" ]]
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == promote ]]; then
