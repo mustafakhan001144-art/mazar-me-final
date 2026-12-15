@@ -5,7 +5,9 @@ function mzStaffOAuthConfig_() {
   const properties = PropertiesService.getScriptProperties();
   const clientId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();
   const clientSecret = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_SECRET') || '').trim();
-  mzStaffOAuthCheck_(clientId && clientSecret, 'CONFIG');
+  mzStaffOAuthCheck_(clientId || clientSecret, 'CONFIG-BOTH');
+  mzStaffOAuthCheck_(clientId, 'CONFIG-ID');
+  mzStaffOAuthCheck_(clientSecret, 'CONFIG-SECRET');
   mzStaffOAuthCheck_(/^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId), 'CLIENT-ID');
   const redirect = 'https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec';
   return {clientId, clientSecret, redirect};
@@ -130,7 +132,9 @@ function mzStaffOAuthPage_(params) {
     return start ? mzStaffOAuthStart_() : mzStaffOAuthCallback_(params);
   } catch (error) {
     const help = {
-      CONFIG:'تنظیمات ورود گوگل در Apps Script کامل نیست.',
+      'CONFIG-BOTH':'هر دو مقدار MZ_STAFF_OAUTH_CLIENT_ID و MZ_STAFF_OAUTH_CLIENT_SECRET در Script properties خالی یا ثبت نشده‌اند.',
+      'CONFIG-ID':'مقدار MZ_STAFF_OAUTH_CLIENT_ID در Script properties خالی یا ثبت نشده است.',
+      'CONFIG-SECRET':'مقدار MZ_STAFF_OAUTH_CLIENT_SECRET در Script properties خالی یا ثبت نشده است.',
       'CLIENT-ID':'شناسه OAuth در Apps Script معتبر نیست.',
       BROWSER:'ابتدا با حساب کاری گوگل وارد شوید و همین لینک را باز کنید.',
       CONSENT:'ورود در گوگل کامل نشد.',

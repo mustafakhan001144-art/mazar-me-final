@@ -82,7 +82,7 @@ jobs:
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == repair-staff-login ]]; then
-            [[ "$EXPECTED_LIVE" == 111 && "$current" == 111 && -z "$TARGET_VERSION" ]]
+            [[ "$EXPECTED_LIVE" == 112 && "$current" == 112 && -z "$TARGET_VERSION" ]]
             clasp pull --versionNumber "$current" >/dev/null
             editor="$(mktemp -d)"
             cp .clasp.json "$editor/"

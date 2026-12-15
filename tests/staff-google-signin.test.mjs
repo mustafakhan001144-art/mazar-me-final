@@ -73,8 +73,18 @@ test('OAuth denies stolen state and unverified email',()=>{
   assert.throws(()=>login(attempt));
 });
 
-test('Missing OAuth settings return a stable code and no secrets',()=>{
- const {ctx,model}=fixture();
- model.properties={MZ_STAFF_OAUTH_CLIENT_SECRET:''};
- assert.match(ctx.mzStaffOAuthPage_({staffLogin:'1'}).html,/CONFIG/);
+test('Reports which OAuth property is missing without exposing either value',()=>{
+  const {ctx,model}=fixture();
+  const id='configured.apps.googleusercontent.com';
+  const secret='secret-value-for-test';
+  for(const [clientId,clientSecret,expected] of [
+    ['', '', 'CONFIG-BOTH'],
+    ['', secret, 'CONFIG-ID'],
+    [id, ' ', 'CONFIG-SECRET'],
+  ]){
+    model.properties={MZ_STAFF_OAUTH_CLIENT_ID:clientId,MZ_STAFF_OAUTH_CLIENT_SECRET:clientSecret};
+    const output=ctx.mzStaffOAuthPage_({staffLogin:'1'}).html;
+    assert.ok(output.includes(expected));
+    assert.ok(!output.includes(id) && !output.includes(secret));
+  }
 });
