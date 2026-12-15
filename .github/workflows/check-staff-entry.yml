@@ -1,0 +1,71 @@
+name: Diagnose the Apps Script staff entry
+on:
+  push:
+    branches: [diagnose/staff-entry-v115]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Compare the public entry and callback routes
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec';
+          const signIn = 'staffLogin=1&view=center';
+          const callback = 'state=route-probe&error=access_denied';
+          const auth = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+            client_id:'768213397877-8bup0t61e84d6gsnbm0rtqfj6kjbto12.apps.googleusercontent.com',
+            redirect_uri:base,response_type:'code',scope:'openid email',prompt:'select_account'
+          });
+          const probes = [
+            ['admin entry',base],
+            ['staff entry',base+'?'+signIn],
+            ['staff callback without an account index',base+'?'+callback],
+            ['staff callback with account index 0',base+'?'+callback+'&authuser=0'],
+            ['staff callback with account index 1',base+'?'+callback+'&authuser=1'],
+            ['staff entry at account path 0',base.replace('/macros/s/','/macros/u/0/s/')+'?'+signIn],
+            ['staff entry at account path 1',base.replace('/macros/s/','/macros/u/1/s/')+'?'+signIn],
+            ['OAuth authorization URL',auth]
+          ];
+          const hosts = new Set(['script.google.com','script.googleusercontent.com','accounts.google.com','drive.google.com','www.google.com']);
+          function locationLabel(url) {
+            const route = url.pathname.replace(/\/s\/[^/]+/,'/s/DEPLOYMENT');
+            const index = url.searchParams.get('authuser');
+            return url.hostname+route+(/^\d+$/.test(index||'') ? ' [authuser '+index+']' : '');
+          }
+          async function classify(label,address) {
+            let url = new URL(address);
+            const steps = [];
+            try {
+              for (let i=0;i<6;i++) {
+                const response = await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(12000),headers:{'accept-language':'en-US,en;q=0.9'}});
+                const loc = response.headers.get('location');
+                steps.push(response.status+' '+locationLabel(url));
+                if(loc && response.status >= 300 && response.status < 400) {
+                  const next = new URL(loc,url);
+                  if(next.protocol!=='https:' || !hosts.has(next.hostname)) {
+                    steps.push('external redirect host: '+next.hostname);
+                    break;
+                  }
+                  url=next;
+                  continue;
+                }
+                const content = await response.text();
+                const flags = [
+                  ['Google Drive file error', /unable to open the file|file.{0,25}(?:currently|at this time).{0,35}open|datei kann derzeit nicht geöffnet|file you have requested does not exist|make sure.{0,40}(?:url|address).{0,35}correct|get more done with google drive/i],
+                  ['sign-in gateway', /accounts\.google\.com|identifierId|sign in.{0,20}google account/i],
+                  ['Apps Script iframe', /userHtmlFrame|userCodeAppPanel|htmlService|google\.script\.run/],
+                  ['OAuth redirect mismatch', /redirect_uri_mismatch/i],
+                  ['OAuth internal audience', /org_internal/i],
+                  ['Staff OAuth configuration error', /CONFIG-SECRET|CONFIG-ID|CLIENT-ID/],
+                  ['Apps Script consent feedback', /GOOGLE-DENIED|STATE-EXPIRED/]
+                ].filter(([,re])=>re.test(content)).map(([name])=>name);
+                return {label,steps,flags};
+              }
+              return {label,steps};
+            } catch (error) { return {label,steps,transport:error.name}; }
+          }
+          await Promise.all(probes.map(async p=>console.log(JSON.stringify(await classify(...p)))));
+          NODE
