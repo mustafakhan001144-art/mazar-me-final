@@ -3,10 +3,10 @@ let mzVerifiedStaffEmail_ = '';
 
 function mzStaffOAuthConfig_() {
   const properties = PropertiesService.getScriptProperties();
-  const clientId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();
+  const configuredClientId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();
+  // OAuth client IDs are public. The matching client secret remains a script property.
+  const clientId = configuredClientId || '768213397877-8bup0t61e84d6gsnbm0rtqfj6kjbto12.apps.googleusercontent.com';
   const clientSecret = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_SECRET') || '').trim();
-  mzStaffOAuthCheck_(clientId || clientSecret, 'CONFIG-BOTH');
-  mzStaffOAuthCheck_(clientId, 'CONFIG-ID');
   mzStaffOAuthCheck_(clientSecret, 'CONFIG-SECRET');
   mzStaffOAuthCheck_(/^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId), 'CLIENT-ID');
   const redirect = 'https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec';
@@ -132,8 +132,6 @@ function mzStaffOAuthPage_(params) {
     return start ? mzStaffOAuthStart_() : mzStaffOAuthCallback_(params);
   } catch (error) {
     const help = {
-      'CONFIG-BOTH':'هر دو مقدار MZ_STAFF_OAUTH_CLIENT_ID و MZ_STAFF_OAUTH_CLIENT_SECRET در Script properties خالی یا ثبت نشده‌اند.',
-      'CONFIG-ID':'مقدار MZ_STAFF_OAUTH_CLIENT_ID در Script properties خالی یا ثبت نشده است.',
       'CONFIG-SECRET':'مقدار MZ_STAFF_OAUTH_CLIENT_SECRET در Script properties خالی یا ثبت نشده است.',
       'CLIENT-ID':'شناسه OAuth در Apps Script معتبر نیست.',
       BROWSER:'ابتدا با حساب کاری گوگل وارد شوید و همین لینک را باز کنید.',

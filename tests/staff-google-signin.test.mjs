@@ -73,18 +73,16 @@ test('OAuth denies stolen state and unverified email',()=>{
   assert.throws(()=>login(attempt));
 });
 
-test('Reports which OAuth property is missing without exposing either value',()=>{
-  const {ctx,model}=fixture();
-  const id='configured.apps.googleusercontent.com';
-  const secret='secret-value-for-test';
-  for(const [clientId,clientSecret,expected] of [
-    ['', '', 'CONFIG-BOTH'],
-    ['', secret, 'CONFIG-ID'],
-    [id, ' ', 'CONFIG-SECRET'],
-  ]){
-    model.properties={MZ_STAFF_OAUTH_CLIENT_ID:clientId,MZ_STAFF_OAUTH_CLIENT_SECRET:clientSecret};
-    const output=ctx.mzStaffOAuthPage_({staffLogin:'1'}).html;
-    assert.ok(output.includes(expected));
-    assert.ok(!output.includes(id) && !output.includes(secret));
-  }
+test('Uses the public staff client ID when the property is blank',()=>{
+  const {ctx,model,state}=fixture();
+  const defaultId='768213397877-8bup0t61e84d6gsnbm0rtqfj6kjbto12.apps.googleusercontent.com';
+  model.properties={MZ_STAFF_OAUTH_CLIENT_ID:' ',MZ_STAFF_OAUTH_CLIENT_SECRET:'secret-value-for-test'};
+  assert.equal(ctx.mzStaffOAuthConfig_().clientId,defaultId);
+  assert.match(state(),/^[a-f0-9]{64}$/);
+  assert.ok(ctx.mzStaffOAuthStart_().html.includes(defaultId));
+  assert.ok(!ctx.mzStaffOAuthStart_().html.includes('secret-value-for-test'));
+  model.properties.MZ_STAFF_OAUTH_CLIENT_ID='override.apps.googleusercontent.com';
+  assert.equal(ctx.mzStaffOAuthConfig_().clientId,'override.apps.googleusercontent.com');
+  model.properties.MZ_STAFF_OAUTH_CLIENT_SECRET=' ';
+  assert.match(ctx.mzStaffOAuthPage_({staffLogin:'1'}).html,/CONFIG-SECRET/);
 });

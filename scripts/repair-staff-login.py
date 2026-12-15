@@ -2,27 +2,22 @@ from pathlib import Path
 from sys import argv
 
 def script(name):
-    candidates = [Path(name + suffix) for suffix in (".js", ".gs")]
-    matching = [p for p in candidates if p.is_file()]
+    matching = [p for p in (Path(name + ".js"), Path(name + ".gs")) if p.is_file()]
     if len(matching) != 1:
         raise SystemExit(f"Expected exactly one {name}")
     return matching[0]
 
-core = script("MazarProductionCore")
 login = script("StaffGoogleSignIn")
 source = login.read_text(encoding="utf-8")
-if "return mzStaffOAuthPage_(params);" not in core.read_text(encoding="utf-8"):
-    raise SystemExit("Expected the V112 OAuth route")
-old = "  mzStaffOAuthCheck_(clientId && clientSecret, 'CONFIG');"
-old_help = "      CONFIG:'تنظیمات ورود گوگل در Apps Script کامل نیست.',"
-if source.count(old) != 1 or source.count(old_help) != 1:
-    raise SystemExit("Expected the V112 configuration diagnostic")
-new = (Path(argv[1]) / "server/StaffGoogleSignIn.gs").read_text(encoding="utf-8")
-start = new.index("  mzStaffOAuthCheck_(clientId || clientSecret,")
-end = new.index("  mzStaffOAuthCheck_(/", start)
-help_start = new.index("      'CONFIG-BOTH':")
-help_end = new.index("      'CLIENT-ID':", help_start)
-patched = source.replace(old, new[start:end].rstrip()).replace(old_help, new[help_start:help_end].rstrip())
-if patched != new:
-    raise SystemExit("Live and reviewed staff sign-in sources differ beyond the expected diagnostic change")
-login.write_text(patched, encoding="utf-8")
+reviewed = (Path(argv[1]) / "server/StaffGoogleSignIn.gs").read_text(encoding="utf-8")
+old_id = "  const clientId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();"
+start = reviewed.index("  const configuredClientId =")
+end = reviewed.index("  const clientSecret =", start)
+if source.count(old_id) != 1 or "'CONFIG-ID':" not in source:
+    raise SystemExit("Expected the V113 staff OAuth configuration")
+updated = source.replace(old_id, reviewed[start:end].rstrip())
+updated = "".join(line for line in updated.splitlines(keepends=True)
+                  if "'CONFIG-BOTH'" not in line and "'CONFIG-ID'" not in line)
+if updated != reviewed:
+    raise SystemExit("Live and reviewed staff sign-in sources differ beyond the expected Client ID change")
+login.write_text(updated, encoding="utf-8")
