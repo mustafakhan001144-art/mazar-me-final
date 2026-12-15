@@ -7,7 +7,7 @@ on:
       action:
         description: Inspect production, save a version, or promote an existing version
         type: choice
-        options: [candidate, promote, inspect, archive-89-102, stage-backup-command]
+        options: [candidate, promote, inspect, archive-89-102, stage-backup-command, stage-staff-login]
         default: inspect
       expected_live:
         description: Expected production version
@@ -79,6 +79,25 @@ jobs:
               jq -r '"Runtime: " + (.webapp.executeAs // "unspecified") + " audience " + (.webapp.access // "unspecified")' appsscript.json
               node "$GITHUB_WORKSPACE/scripts/check-runtime.mjs"
             fi
+            exit 0
+          fi
+          if [[ "$RELEASE_ACTION" == stage-staff-login ]]; then
+            [[ "$EXPECTED_LIVE" == 110 && "$current" == 110 && -z "$TARGET_VERSION" ]]
+            clasp pull --versionNumber "$current" >/dev/null
+            jq -e '.webapp.executeAs == "USER_DEPLOYING" and .webapp.access == "ANYONE"' appsscript.json >/dev/null
+            editor="$(mktemp -d)"
+            cp .clasp.json "$editor/"
+            (cd "$editor" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$editor" >/dev/null || { echo "Editor has unpublished changes."; exit 1; }
+            node "$GITHUB_WORKSPACE/scripts/overlay-staff-login.mjs"
+            [[ "$(live_version)" == "$current" ]]
+            clasp push
+            verify="$(mktemp -d)"
+            cp .clasp.json "$verify/"
+            (cd "$verify" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$verify" >/dev/null
+            clasp create-version "Staff Google sign-in $GITHUB_SHA"
+            [[ "$(live_version)" == "$current" ]]
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == stage-backup-command ]]; then
