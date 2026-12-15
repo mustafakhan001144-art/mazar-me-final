@@ -733,7 +733,7 @@
   const state={boot:null,tab:['authority','field','capa','public'].includes(requestedTab)?requestedTab:'authority',selected:null};
   const app=document.getElementById('shell'),modal=document.getElementById('modal'),printArea=document.getElementById('printArea');
   let deepChecklist=q.get('checklist')||'';
-  const call=(name,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(err=>reject(new Error(err&&err.message||String(err))))[name](...args));
+  const call=(name,...args)=>window.MZStaffSession ? window.MZStaffSession.call(name,args) : new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(err=>reject(new Error(err&&err.message||String(err))))[name](...args));
   const e=(tag,attrs={},...kids)=>{const node=document.createElement(tag);Object.entries(attrs||{}).forEach(([k,v])=>{if(v==null)return;if(k==='class')node.className=v;else if(k==='text')node.textContent=v;else if(k.startsWith('on'))node.addEventListener(k.slice(2),v);else node.setAttribute(k,v);});kids.flat(Infinity).filter(x=>x!=null&&x!==false).forEach(x=>node.append(x.nodeType?x:document.createTextNode(String(x))));return node;};
   const btn=(text,fn,cls='')=>e('button',{type:'button',class:'btn '+cls,text,onclick:fn});
   const notice=(text,kind='info')=>e('div',{class:'notice '+kind,text});
@@ -870,7 +870,7 @@
   }
 
   async function boot(){try{state.boot=await call('workflowHubBootstrap');render();if(deepChecklist&&state.boot.ready&&!window.MZSTAFF){const serial=deepChecklist;deepChecklist='';setTimeout(()=>showFieldForm(serial),80);}}catch(err){app.replaceChildren(e('section',{class:'panel'},notice('باز کردن گردش‌کار ممکن نشد: '+err.message,'error')));}}
-  google.script.url.getLocation(function (locationInfo) {
+  (callback => window.MZStaffSession ? window.MZStaffSession.location(callback) : window.google?.script?.url?.getLocation(callback))(function (locationInfo) {
     q = new URLSearchParams(locationInfo.parameter || {});
     if (q.get('citizen')==='1') { renderCitizenOnly(q.get('nahia')||''); return; }
     requestedTab = q.get('tab') || '';
@@ -1296,7 +1296,7 @@ html[data-mz-theme="dark"] #mz-staff-bar{
   const input=(type,value)=>{const n=el('input',null,{type:type||'text'});n.value=value||'';return n;};
   const select=(items,placeholder)=>{const n=el('select');if(placeholder)n.append(el('option',placeholder,{value:''}));items.forEach(x=>n.append(el('option',x.name,{value:x.id})));return n;};
   const requestId=()=> 'MZSTAFF-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
-  const rpc=(name,arg)=>new Promise((resolve,reject)=>{if(!(window.google&&google.script&&google.script.run)){reject(Error('این بخش به اتصال با برنامۀ اصلی نیاز دارد.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(err=>reject(Error(err&&err.message||String(err))))[name](arg);});
+  const rpc=(name,arg)=>window.MZStaffSession ? window.MZStaffSession.call(name,arg === undefined ? [] : [arg]) : new Promise((resolve,reject)=>{if(!(window.google&&google.script&&google.script.run)){reject(Error('این بخش به اتصال با برنامۀ اصلی نیاز دارد.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(err=>reject(Error(err&&err.message||String(err))))[name](arg);});
   const reload=async()=>{if(bootPromise)return bootPromise;bootPromise=rpc('mazarStaffBootstrap').then(data=>(boot=data));try{return await bootPromise;}finally{bootPromise=null;}};
   function dialog(title){if(layer)layer.remove();layer=el('div',null,{class:'mz-staff-layer'});const content=el('section',null,{class:'mz-staff-dialog',role:'dialog','aria-modal':'true','aria-label':title}),body=el('div'),message=el('p',null,{class:'mz-staff-error',role:'status'});add(content,row(el('h2',title),button('بستن',()=>layer.remove())),body,message);add(layer,content);document.body.append(layer);return {body,message};}
   function saveButton(text,dialog,fn){const b=button(text,async()=>{if(b.disabled)return;b.disabled=true;dialog.message.textContent='در حال ثبت…';try{await fn();dialog.message.textContent='';}catch(err){dialog.message.textContent=err.message;}finally{b.disabled=false;}});return b;}

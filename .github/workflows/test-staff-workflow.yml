@@ -5,6 +5,9 @@ on:
     paths:
       - 'StaffWorkflow.gs'
       - 'StaffWorkflow.html'
+      - 'StaffSession.html'
+      - 'scripts/overlay-staff-release.mjs'
+      - '.github/workflows/deploy-apps-script.yml'
       - 'TaskCenter.html'
       - 'scripts/test-task-center.py'
       - 'UnifiedCenter.html'

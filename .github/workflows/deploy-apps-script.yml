@@ -1,13 +1,14 @@
 name: Deploy Apps Script
 
-# Manual release only. A push to main must not publish the operational staff system.
+# Releases require a manual dispatch or creation of an explicit V114 release branch.
 on:
+  create:
   workflow_dispatch:
     inputs:
       action:
         description: Inspect production, save a version, or promote an existing version
         type: choice
-        options: [candidate, promote, inspect, archive-89-102, stage-backup-command]
+        options: [candidate, promote, inspect, archive-89-102, stage-backup-command, stage-staff-release, promote-staff-release]
         default: inspect
       expected_live:
         description: Expected production version
@@ -24,14 +25,19 @@ concurrency:
 
 jobs:
   deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.ref_type == 'branch' &&
+      (github.event.ref == 'release/mazar-staff-v114-stage' ||
+      github.event.ref == 'release/mazar-staff-v114-promote'))
     permissions:
       contents: read
     timeout-minutes: 12
     runs-on: ubuntu-latest
     env:
       SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
-      RELEASE_ACTION: ${{ inputs.action }}
-      EXPECTED_LIVE: ${{ inputs.expected_live }}
+      RELEASE_ACTION: ${{ inputs.action || (github.event.ref == 'release/mazar-staff-v114-stage' && 'stage-staff-release' || 'promote-staff-release') }}
+      EXPECTED_LIVE: ${{ inputs.expected_live || '114' }}
       TARGET_VERSION: ${{ inputs.target_version }}
       DEPLOYMENT_ID: AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA
     steps:
@@ -65,6 +71,15 @@ jobs:
           cd "$WORK"
           printf '%s\n' "{\"scriptId\":\"${SCRIPT_ID}\",\"rootDir\":\".\"}" > .clasp.json
           [[ "$EXPECTED_LIVE" =~ ^[1-9][0-9]*$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
+            current_main="$(git -C "$GITHUB_WORKSPACE" ls-remote origin refs/heads/main | cut -f1)"
+            [[ "$current_main" == "$GITHUB_SHA" ]] || { echo "The release ref must point to the current main commit."; exit 1; }
+            if [[ "$RELEASE_ACTION" == promote-staff-release ]]; then
+              TARGET_VERSION="$(clasp list-versions --json | jq -er --arg description "Staff release $GITHUB_SHA" '
+                map(select(.description == $description)) |
+                if length == 1 then .[0].versionNumber else error("Expected one staff release candidate for the current commit") end')"
+            fi
+          fi
           live_version() {
             clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" '
               map(select(.deploymentId == $id)) | if length == 1 then .[0].versionNumber else error("Expected one production deployment") end'
@@ -79,6 +94,28 @@ jobs:
               jq -r '"Runtime: " + (.webapp.executeAs // "unspecified") + " audience " + (.webapp.access // "unspecified")' appsscript.json
               node "$GITHUB_WORKSPACE/scripts/check-runtime.mjs"
             fi
+            exit 0
+          fi
+          if [[ "$RELEASE_ACTION" == stage-staff-release ]]; then
+            [[ "$EXPECTED_LIVE" == 114 && "$current" == 114 && -z "$TARGET_VERSION" ]]
+            clasp pull --versionNumber "$current" >/dev/null
+            editor="$(mktemp -d)"
+            cp .clasp.json "$editor/"
+            (cd "$editor" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$editor" >/dev/null || { echo "Editor contains unpublished changes."; exit 1; }
+            node "$GITHUB_WORKSPACE/scripts/overlay-staff-release.mjs"
+            [[ "$(live_version)" == "$current" ]]
+            latest_editor="$(mktemp -d)"
+            cp .clasp.json "$latest_editor/"
+            (cd "$latest_editor" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' "$editor" "$latest_editor" >/dev/null || { echo "Editor changed while preparing the staff candidate."; exit 1; }
+            clasp push
+            verify="$(mktemp -d)"
+            cp .clasp.json "$verify/"
+            (cd "$verify" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$verify" >/dev/null
+            clasp create-version "Staff release $GITHUB_SHA"
+            [[ "$(live_version)" == "$current" ]]
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == stage-backup-command ]]; then
@@ -107,13 +144,28 @@ jobs:
             [[ "$(live_version)" == "$current" ]]
             exit 0
           fi
-          if [[ "$RELEASE_ACTION" == promote ]]; then
-            [[ "$GITHUB_REF" == refs/heads/main && "$TARGET_VERSION" =~ ^[1-9][0-9]*$ ]]
+          if [[ "$RELEASE_ACTION" == promote || "$RELEASE_ACTION" == promote-staff-release ]]; then
+            [[ "$TARGET_VERSION" =~ ^[1-9][0-9]*$ ]]
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              [[ "$GITHUB_REF" == refs/heads/main ]]
+            else
+              [[ "$RELEASE_ACTION" == promote-staff-release && "$GITHUB_REF" == refs/heads/release/mazar-staff-v114-promote ]]
+            fi
             if [[ "$current" == "$TARGET_VERSION" ]]; then
               echo "Production already points to the requested version."
               exit 0
             fi
             [[ "$current" == "$EXPECTED_LIVE" ]]
+            if [[ "$RELEASE_ACTION" == promote-staff-release ]]; then
+              [[ "$current" == 114 && "$TARGET_VERSION" -gt "$current" ]]
+              clasp pull --versionNumber "$current" >/dev/null
+              node "$GITHUB_WORKSPACE/scripts/overlay-staff-release.mjs"
+              candidate="$(mktemp -d)"
+              cp .clasp.json "$candidate/"
+              (cd "$candidate" && clasp pull --versionNumber "$TARGET_VERSION" >/dev/null)
+              diff -qr --exclude='.clasp*' . "$candidate" >/dev/null || { echo "The target differs from the tested staff release."; exit 1; }
+            fi
+            [[ "$(live_version)" == "$current" ]]
             echo "Verified rollback version: $current"
             clasp create-deployment --json -i "$DEPLOYMENT_ID" -V "$TARGET_VERSION" -d "GitHub $GITHUB_SHA"
             for delay in 1 2 4 8 16; do
@@ -134,6 +186,7 @@ jobs:
           [[ "$current" == "$EXPECTED_LIVE" ]]
           [[ "$RELEASE_ACTION" == candidate && -z "$TARGET_VERSION" ]]
           clasp pull --versionNumber "$current"
+          test -s StaffSession.html || { echo "Install the staff release before staging a general candidate."; exit 1; }
           echo "Pulled files:"
           find . -type f ! -name '.clasp.json' -printf '%P\n' | sort
           test -s appsscript.json
@@ -158,6 +211,7 @@ jobs:
             fi
           }
           cp "$GITHUB_WORKSPACE/MunicipalTheme.html" ./MunicipalTheme.html
+          cp "$GITHUB_WORKSPACE/StaffSession.html" ./StaffSession.html
           cp "$RUNNER_TEMP/optimized/UnifiedCenter.html" ./UnifiedCenter.html
           cp "$RUNNER_TEMP/optimized/TaskCenter.html" ./TaskCenter.html
           if [[ -f "$GITHUB_WORKSPACE/DistrictIntake.html" ]]; then
@@ -167,12 +221,13 @@ jobs:
           cp "$RUNNER_TEMP/optimized/Workflow.html" ./Workflow.html
           overlay "$GITHUB_WORKSPACE/StaffWorkflow.gs" StaffWorkflow
           overlay "$GITHUB_WORKSPACE/OfficeOps.gs" OfficeOps
-          overlay "$GITHUB_WORKSPACE/server/MazarProductionCore.gs" MazarProductionCore
+          # Preserve the live core with the verified identity adapter and its production configuration.
+          overlay "$GITHUB_WORKSPACE/server/StaffGoogleSignIn.gs" StaffGoogleSignIn
           overlay "$GITHUB_WORKSPACE/server/WorkflowHubServer.gs" WorkflowHubServer
           overlay "$GITHUB_WORKSPACE/server/MazarGeoMaps.gs" MazarGeoMaps
           overlay "$GITHUB_WORKSPACE/server/MazarOrganization.gs" MazarOrganization
           overlay "$GITHUB_WORKSPACE/server/MazarNotifySpatial.gs" MazarNotifySpatial
-          for f in MunicipalTheme.html UnifiedCenter.html TaskCenter.html OrganizationChart.html Workflow.html appsscript.json; do
+          for f in MunicipalTheme.html StaffSession.html UnifiedCenter.html TaskCenter.html OrganizationChart.html Workflow.html appsscript.json; do
             test -s "$f"
           done
           if [ ! -s StaffWorkflow.gs ] && [ ! -s StaffWorkflow.js ]; then

@@ -22,7 +22,8 @@
  * session email is missing or not registered/active in the users sheet.
  */
 function mzRequireStaff_() {
-  const email = (Session.getActiveUser().getEmail() || '').toLowerCase().trim();
+  const verifiedEmail = typeof mzVerifiedStaffEmail_ === 'string' ? mzVerifiedStaffEmail_ : '';
+  const email = (verifiedEmail || Session.getActiveUser().getEmail() || '').toLowerCase().trim();
   if (!email || email === '(unavailable)') {
     throw Object.assign(new Error('نشست کاربر شناسایی نشد. لطفاً با حساب سازمانی وارد شوید.'), { code: 'access' });
   }
@@ -32,6 +33,7 @@ function mzRequireStaff_() {
   }
   const loaded = readDb_(config.book, ['users']);
   const user = actor_(loaded.db, email, config.domain);
+  if (verifiedEmail) mzStaffOAuthCheckRole_(user);
   if (!user || user.active !== 'yes') {
     throw Object.assign(new Error('حساب شما در فهرست کارکنان فعال نیست.'), { code: 'access' });
   }
@@ -93,6 +95,7 @@ function doGet(event) {
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   };
   try {
+    if (params.staffLogin === '1' || (params.state && (params.code || params.error))) return mzStaffOAuthPage_(params);
     if (params.card === '1' && params.kind && params.id) return mzPublicCardPage(String(params.kind), String(params.id));
     if (params.mode === 'public' || params.public === '1' || params.citizen === '1') return out('PublicCitizenForm','نظارت مردمی و ثبت شکایات');
     if (params.districtIntake) return mzThemeOutput_(out('DistrictIntake','فورم رسمی جواب ناحیه'));

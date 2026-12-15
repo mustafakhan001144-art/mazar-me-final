@@ -72,9 +72,12 @@ function select(rows,selected,empty){
   if(selected)el.value=selected;
   return el;
 }
-function rpc(name,...args){return new Promise((ok,fail)=>{
+function rpc(name,...args){if (window.MZStaffSession) return window.MZStaffSession.call(name,args);
+  return new Promise((ok,fail)=>{
   if(!window.google?.script?.run){fail(Error('اتصال به وب‌اپ برقرار نیست.'));return}
-  google.script.run.withSuccessHandler(ok).withFailureHandler(e=>fail(Error(e.message||String(e))))[name](...args);
+  const runner=google.script.run.withSuccessHandler(ok).withFailureHandler(e=>fail(Error(e.message||String(e))));
+  if(typeof mzStaffSession==='string')runner.mazarVerifiedStaffCall(mzStaffSession,name,args);
+  else runner[name](...args);
 })}
 const isOverdue=t=>t.lane!=='closed'&&t.due&&t.due<data.today;
 function scoped(){
@@ -275,7 +278,7 @@ dom('quality').onclick=()=>{
 if(window.MZQuality)MZQuality.decorate();
 dom('refresh').onclick=load;dom('create').onclick=create;
 load().then(()=>{
-  window.google?.script?.url?.getLocation(location=>{
+  (callback => window.MZStaffSession ? window.MZStaffSession.location(callback) : window.google?.script?.url?.getLocation(callback))(location=>{
     const task=location.parameter.task;
     if(task&&data?.rows.some(row=>row.id===task))openTask(task);
   });
