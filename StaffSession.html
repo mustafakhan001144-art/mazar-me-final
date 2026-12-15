@@ -1,0 +1,117 @@
+<style>
+.mz-staff-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;padding:.6rem 1rem;background:#edf4f8;color:#142b3a;font:inherit}
+.mz-staff-nav a,.mz-staff-nav button{color:#174868;font:inherit}
+.mz-staff-nav p{margin:0}
+.mz-staff-nav a[aria-current="page"]{font-weight:bold}
+@media print{.mz-staff-nav{display:none!important}}
+</style>
+<script data-mz-staff-session>
+(function (config) {
+  'use strict';
+  delete window.MZStaffSessionConfig;
+  const storageKey = 'mazar-staff-session:' + config.base;
+  const params = Object.freeze({...config.params});
+  const routes = {center:'مرکز عملیات',tasks:'مرکز وظایف',workflow:'گردش‌کار'};
+  const sessionPattern = /^[a-f0-9]{64}$/;
+  const expiredText = 'زمان ورود کارکنان پایان یافته است. دوباره وارد شوید.';
+  const cleanCallback = Boolean(config.session);
+  let token = config.session || '';
+  delete config.session;
+  document.currentScript?.remove();
+  let navigation;
+  try {
+    if (sessionPattern.test(token)) sessionStorage.setItem(storageKey,token);
+    else token = sessionStorage.getItem(storageKey) || '';
+  } catch (_) {
+    // The authenticated page is usable when third-party storage is blocked.
+  }
+  if (!sessionPattern.test(token)) token = '';
+
+  function url(values) {
+    return config.base + '?' + new URLSearchParams(values).toString();
+  }
+
+  function link(text, values) {
+    const item = document.createElement('a');
+    item.textContent = text;
+    item.href = url(values);
+    item.target = '_top';
+    item.rel = 'noreferrer';
+    return item;
+  }
+
+  function renderNavigation() {
+    if (!document.body) return;
+    if (!navigation) {
+      navigation = document.createElement('nav');
+      navigation.className = 'mz-staff-nav';
+      navigation.dir = 'rtl';
+      navigation.setAttribute('aria-label','ورود و صفحات کارکنان');
+      document.body.prepend(navigation);
+    }
+    navigation.replaceChildren();
+    if (!token) {
+      const note = document.createElement('p');
+      note.setAttribute('role','status');
+      note.textContent = expiredText;
+      navigation.append(note,link('ورود با حساب گوگل',{staffLogin:'1', ...params}));
+      return;
+    }
+    for (const [view,label] of Object.entries(routes)) {
+      const item = link(label,view === params.view ? {staffView:'1', ...params} : {staffView:'1',view});
+      if (view === params.view) item.setAttribute('aria-current','page');
+      navigation.appendChild(item);
+    }
+    const signOut = document.createElement('button');
+    signOut.type = 'button';
+    signOut.textContent = 'خروج';
+    signOut.addEventListener('click',() => {
+      const closing = token;
+      clearSession();
+      if (closing && window.google?.script?.run) {
+        window.google.script.run.withFailureHandler(() => {}).mazarStaffSignOut(closing);
+      }
+      document.body.replaceChildren(navigation);
+    });
+    navigation.appendChild(signOut);
+  }
+
+  function clearSession() {
+    token = '';
+    try { sessionStorage.removeItem(storageKey); } catch (_) {}
+    renderNavigation();
+  }
+
+  function call(name, args) {
+    if (!token) return Promise.reject(Error(expiredText));
+    if (!window.google?.script?.run) return Promise.reject(Error('اتصال به وب‌اپ برقرار نیست.'));
+    return new Promise((resolve,reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(error => {
+        const message = error?.message || String(error);
+        if (/\bSTAFF-SESSION\b/.test(message)) {
+          clearSession();
+          reject(Error(expiredText));
+          return;
+        }
+        reject(Error(message));
+      }).mazarVerifiedStaffCall(token,name,args);
+    });
+  }
+
+  function restoreCleanUrl() {
+    if (!cleanCallback) return;
+    try {
+      // The top-level Apps Script history API removes the one-use OAuth code.
+      window.google.script.history.replace(null,{staffView:'1', ...params},'');
+    } catch (_) {}
+  }
+
+  Object.defineProperty(window,'MZStaffSession',{
+    value:Object.freeze({call,location:callback => callback({parameter:params})})
+  });
+  document.addEventListener('DOMContentLoaded',() => {
+    restoreCleanUrl();
+    renderNavigation();
+  },{once:true});
+})(window.MZStaffSessionConfig);
+</script>
