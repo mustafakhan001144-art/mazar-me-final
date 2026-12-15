@@ -7,7 +7,7 @@ on:
       action:
         description: Inspect production, save a version, or promote an existing version
         type: choice
-        options: [candidate, promote, inspect, archive-89-102, stage-backup-command, stage-staff-login]
+        options: [candidate, promote, inspect, archive-89-102, stage-backup-command, stage-staff-login, repair-staff-login]
         default: inspect
       expected_live:
         description: Expected production version
@@ -79,6 +79,24 @@ jobs:
               jq -r '"Runtime: " + (.webapp.executeAs // "unspecified") + " audience " + (.webapp.access // "unspecified")' appsscript.json
               node "$GITHUB_WORKSPACE/scripts/check-runtime.mjs"
             fi
+            exit 0
+          fi
+          if [[ "$RELEASE_ACTION" == repair-staff-login ]]; then
+            [[ "$EXPECTED_LIVE" == 111 && "$current" == 111 && -z "$TARGET_VERSION" ]]
+            clasp pull --versionNumber "$current" >/dev/null
+            editor="$(mktemp -d)"
+            cp .clasp.json "$editor/"
+            (cd "$editor" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$editor" >/dev/null
+            python3 "$GITHUB_WORKSPACE/scripts/repair-staff-login.py" "$GITHUB_WORKSPACE"
+            [[ "$(live_version)" == "$current" ]]
+            clasp push
+            verify="$(mktemp -d)"
+            cp .clasp.json "$verify/"
+            (cd "$verify" && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' . "$verify" >/dev/null
+            clasp create-version "Staff OAuth feedback $GITHUB_SHA"
+            [[ "$(live_version)" == "$current" ]]
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == stage-staff-login ]]; then

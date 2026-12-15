@@ -95,8 +95,7 @@ function doGet(event) {
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   };
   try {
-    if (params.staffLogin === '1') return mzStaffOAuthStart_();
-    if (params.state && (params.code || params.error)) return mzStaffOAuthCallback_(params);
+    if (params.staffLogin === '1' || (params.state && (params.code || params.error))) return mzStaffOAuthPage_(params);
     if (params.card === '1' && params.kind && params.id) return mzPublicCardPage(String(params.kind), String(params.id));
     if (params.mode === 'public' || params.public === '1' || params.citizen === '1') return out('PublicCitizenForm','نظارت مردمی و ثبت شکایات');
     if (params.districtIntake) return mzThemeOutput_(out('DistrictIntake','فورم رسمی جواب ناحیه'));

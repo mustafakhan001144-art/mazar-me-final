@@ -12,7 +12,7 @@ function fixture() {
   const model={browser:'browser-1',role:'department',active:'yes',emailVerified:true,requests:0};
   const page=html=>({html,getContent(){return this.html},setContent(value){this.html=value;return this},setTitle(){return this}});
   const ctx=vm.createContext({
-    PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'test-config'})},
+    PropertiesService:{getScriptProperties:()=>({getProperty:k=>model.properties?.[k] ?? (k.endsWith('_ID')?'test.apps.googleusercontent.com':'test-config')})},
     Session:{getTemporaryActiveUserKey:()=>model.browser,getActiveUser:()=>({getEmail:()=>''})},
     Utilities:{getUuid:randomUUID,DigestAlgorithm:{},Charset:{},computeDigest:(_,s)=>createHash('sha256').update(s).digest(),
       base64EncodeWebSafe:bytes=>Buffer.from(bytes).toString('base64url')},
@@ -71,4 +71,10 @@ test('OAuth denies stolen state and unverified email',()=>{
   model.browser='browser-1';
   model.emailVerified=false;
   assert.throws(()=>login(attempt));
+});
+
+test('Missing OAuth settings return a stable code and no secrets',()=>{
+ const {ctx,model}=fixture();
+ model.properties={MZ_STAFF_OAUTH_CLIENT_SECRET:''};
+ assert.match(ctx.mzStaffOAuthPage_({staffLogin:'1'}).html,/CONFIG/);
 });

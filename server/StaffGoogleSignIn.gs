@@ -3,9 +3,10 @@ let mzVerifiedStaffEmail_ = '';
 
 function mzStaffOAuthConfig_() {
   const properties = PropertiesService.getScriptProperties();
-  const clientId = properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID');
-  const clientSecret = properties.getProperty('MZ_STAFF_OAUTH_CLIENT_SECRET');
-  check_(clientId && clientSecret, 'setup', 'ورود گوگل برای کارکنان تنظیم نشده است.');
+  const clientId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();
+  const clientSecret = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_SECRET') || '').trim();
+  mzStaffOAuthCheck_(clientId && clientSecret, 'CONFIG');
+  mzStaffOAuthCheck_(/^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId), 'CLIENT-ID');
   const redirect = 'https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec';
   return {clientId, clientSecret, redirect};
 }
@@ -16,7 +17,7 @@ function mzStaffOAuthRandom_() {
 
 function mzStaffOAuthBrowser_() {
   const key = Session.getTemporaryActiveUserKey();
-  check_(key, 'access', 'ابتدا با حساب گوگل خود وارد شوید.');
+  mzStaffOAuthCheck_(key, 'BROWSER');
   return digest_(key);
 }
 
@@ -51,13 +52,14 @@ function mzStaffOAuthCheckRole_(user) {
 }
 
 function mzStaffOAuthCallback_(params) {
-  check_(/^[a-f0-9]{64}$/.test(params.state || '') && params.code && !params.error,'access','درخواست ورود نامعتبر است.');
+  mzStaffOAuthCheck_(!params.error, 'CONSENT');
+  mzStaffOAuthCheck_(/^[a-f0-9]{64}$/.test(params.state || '') && params.code,'CALLBACK');
   const browser = mzStaffOAuthBrowser_();
   const cache = CacheService.getScriptCache();
   const key = 'staff-oauth:' + digest_(params.state);
   const verifier = locked_(() => {
     const attempt = JSON.parse(cache.get(key) || 'null');
-    check_(attempt && attempt.browser === browser, 'access','نشست ورود پایان یافته است. دوباره وارد شوید.');
+    mzStaffOAuthCheck_(attempt && attempt.browser === browser, 'STATE');
     cache.remove(key);
     return attempt.verifier;
   });
@@ -67,17 +69,28 @@ function mzStaffOAuthCallback_(params) {
     payload:{code:params.code, client_id:clientId, client_secret:clientSecret,
       redirect_uri:redirect, grant_type:'authorization_code', code_verifier:verifier}
   });
-  check_(tokenResponse.getResponseCode() === 200, 'access','گوگل ورود را تأیید نکرد.');
+  if (tokenResponse.getResponseCode() !== 200) {
+    let code;
+    try { code = JSON.parse(tokenResponse.getContentText()).error; } catch (_) {}
+    mzStaffOAuthCheck_(false, code === 'invalid_client' ? 'CLIENT' :
+      code === 'redirect_uri_mismatch' ? 'REDIRECT' : 'EXCHANGE');
+  }
   const token = JSON.parse(tokenResponse.getContentText());
   check_(typeof token.access_token === 'string' && token.access_token.length > 0,'access','پاسخ ورود گوگل معتبر نیست.');
   const profileResponse = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo', {
     headers:{Authorization:'Bearer ' + token.access_token}, followRedirects:false, muteHttpExceptions:true
   });
-  check_(profileResponse.getResponseCode() === 200,'access','هویت گوگل تأیید نشد.');
+  mzStaffOAuthCheck_(profileResponse.getResponseCode() === 200,'PROFILE');
   const profile = JSON.parse(profileResponse.getContentText());
   check_(profile.email_verified === true && typeof profile.email === 'string' && profile.sub,
     'access','ایمیل گوگل تأیید نشده است.');
-  const user = mzStaffOAuthActor_(cleanEmail_(profile.email));
+  let user;
+  try {
+    user = mzStaffOAuthActor_(cleanEmail_(profile.email));
+  } catch (error) {
+    if (error.code === 'access') mzStaffOAuthCheck_(false,'STAFF');
+    throw error;
+  }
   const session = mzStaffOAuthRandom_();
   cache.put('staff-session:' + digest_(session), JSON.stringify({email:user.email,browser}),1800);
   const page = HtmlService.createHtmlOutputFromFile('TaskCenter');
@@ -104,5 +117,36 @@ function mazarVerifiedStaffCall(session, operation, args) {
     return calls[operation].run(...args);
   } finally {
     mzVerifiedStaffEmail_ = '';
+  }
+}
+
+function mzStaffOAuthCheck_(condition, code) {
+  if (!condition) throw Object.assign(new Error('Staff sign-in ' + code), {staffOAuthCode:code});
+}
+
+function mzStaffOAuthPage_(params) {
+  const start = params.staffLogin === '1';
+  try {
+    return start ? mzStaffOAuthStart_() : mzStaffOAuthCallback_(params);
+  } catch (error) {
+    const help = {
+      CONFIG:'تنظیمات ورود گوگل در Apps Script کامل نیست.',
+      'CLIENT-ID':'شناسه OAuth در Apps Script معتبر نیست.',
+      BROWSER:'ابتدا با حساب کاری گوگل وارد شوید و همین لینک را باز کنید.',
+      CONSENT:'ورود در گوگل کامل نشد.',
+      CALLBACK:'درخواست ورود معتبر نیست. دوباره وارد شوید.',
+      STATE:'نشست ورود منقضی شده یا حساب مرورگر تغییر کرده است. از همان مرورگر و حساب دوباره وارد شوید.',
+      CLIENT:'گوگل مشخصات برنامه را تأیید نکرد. تنظیمات OAuth را بررسی کنید.',
+      REDIRECT:'آدرس بازگشت در تنظیمات گوگل مطابقت ندارد.',
+      EXCHANGE:'گوگل کد ورود را تأیید نکرد. دوباره وارد شوید.',
+      PROFILE:'هویت گوگل تأیید نشد.',
+      STAFF:'این حساب برای ورود کارکنان فعال نیست.'
+    };
+    const code = Object.prototype.hasOwnProperty.call(help,error.staffOAuthCode) ?
+      error.staffOAuthCode : (start ? 'START-SERVICE' : 'CALLBACK-SERVICE');
+    const message = help[code] || 'ورود کامل نشد. کد زیر را به مدیر سیستم بدهید.';
+    console.warn('Staff sign-in status: ' + code);
+    return HtmlService.createHtmlOutput('<!doctype html><html lang="fa-AF" dir="rtl"><meta charset="utf-8">' +
+      '<h1>ورود کارکنان</h1><p>' + message + '</p><p dir="ltr">' + code + '</p></html>');
   }
 }
