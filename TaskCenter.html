@@ -74,7 +74,9 @@ function select(rows,selected,empty){
 }
 function rpc(name,...args){return new Promise((ok,fail)=>{
   if(!window.google?.script?.run){fail(Error('اتصال به وب‌اپ برقرار نیست.'));return}
-  google.script.run.withSuccessHandler(ok).withFailureHandler(e=>fail(Error(e.message||String(e))))[name](...args);
+  const runner=google.script.run.withSuccessHandler(ok).withFailureHandler(e=>fail(Error(e.message||String(e))));
+  if(typeof mzStaffSession==='string')runner.mazarVerifiedStaffCall(mzStaffSession,name,args);
+  else runner[name](...args);
 })}
 const isOverdue=t=>t.lane!=='closed'&&t.due&&t.due<data.today;
 function scoped(){

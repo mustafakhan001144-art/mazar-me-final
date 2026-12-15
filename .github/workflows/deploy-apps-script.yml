@@ -168,6 +168,7 @@ jobs:
           overlay "$GITHUB_WORKSPACE/StaffWorkflow.gs" StaffWorkflow
           overlay "$GITHUB_WORKSPACE/OfficeOps.gs" OfficeOps
           overlay "$GITHUB_WORKSPACE/server/MazarProductionCore.gs" MazarProductionCore
+          overlay "$GITHUB_WORKSPACE/server/StaffGoogleSignIn.gs" StaffGoogleSignIn
           overlay "$GITHUB_WORKSPACE/server/WorkflowHubServer.gs" WorkflowHubServer
           overlay "$GITHUB_WORKSPACE/server/MazarGeoMaps.gs" MazarGeoMaps
           overlay "$GITHUB_WORKSPACE/server/MazarOrganization.gs" MazarOrganization
