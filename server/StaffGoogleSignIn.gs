@@ -267,7 +267,7 @@ function mazarVerifiedStaffCall(session, operation, args) {
     unifiedCenterFile: [1, id => unifiedCenterFile(id)],
     unifiedCenterQr: [2, (kind,id) => unifiedCenterQr(kind,id)],
     unifiedCenterCreate: [1, input => mzStaffSaveRecord_(input,false)],
-    unifiedCenterUpdate: [1, input => mzStaffSaveRecord_(input,true)],
+    unifiedCenterUpdate: [1, () => check_(false, 'access', 'کارکنان فقط صلاحیت ثبت جدید را دارند؛ تغییر ثبت موجود به آمر محدود است.')],
     unifiedCenterAction: [1, command => {
       check_(command?.action === 'submit', 'access', 'این اقدام به آمر سیستم محدود است.');
       return unifiedCenterAction(command);
