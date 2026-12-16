@@ -8,7 +8,7 @@ on:
       action:
         description: Inspect production, save a version, or promote an existing version
         type: choice
-        options: [candidate, promote, inspect, archive-89-102, stage-backup-command, stage-staff-release, promote-staff-release]
+        options: [candidate, promote, inspect, archive-89-102, stage-backup-command, stage-staff-release, promote-staff-release, stage-report-release, promote-report-release]
         default: inspect
       expected_live:
         description: Expected production version
@@ -50,7 +50,7 @@ jobs:
       - name: Validate source before deployment
         run: node --test tests/*.mjs
       - name: Assemble optimized HTML before loading credentials
-        if: inputs.action == 'candidate'
+        if: inputs.action == 'candidate' || inputs.action == 'stage-report-release' || inputs.action == 'promote-report-release'
         run: bash tools/html/build.sh "$RUNNER_TEMP/optimized"
       - name: Install clasp
         run: npm install -g @google/clasp@3.4.1
@@ -93,6 +93,18 @@ jobs:
               node "$GITHUB_WORKSPACE/scripts/overlay-staff-release.mjs" --auth-only
             fi
           }
+          apply_report_release() {
+            test -s StaffSession.html
+            node "$GITHUB_WORKSPACE/scripts/overlay-reporting.mjs"
+            cp "$GITHUB_WORKSPACE/OfficialLetterhead.html" ./OfficialLetterhead.html
+            for file in UnifiedCenter.html Workflow.html OrganizationChart.html TaskCenter.html; do
+              test -s "$file"
+              cp "$RUNNER_TEMP/optimized/$file" "$file"
+            done
+            if [[ -f StaffWorkflow.html ]]; then
+              cp "$GITHUB_WORKSPACE/StaffWorkflow.html" ./StaffWorkflow.html
+            fi
+          }
           if [[ "$RELEASE_ACTION" == inspect || "$RELEASE_ACTION" == archive-89-102 ]]; then
             [[ "$current" == "$EXPECTED_LIVE" && -z "$TARGET_VERSION" ]]
             node "$GITHUB_WORKSPACE/scripts/clasp-inventory.mjs"
@@ -103,14 +115,20 @@ jobs:
             fi
             exit 0
           fi
-          if [[ "$RELEASE_ACTION" == stage-staff-release ]]; then
+          if [[ "$RELEASE_ACTION" == stage-staff-release || "$RELEASE_ACTION" == stage-report-release ]]; then
             [[ "$current" == "$EXPECTED_LIVE" && -z "$TARGET_VERSION" ]]
             clasp pull --versionNumber "$current" >/dev/null
             editor="$(mktemp -d)"
             cp .clasp.json "$editor/"
             (cd "$editor" && clasp pull >/dev/null)
             diff -qr --exclude='.clasp*' . "$editor" >/dev/null || { echo "Editor contains unpublished changes."; exit 1; }
-            apply_staff_release
+            if [[ "$RELEASE_ACTION" == stage-staff-release ]]; then
+              apply_staff_release
+              release_description="Staff release $GITHUB_SHA"
+            else
+              apply_report_release
+              release_description="Report release $GITHUB_SHA"
+            fi
             [[ "$(live_version)" == "$current" ]]
             latest_editor="$(mktemp -d)"
             cp .clasp.json "$latest_editor/"
@@ -121,7 +139,7 @@ jobs:
             cp .clasp.json "$verify/"
             (cd "$verify" && clasp pull >/dev/null)
             diff -qr --exclude='.clasp*' . "$verify" >/dev/null
-            clasp create-version "Staff release $GITHUB_SHA"
+            clasp create-version "$release_description"
             [[ "$(live_version)" == "$current" ]]
             exit 0
           fi
@@ -151,7 +169,7 @@ jobs:
             [[ "$(live_version)" == "$current" ]]
             exit 0
           fi
-          if [[ "$RELEASE_ACTION" == promote || "$RELEASE_ACTION" == promote-staff-release ]]; then
+          if [[ "$RELEASE_ACTION" == promote || "$RELEASE_ACTION" == promote-staff-release || "$RELEASE_ACTION" == promote-report-release ]]; then
             [[ "$TARGET_VERSION" =~ ^[1-9][0-9]*$ ]]
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
               [[ "$GITHUB_REF" == refs/heads/main ]]
@@ -163,14 +181,18 @@ jobs:
               exit 0
             fi
             [[ "$current" == "$EXPECTED_LIVE" ]]
-            if [[ "$RELEASE_ACTION" == promote-staff-release ]]; then
+            if [[ "$RELEASE_ACTION" == promote-staff-release || "$RELEASE_ACTION" == promote-report-release ]]; then
               [[ "$TARGET_VERSION" -gt "$current" ]]
               clasp pull --versionNumber "$current" >/dev/null
-              apply_staff_release
+              if [[ "$RELEASE_ACTION" == promote-staff-release ]]; then
+                apply_staff_release
+              else
+                apply_report_release
+              fi
               candidate="$(mktemp -d)"
               cp .clasp.json "$candidate/"
               (cd "$candidate" && clasp pull --versionNumber "$TARGET_VERSION" >/dev/null)
-              diff -qr --exclude='.clasp*' . "$candidate" >/dev/null || { echo "The target differs from the tested staff release."; exit 1; }
+              diff -qr --exclude='.clasp*' . "$candidate" >/dev/null || { echo "The target differs from the tested release."; exit 1; }
             fi
             [[ "$(live_version)" == "$current" ]]
             echo "Verified rollback version: $current"
@@ -193,6 +215,10 @@ jobs:
           [[ "$current" == "$EXPECTED_LIVE" ]]
           [[ "$RELEASE_ACTION" == candidate && -z "$TARGET_VERSION" ]]
           clasp pull --versionNumber "$current"
+          editor="$(mktemp -d)"
+          cp .clasp.json "$editor/"
+          (cd "$editor" && clasp pull >/dev/null)
+          diff -qr --exclude='.clasp*' . "$editor" >/dev/null || { echo "Editor contains unpublished changes."; exit 1; }
           test -s StaffSession.html || { echo "Install the staff release before staging a general candidate."; exit 1; }
           echo "Pulled files:"
           find . -type f ! -name '.clasp.json' -printf '%P\n' | sort
@@ -219,6 +245,7 @@ jobs:
           }
           cp "$GITHUB_WORKSPACE/MunicipalTheme.html" ./MunicipalTheme.html
           cp "$GITHUB_WORKSPACE/StaffSession.html" ./StaffSession.html
+          cp "$GITHUB_WORKSPACE/OfficialLetterhead.html" ./OfficialLetterhead.html
           cp "$RUNNER_TEMP/optimized/UnifiedCenter.html" ./UnifiedCenter.html
           cp "$RUNNER_TEMP/optimized/TaskCenter.html" ./TaskCenter.html
           if [[ -f "$GITHUB_WORKSPACE/DistrictIntake.html" ]]; then
@@ -234,13 +261,23 @@ jobs:
           overlay "$GITHUB_WORKSPACE/server/MazarGeoMaps.gs" MazarGeoMaps
           overlay "$GITHUB_WORKSPACE/server/MazarOrganization.gs" MazarOrganization
           overlay "$GITHUB_WORKSPACE/server/MazarNotifySpatial.gs" MazarNotifySpatial
-          for f in MunicipalTheme.html StaffSession.html UnifiedCenter.html TaskCenter.html OrganizationChart.html Workflow.html appsscript.json; do
+          node "$GITHUB_WORKSPACE/scripts/overlay-reporting.mjs"
+          for f in MunicipalTheme.html StaffSession.html OfficialLetterhead.html UnifiedCenter.html TaskCenter.html OrganizationChart.html Workflow.html appsscript.json; do
             test -s "$f"
           done
           if [ ! -s StaffWorkflow.gs ] && [ ! -s StaffWorkflow.js ]; then
             echo "Staff workflow file was not written."
             exit 1
           fi
+          latest_editor="$(mktemp -d)"
+          cp .clasp.json "$latest_editor/"
+          (cd "$latest_editor" && clasp pull >/dev/null)
+          diff -qr --exclude='.clasp*' "$editor" "$latest_editor" >/dev/null || { echo "Editor changed while preparing the candidate."; exit 1; }
+          [[ "$(live_version)" == "$current" ]]
           clasp push
+          verify="$(mktemp -d)"
+          cp .clasp.json "$verify/"
+          (cd "$verify" && clasp pull >/dev/null)
+          diff -qr --exclude='.clasp*' . "$verify" >/dev/null
           clasp create-version "Candidate $GITHUB_SHA"
           [[ "$(live_version)" == "$current" ]]
