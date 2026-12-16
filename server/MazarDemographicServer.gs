@@ -125,10 +125,10 @@ function mzDemographicServiceIndicators(input) {
   };
 }
 
-function mzDemographicOpen() {
+function mzDemographicOpen_() {
   mzDemographicRequireOwner_();
 
   return HtmlService
-    .createHtmlOutputFromFile('MazarDemographicIntelligence')
+    .createHtmlOutputFromFile('MazarDemographicDashboard')
     .setTitle('Municipal Demographic Intelligence');
 }
