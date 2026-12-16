@@ -86,6 +86,13 @@ jobs:
           }
           current="$(live_version)"
           echo "Observed production version: $current"
+          apply_staff_release() {
+            if [[ "$current" == 114 ]]; then
+              node "$GITHUB_WORKSPACE/scripts/overlay-staff-release.mjs"
+            else
+              node "$GITHUB_WORKSPACE/scripts/overlay-staff-release.mjs" --auth-only
+            fi
+          }
           if [[ "$RELEASE_ACTION" == inspect || "$RELEASE_ACTION" == archive-89-102 ]]; then
             [[ "$current" == "$EXPECTED_LIVE" && -z "$TARGET_VERSION" ]]
             node "$GITHUB_WORKSPACE/scripts/clasp-inventory.mjs"
@@ -97,13 +104,13 @@ jobs:
             exit 0
           fi
           if [[ "$RELEASE_ACTION" == stage-staff-release ]]; then
-            [[ "$EXPECTED_LIVE" == 114 && "$current" == 114 && -z "$TARGET_VERSION" ]]
+            [[ "$current" == "$EXPECTED_LIVE" && -z "$TARGET_VERSION" ]]
             clasp pull --versionNumber "$current" >/dev/null
             editor="$(mktemp -d)"
             cp .clasp.json "$editor/"
             (cd "$editor" && clasp pull >/dev/null)
             diff -qr --exclude='.clasp*' . "$editor" >/dev/null || { echo "Editor contains unpublished changes."; exit 1; }
-            node "$GITHUB_WORKSPACE/scripts/overlay-staff-release.mjs"
+            apply_staff_release
             [[ "$(live_version)" == "$current" ]]
             latest_editor="$(mktemp -d)"
             cp .clasp.json "$latest_editor/"
@@ -157,9 +164,9 @@ jobs:
             fi
             [[ "$current" == "$EXPECTED_LIVE" ]]
             if [[ "$RELEASE_ACTION" == promote-staff-release ]]; then
-              [[ "$current" == 114 && "$TARGET_VERSION" -gt "$current" ]]
+              [[ "$TARGET_VERSION" -gt "$current" ]]
               clasp pull --versionNumber "$current" >/dev/null
-              node "$GITHUB_WORKSPACE/scripts/overlay-staff-release.mjs"
+              apply_staff_release
               candidate="$(mktemp -d)"
               cp .clasp.json "$candidate/"
               (cd "$candidate" && clasp pull --versionNumber "$TARGET_VERSION" >/dev/null)

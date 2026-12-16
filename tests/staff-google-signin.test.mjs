@@ -50,7 +50,6 @@ function fixture() {
   ctx.unifiedCenterBootstrap=ctx.mazarTaskCenter;
   ctx.workflowHubBootstrap=ctx.mazarTaskCenter;
   ctx.unifiedCenterCreate=input=>{calls.push(['create',input,ctx.mzRequireStaff_().user.email]);return 'created'};
-  ctx.execute_=(_,input)=>{calls.push(['save',input,ctx.mzRequireStaff_().user.email]);return 'updated'};
   ctx.unifiedCenterAction=command=>{calls.push(['action',command,ctx.mzRequireStaff_().user.email]);return 'submitted'};
   const state=params=>ctx.mzStaffOAuthStart_(params).html.match(/state=([a-f0-9]{64})/)[1];
   const callback=s=>ctx.mzStaffOAuthCallback_({state:s,code:'test-code'}).html;
@@ -73,19 +72,19 @@ test('Verified Gmail can reach existing staff views and dispatch only in its sco
   assert.equal(model.requests,2);
 });
 
-test('Verified record writes keep the native create and canonical save paths',()=>{
+test('Verified staff can add records and submit eligible entries through the existing workflow',()=>{
   const {ctx,login,state,calls}=fixture();
   const session=login(state());
   const input={action:'save',kind:'projects',data:{name:'Test'}};
   const edit={...input,id:'PROJECT-1',rev:1};
   assert.equal(ctx.mazarVerifiedStaffCall(session,'unifiedCenterCreate',[input]),'created');
-  assert.equal(ctx.mazarVerifiedStaffCall(session,'unifiedCenterUpdate',[edit]),'updated');
+  assert.throws(()=>ctx.mazarVerifiedStaffCall(session,'unifiedCenterUpdate',[edit]),/صلاحیت ثبت جدید/);
   assert.equal(ctx.mazarVerifiedStaffCall(session,'unifiedCenterAction',[{action:'submit',kind:'projects',id:'PROJECT-1'}]),'submitted');
   assert.throws(()=>ctx.mazarVerifiedStaffCall(session,'unifiedCenterCreate',[edit]));
   assert.throws(()=>ctx.mazarVerifiedStaffCall(session,'unifiedCenterUpdate',[{...edit,action:'backupDatabase'}]));
   assert.throws(()=>ctx.mazarVerifiedStaffCall(session,'unifiedCenterUpdate',[{...edit,kind:'staffReviews'}]));
   assert.throws(()=>ctx.mazarVerifiedStaffCall(session,'unifiedCenterAction',[{action:'archive'}]));
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,2);
   assert.ok(calls.every(row=>row[2]==='staff@example.test'));
   assert.throws(()=>ctx.mazarTaskCenter());
 });
@@ -154,7 +153,9 @@ test('Normal staff entry and retry retain destinations and keep the native and p
   assert.match(ctx.mzStaffRoute_({taskCenter:'1',task:'TASK-2'}).html,/CONFIG-SECRET/);
   assert.match(ctx.mzStaffRoute_({workflow:'1',tab:'field'}).html,/view=workflow.*tab=field/);
   model.properties.MZ_STAFF_OAUTH_CLIENT_SECRET='secret-value-for-test';
-  assert.match(ctx.mzStaffOAuthConfig_().clientId,/^768213397877-.*\.apps\.googleusercontent\.com$/);
+  assert.match(ctx.mzStaffRoute_({}).html,/>CONFIG-ID</);
+  model.properties.MZ_STAFF_OAUTH_CLIENT_ID='active-test.apps.googleusercontent.com';
+  assert.equal(ctx.mzStaffOAuthConfig_().clientId,'active-test.apps.googleusercontent.com');
   const html=ctx.mzStaffRoute_({}).html;
   assert.match(callback(html.match(/state=([a-f0-9]{64})/)[1]),/"view":"center"/);
   assert.match(callback(state({staffLogin:'1'})),/"view":"tasks"/);
@@ -165,6 +166,41 @@ test('Normal staff entry and retry retain destinations and keep the native and p
   assert.equal(ctx.mzStaffRoute_({}),null);
   assert.equal(ctx.mzStaffRoute_({taskCenter:'1'}),null);
   assert.match(ctx.mzStaffRoute_({staffView:'1',view:'workflow',checklist:'FORM-33'}).html,/"checklist":"FORM-33"/);
+});
+
+test('An active registered Google identity opens the staff view without a second sign-in',()=>{
+  const {ctx,model}=fixture();
+  model.email='staff@example.test';
+  model.properties={MZ_STAFF_OAUTH_CLIENT_ID:'', MZ_STAFF_OAUTH_CLIENT_SECRET:''};
+  const html=ctx.mzStaffRoute_({staffLogin:'1',view:'center',open:'projects',id:'P-10'}).html;
+  assert.match(html,/"view":"center","open":"projects","id":"P-10"/);
+  assert.doesNotMatch(html,/o\/oauth2|CONFIG-SECRET/);
+  const session=html.match(/"session":"([a-f0-9]{64})"/)[1];
+  assert.equal(ctx.mazarVerifiedStaffCall(session,'unifiedCenterBootstrap',[]),'staff@example.test');
+  assert.equal(model.requests,0);
+});
+
+test('Staff entry refuses native admin and inactive accounts without creating a session',()=>{
+  const {ctx,model,records}=fixture();
+  model.email='admin@example.test';
+  model.role='admin';
+  const admin=ctx.mzStaffRoute_({staffLogin:'1',view:'center'}).html;
+  assert.match(admin,/>STAFF</);
+  assert.match(admin,/صفحۀ اصلی عملیات/);
+  assert.doesNotMatch(admin,/"session":/);
+  model.role='department';
+  model.active='no';
+  assert.match(ctx.mzStaffRoute_({staffLogin:'1'}).html,/>STAFF</);
+  assert.equal(records.size,0);
+});
+
+test('The OAuth fallback uses the canonical callback and leaves account selection to Google',()=>{
+  const {ctx}=fixture();
+  const html=ctx.mzStaffRoute_({staffLogin:'1',view:'center'}).html;
+  assert.match(html,/o\/oauth2\/v2\/auth/);
+  assert.match(html,/redirect_uri=https%3A%2F%2Fscript\.google\.com%2Fmacros%2Fs%2F/);
+  assert.match(html,/تنها یک حساب Gmail/);
+  assert.doesNotMatch(html,/prompt=select_account|authuser=|\/macros\/u\//);
 });
 
 function client(storage,incoming,failures=[],blocked=false) {

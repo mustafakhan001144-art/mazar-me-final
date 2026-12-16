@@ -16,10 +16,10 @@ function mzStaffIdentityEmail_() {
 
 function mzStaffOAuthConfig_() {
   const properties = PropertiesService.getScriptProperties();
-  const configuredId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();
-  const clientId = configuredId;
+  const clientId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();
   const clientSecret = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_SECRET') || '').trim();
   mzStaffOAuthCheck_(clientSecret, 'CONFIG-SECRET');
+  mzStaffOAuthCheck_(clientId, 'CONFIG-ID');
   mzStaffOAuthCheck_(/^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId), 'CLIENT-ID');
   return {clientId, clientSecret, redirect:MZ_STAFF_REDIRECT_};
 }
@@ -60,19 +60,27 @@ function mzStaffHtml_(title, content) {
 }
 
 function mzStaffOAuthStart_(params) {
+  const destination = mzStaffDestination_(params);
+  const browser = mzStaffOAuthBrowser_();
+  const activeEmail = cleanEmail_(Session.getActiveUser().getEmail());
+  if (activeEmail && activeEmail !== '(unavailable)') {
+    return mzStaffIssueSession_(mzStaffAdmit_(activeEmail), destination, browser);
+  }
   const {clientId, redirect} = mzStaffOAuthConfig_();
   const state = mzStaffOAuthRandom_();
   const verifier = mzStaffOAuthRandom_();
-  const browser = mzStaffOAuthBrowser_();
   CacheService.getScriptCache().put('staff-oauth:' + digest_(state),
-    JSON.stringify({browser, verifier, destination:mzStaffDestination_(params)}), 600);
+    JSON.stringify({browser, verifier, destination}), 600);
   const challenge = Utilities.base64EncodeWebSafe(Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256, verifier, Utilities.Charset.UTF_8)).replace(/=+$/, '');
   const query = {client_id:clientId, redirect_uri:redirect, response_type:'code',
-    scope:'openid email', state, code_challenge:challenge, code_challenge_method:'S256', prompt:'select_account'};
+    scope:'openid email', state, code_challenge:challenge, code_challenge_method:'S256'};
   const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + Object.entries(query)
     .map(([key,value]) => key + '=' + encodeURIComponent(value)).join('&amp;');
-  return mzStaffHtml_('ورود کارکنان','<a target="_top" rel="noreferrer" href="' + url + '">ورود با حساب گوگل</a>');
+  return mzStaffHtml_('ورود کارکنان',
+    '<p>با همان حساب Gmail ثبت‌شده که این پیوند را باز کرده‌اید ادامه دهید.</p>' +
+    '<p>اگر مرورگر چند حساب گوگل دارد، پیوند را در پنجرۀ خصوصی تازه با تنها یک حساب Gmail باز کنید.</p>' +
+    '<a target="_top" rel="noreferrer" href="' + url + '">ادامه با حساب گوگل</a>');
 }
 
 function mzStaffOAuthActor_(email) {
@@ -114,16 +122,24 @@ function mzStaffOAuthCallback_(params) {
   }, 'PROFILE');
   mzStaffOAuthCheck_(profile?.email_verified === true && typeof profile.email === 'string' && profile.sub,
     'PROFILE-UNVERIFIED');
-  let user;
+  const user = mzStaffAdmit_(cleanEmail_(profile.email));
+  return mzStaffIssueSession_(user, mzStaffDestination_(attempt.destination || {view:'tasks'}), browser);
+}
+
+function mzStaffAdmit_(email) {
   try {
-    user = mzStaffOAuthActor_(cleanEmail_(profile.email));
+    return mzStaffOAuthActor_(email);
   } catch (error) {
     if (error.code === 'access') mzStaffOAuthCheck_(false,'STAFF');
     throw error;
   }
+}
+
+function mzStaffIssueSession_(user, destination, browser) {
   const session = mzStaffOAuthRandom_();
-  const page = mzStaffRenderView_(mzStaffDestination_(attempt.destination || {view:'tasks'}), session);
-  cache.put('staff-session:' + digest_(session), JSON.stringify({email:user.email,browser}), MZ_STAFF_EXPIRY_);
+  const page = mzStaffRenderView_(destination, session);
+  CacheService.getScriptCache().put('staff-session:' + digest_(session),
+    JSON.stringify({email:user.email,browser}), MZ_STAFF_EXPIRY_);
   return page;
 }
 
@@ -167,6 +183,7 @@ function mzStaffOAuthPage_(params) {
     return start ? mzStaffOAuthStart_(params) : mzStaffOAuthCallback_(params);
   } catch (error) {
     const messages = {
+      'CONFIG-ID':'مقدار MZ_STAFF_OAUTH_CLIENT_ID در Script properties خالی است.',
       'CONFIG-SECRET':'مقدار MZ_STAFF_OAUTH_CLIENT_SECRET در Script properties خالی است.',
       'CLIENT-ID':'شناسه OAuth در Apps Script معتبر نیست.',
       BROWSER:'ابتدا با حساب گوگل ثبت‌شده وارد شوید و این پیوند را دوباره باز کنید.',
@@ -183,7 +200,7 @@ function mzStaffOAuthPage_(params) {
       EXCHANGE:'گوگل کد ورود را تأیید نکرد.',
       PROFILE:'گرفتن هویت از گوگل ممکن نشد.',
       'PROFILE-UNVERIFIED':'ایمیل حساب گوگل تأیید نشده است.',
-      STAFF:'این ایمیل در فهرست کارکنان فعال با صلاحیت کارشناس یا اداره پیدا نشد.'
+      STAFF:'حساب فعال گوگل در فهرست کارکنان با صلاحیت کارشناس یا اداره نیست. پیوند را در پنجرۀ خصوصی با Gmail ثبت‌شده باز کنید.'
     };
     const code = Object.prototype.hasOwnProperty.call(messages,error.staffOAuthCode) ?
       error.staffOAuthCode : (start ? 'START-SERVICE' : 'CALLBACK-SERVICE');
@@ -191,8 +208,10 @@ function mzStaffOAuthPage_(params) {
     console.warn('Staff sign-in status: ' + code);
     const message = messages[code] || 'ورود کامل نشد. کد زیر را به مدیر سیستم بدهید.';
     const restart = mzStaffUrl_({staffLogin:'1', ...mzStaffDestination_(params)}, '&amp;');
+    const home = code === 'STAFF' ?
+      '<p><a target="_top" rel="noreferrer" href="' + MZ_STAFF_REDIRECT_ + '">صفحۀ اصلی عملیات</a></p>' : '';
     return mzStaffHtml_('ورود کارکنان','<p>' + message + '</p><p dir="ltr">' + code +
-      '</p><a target="_top" rel="noreferrer" href="' + restart + '">شروع دوبارۀ ورود</a>');
+      '</p><a target="_top" rel="noreferrer" href="' + restart + '">شروع دوبارۀ ورود</a>' + home);
   }
 }
 
@@ -247,13 +266,10 @@ function mazarStaffSignOut(session) {
   return {ok:true};
 }
 
-function mzStaffSaveRecord_(command, updating) {
-  check_(command?.action === 'save' && UC_KINDS_.includes(command.kind) &&
-    (updating ? typeof command.id === 'string' && !!command.id && Number.isInteger(Number(command.rev)) :
-      !command.id), 'input', 'درخواست ثبت معتبر نیست.');
-  if (!updating) return unifiedCenterCreate(command);
-  // The canonical save path checks visibility, revision and draft ownership.
-  return locked_(() => execute_(config_(), command));
+function mzStaffCreateRecord_(command) {
+  check_(command?.action === 'save' && UC_KINDS_.includes(command.kind) && !command.id,
+    'input', 'درخواست ثبت معتبر نیست.');
+  return unifiedCenterCreate(command);
 }
 
 function mazarVerifiedStaffCall(session, operation, args) {
@@ -266,7 +282,7 @@ function mazarVerifiedStaffCall(session, operation, args) {
     unifiedCenterDossier: [2, (kind,id) => unifiedCenterDossier(kind,id)],
     unifiedCenterFile: [1, id => unifiedCenterFile(id)],
     unifiedCenterQr: [2, (kind,id) => unifiedCenterQr(kind,id)],
-    unifiedCenterCreate: [1, input => mzStaffSaveRecord_(input,false)],
+    unifiedCenterCreate: [1, mzStaffCreateRecord_],
     unifiedCenterUpdate: [1, () => check_(false, 'access', 'کارکنان فقط صلاحیت ثبت جدید را دارند؛ تغییر ثبت موجود به آمر محدود است.')],
     unifiedCenterAction: [1, command => {
       check_(command?.action === 'submit', 'access', 'این اقدام به آمر سیستم محدود است.');

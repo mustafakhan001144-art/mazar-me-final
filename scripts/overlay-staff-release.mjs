@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -77,11 +78,34 @@ function verifyScripts(source) {
   }
 }
 
+function replaceInstalledAuth(auth) {
+  const source = read(auth).replace(/\r\n/g,'\n').trimEnd() + '\n';
+  const hash = createHash('sha1').update('blob ' + Buffer.byteLength(source) + '\0').update(source).digest('hex');
+  const reviewed = [
+    '52e87821615f3f683046d1ad4f5696a4771a69b2',
+    '8e735bd9efdaf405c7cce59d40c16365444bff10',
+    '0590608c46c0d2e6f93b5b8f4b1f567a34bdefc3'
+  ];
+  assert(reviewed.includes(hash), 'The live staff module differs from the reviewed baseline (' + hash + ').');
+  assert.equal(read('StaffSession.html'), read(resolve(root,'StaffSession.html')),
+    'The live staff session page differs from the reviewed source.');
+  const core = read(useServerFile('MazarProductionCore'));
+  assert(core.includes('const staffPage = mzStaffRoute_(params);'), 'The verified staff route is missing.');
+  const updated = read(resolve(root,'server/StaffGoogleSignIn.gs'));
+  new Script(updated);
+  writeFileSync(auth, updated);
+  console.log('Verified the live staff baseline and replaced only the staff sign-in module.');
+}
+
 function main() {
   const manifest = JSON.parse(read('appsscript.json'));
   assert.equal(manifest.webapp?.executeAs,'USER_DEPLOYING');
   assert.equal(manifest.webapp?.access,'ANYONE');
   const auth = useServerFile('StaffGoogleSignIn');
+  if (process.argv[2] === '--auth-only') {
+    replaceInstalledAuth(auth);
+    return;
+  }
   assert(read(auth).includes('const configuredClientId') && read(auth).includes('const calls = {'),
     'Expected the V114 staff pilot source');
   const hub = read(useServerFile('WorkflowHubServer')).match(/function workflowHubContext_\(\) \{([\s\S]*?)\n\}/);
