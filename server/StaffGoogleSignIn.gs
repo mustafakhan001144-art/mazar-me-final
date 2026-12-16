@@ -17,7 +17,7 @@ function mzStaffIdentityEmail_() {
 function mzStaffOAuthConfig_() {
   const properties = PropertiesService.getScriptProperties();
   const configuredId = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_ID') || '').trim();
-  const clientId = configuredId || '768213397877-8bup0t61e84d6gsnbm0rtqfj6kjbto12.apps.googleusercontent.com';
+  const clientId = configuredId;
   const clientSecret = String(properties.getProperty('MZ_STAFF_OAUTH_CLIENT_SECRET') || '').trim();
   mzStaffOAuthCheck_(clientSecret, 'CONFIG-SECRET');
   mzStaffOAuthCheck_(/^[a-zA-Z0-9-]+\.apps\.googleusercontent\.com$/.test(clientId), 'CLIENT-ID');
