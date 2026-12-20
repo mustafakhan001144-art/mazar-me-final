@@ -35,3 +35,14 @@ jobs:
             if ($errors.Count) { throw "Invalid PowerShell syntax: $($_.Name): $errors" }
           }
           & ../candidate/Test.ps1
+      - name: Checksum verified release package
+        run: |
+          cd ..
+          sha256sum UNITY-ASI-FINAL-IMPLEMENTED.zip > UNITY-ASI-FINAL-IMPLEMENTED.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNITY-ASI-FINAL-IMPLEMENTED-${{ github.sha }}
+          path: |
+            ../UNITY-ASI-FINAL-IMPLEMENTED.zip
+            ../UNITY-ASI-FINAL-IMPLEMENTED.sha256
+          if-no-files-found: error
