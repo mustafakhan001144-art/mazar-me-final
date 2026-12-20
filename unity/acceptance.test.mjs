@@ -258,7 +258,6 @@ test('feed fetch is pinned, deduplicated and leaves the registers unchanged',()=
 
 test('supplemental annexes remain unlinked until a signed manager mapping, and duplicate or changed source IDs fail',()=>{
  const c=runtime(),ctx=c.ctx;
- ctx.secret=randomUUID();
  const annex={code:'A33',name:'Supplementary annex',sheetId:'id-example-1234567890-abcdef',verifiedOn:'2026-12-21'};
  c.props.set('UNITY_SUPPLEMENTAL_SOURCES_V1',JSON.stringify([annex]));
  const build=(ids=new Set(),codes=new Set())=>{const rows=[];c.unitySupplementalSources_(ctx,rows,ids,codes);return rows;};
@@ -267,6 +266,11 @@ test('supplemental annexes remain unlinked until a signed manager mapping, and d
  const preview={code:'A33',tab:'Records',unit:'U',header:1,keyColumn:1};
  assert.equal(c.uiImportMapping_(ctx,preview).linked,false);
  const result=c.unityReviewSource({code:'A33',unit:'U',revision:initial.revision,request:randomUUID()});assert.ok(result.committed);
+ // A separate RPC loads the signed event from the persisted journal rather than reusing the pre-commit context.
+ const cells=c.batches.at(-1).requests.at(-1).appendCells.rows[0].values;
+ const rows=[c.auditFields,cells.map(r=>r.userEnteredValue.stringValue)];
+ const journal=c.unJournal_({prefix:ctx.prefix,props:ctx.props,book:{getSheetByName:()=>({getDataRange:()=>({getDisplayValues:()=>rows.map(a=>a.slice())})})}});
+ Object.assign(ctx,{byRecord:journal.byRecord,events:journal.events,requests:journal.requests,head:journal.head,secret:journal.secret});
  const next=build()[0];assert.equal(next.unit,'U');assert.notEqual(next.revision,initial.revision);
  assert.equal(c.uiImportMapping_(ctx,preview).linked,true);
  assert.throws(()=>build(new Set([annex.sheetId])));
