@@ -413,7 +413,7 @@ function unitOf_(db, kind, row) {
 }
 
 function readable_(db, user, kind, row) {
-  if (!row) return false;
+  if (!row || row.state==='deleted') return false;
   if(kind==='staffReviews')return isManager_(user);
   if (user.role === 'leadership') return kind === 'reports' && terminal_(row) && !!row.snapshot;
   if (kind === 'users') return internal_(user) || user.id === row.id;
@@ -537,6 +537,10 @@ function rowView_(db, user, kind, row, today) {
   if (kind === 'receipts') {
     view.supplementsFor = db.receipts.filter(r => r.supplements === row.id && r.state !== 'draft' &&
       readable_(db,user,'receipts',r)).map(r => ({ id:r.id, number:r.number, date:r.date }));
+  }
+  if(kind==='receipts'&&row.snapshot?.departmentSource&&!isManager_(user)){
+    const {departmentSource,...rest}=row.snapshot;
+    view.snapshot=rest;
   }
   if(kind==='findings'){
     const visit=getRow_(db,'inspections',row.inspection);
@@ -2537,6 +2541,11 @@ function createBackup_(config, db) {
     body.sheets[name] = sheet.getDataRange().getValues();
   }
   body.sheetNames = book.getSheets().map(sheet => sheet.getName());
+  if(body.sheets.System_Audit_Log){
+    const prefix='un1.'+unSha_(config.book).slice(0,16)+'.';
+    const journal=unJournal_({book,prefix,props:props_()});
+    body.journalHead=journal.head;
+  }
   const payload = JSON.stringify(body);
   check_(payload.length < 8 * 1024 * 1024, 'backup', 'نسخۀ پشتیبان برای این روش بیش از حد بزرگ است.');
   const folder = root.createFolder('Backup ' + body.at);
@@ -2559,6 +2568,9 @@ function validateBackup_(envelope, mode) {
     if(backup.version<3)for(const key of UPGRADE_TABLES_)if(!own_(backup.tables,key))backup.tables[key]=[];
     if(backup.version<4&&!own_(backup.tables,'staffReviews'))backup.tables.staffReviews=[];
   }
+  if(backup.sheetNames)check_(backup.sheetNames.every(name=>own_(COLUMNS_,name)||Array.isArray(backup.sheets?.[name])),
+    'backup','دفتر تکمیلی پشتیبان موجود نیست.');
+  if(backup.journalHead)check_(Array.isArray(backup.sheets?.System_Audit_Log),'backup','تاریخچه امضا شده موجود نیست.');
   for (const key of Object.keys(COLUMNS_)) {
     const rows = backup.tables?.[key];
     check_(Array.isArray(rows) && rows.every(row => typeof row.id === 'string') &&
@@ -2643,7 +2655,8 @@ function restoreCopy_(config, activate) {
   }
   const restored = readDb_(store.book).db;
   for (const key of Object.keys(COLUMNS_)) {
-    check_(restored[key].length===backup.tables[key].length,'backup','شمار رکوردهای بازگردانده‌شده یکسان نیست.');
+    const restoredIds=new Set(restored[key].map(r=>r.id));
+    check_(restored[key].length===backup.tables[key].length&&backup.tables[key].every(r=>restoredIds.has(r.id)),'backup','شمار رکوردهای بازگردانده‌شده یکسان نیست.');
   }
   for (const attachment of restored.files) fileDownload_(attachment);
   for(const row of restored.audit)if(row.action==='teamProposal'&&row.detail?.attachment)fileDownload_(row.detail.attachment);
@@ -2652,6 +2665,7 @@ function restoreCopy_(config, activate) {
   const newPrefix='un1.'+unSha_(store.book).slice(0,16)+'.';
   if(restoredBook.getSheetByName('System_Audit_Log')){
     const journal=unJournal_({book:restoredBook,prefix:oldPrefix,props:{getProperty:k=>k.endsWith('key')?props_().getProperty(k):null}});
+    check_(!backup.journalHead||journal.head===backup.journalHead,'backup','تاریخچه با پشتیبان مطابقت ندارد.');
     if(journal.events.length)props_().setProperties({[newPrefix+'key']:journal.secret,[newPrefix+'anchor']:journal.head});
   }
   if (activate) props_().setProperties({

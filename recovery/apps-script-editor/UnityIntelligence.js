@@ -54,12 +54,18 @@ function unityPortfolio_(ctx,only) {
    if(!only)return result;
    const visits=inspections.filter(v=>unDate_(v.date)&&v.date<=today)
      .sort((a,b)=>b.date.localeCompare(a.date)||String(b.created).localeCompare(String(a.created))||a.id.localeCompare(b.id));
+   const fieldData=unityFieldHistory_(ctx,p.id,inspections);
+   for(const metric of fieldData.get(visits[0]?.id)||[]){
+     const prior=(fieldData.get(visits[1]?.id)||[]).find(m=>m.key===metric.key&&m.unit===metric.unit&&m.text===metric.text);
+     if(prior&&metric.unit)metric.change=unityDelta_(metric.actual,prior.actual);
+   }
    const measure=r=>r&&entryValue_('inspections',r,'measured');
    const unit=r=>r&&entryValue_('inspections',r,'measureUnit');
    const [current,previous]=visits;
    const delta=unit(current)&&unit(current)===unit(previous)&&entryValue_('inspections',current,'measureItem')===entryValue_('inspections',previous,'measureItem')
      ?unityDelta_(measure(current),measure(previous)):null;
    const links=(kind,rows)=>rows.map(r=>({kind,id:r.id,state:r.state,title:ucTitle_(kind,r),
+     measurements:kind==='inspections'?fieldData.get(r.id)||[]:[],
      date:r.date||r.from||'',due:r.due||r.to||'',files:files.get(unKey_(kind,r.id))||[],
      note:[r.contractor,r.amount,r.observations,r.observation,r.priority,r.action,r.outcome,r.next,
        kind==='inspections'&&[entryValue_(kind,r,'measureItem'),measure(r),unit(r)].filter(x=>x||x===0).join(' '),
@@ -120,4 +126,35 @@ function unityCase_(ctx,letter){
  const history=ctx.db.audit.filter(a=>keys.has(unKey_(a.kind,a.record)))
    .map(a=>({at:a.at,action:a.action,kind:a.kind,id:a.record,by:a.by})).sort((a,b)=>a.at.localeCompare(b.at));
  return {links,history};
+}
+
+/** Resolve only forms bound to these visible inspections and this exact project. */
+function unityFieldHistory_(ctx,project,visits){
+ const links=new Map(),bySerial=new Map(),result=new Map();
+ for(const v of visits){
+   if(v.snapshot?.staffForm?.serial)links.set(v.id,v.snapshot.staffForm.serial);
+ }
+ if(!links.size)return result;
+ const book=ctx.book||SpreadsheetApp.openById(ctx.config.book);
+ const forms=workflowHubRows_(book,'Inspection_Forms_Master');
+ const seen=new Set();
+ for(const f of forms){
+   if(!f.Form_Serial)continue;
+   unCheck_(!seen.has(f.Form_Serial),'SCHEMA');seen.add(f.Form_Serial);
+   if(f.Project_Record_ID===project&&links.get(f.Inspection_Record_ID)===f.Form_Serial&&
+      workflowHubCanCompleteForm_(ctx,f))bySerial.set(f.Form_Serial,f.Inspection_Record_ID);
+ }
+ if(!bySerial.size)return result;
+ for(const r of workflowHubRows_(book,'Inspection_Answers')){
+   const id=bySerial.get(r.Form_Serial);
+   if(!id)continue;
+   let a;
+   try{a=JSON.parse(r.Answer_Text)}catch(_){continue}
+   if(!Number.isFinite(a?.actual)||a.na||a.unverified||a.skipped)continue;
+   if(!result.has(id))result.set(id,[]);
+   const list=result.get(id);
+   unCheck_(!list.some(x=>x.key===r.Question_ID),'SCHEMA');
+   list.push({key:r.Question_ID,text:r.Question_Text,actual:a.actual,planned:a.planned??null,unit:a.unit||''});
+ }
+ return result;
 }

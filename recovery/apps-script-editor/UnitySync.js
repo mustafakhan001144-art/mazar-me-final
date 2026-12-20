@@ -100,7 +100,7 @@ function unityFetchFeed_(ctx,feed){
  const fresh=items.map(i=>unityObservation_(ctx,feed,i)).filter(o=>!known.has(o.key)&&known.add(o.key)).slice(0,20);
  return unityLog_(ctx,'feed','observations',feed.id,{items:fresh});
 }
-function unityMonitor_ (ctx){
+function unityMonitor_(ctx){
  const items=[],status=new Map();
  for(const e of ctx.events){
    if(e.kind==='feed')status.set(e.record,{at:e.at,error:e.error||''});

@@ -239,6 +239,21 @@ return [
         "hint": "بازه زمانی، شماره رسید/تحویلی و علت احتمالی تفاوت ثبت شود."
       },
       {
+        "id":"d-safayi","section":"عواید و اسناد","text":"صفایی گزارش شده و تثبیت شده","type":"reconcile","unit":"AFN","max":5
+      },
+      {
+        "id":"d-debt","section":"عواید و اسناد","text":"باقیات گزارش شده و تثبیت شده","type":"reconcile","unit":"AFN","max":5
+      },
+      {
+        "id":"d-collection","section":"عواید و اسناد","text":"تحصیلی گزارش شده و تثبیت شده","type":"reconcile","unit":"AFN","max":5
+      },
+      {
+        "id":"d-licenses","section":"ساختمان‌ها و خدمات","text":"جوازهای ساختمانی گزارش شده و تثبیت شده","type":"reconcile","unit":"جواز","max":5
+      },
+      {
+        "id":"d-unauthorized","section":"ساختمان‌ها و خدمات","text":"ساختمان‌های غیرمجاز گزارش شده و تثبیت شده","type":"reconcile","unit":"ساختمان","max":5
+      },
+      {
         "id": "d-response",
         "section": "هدایات و شکایات",
         "text": "هدایات و شکایات نمونه در مهلت پیگیری شده و شاهد اجرا دارد؟",
@@ -745,7 +760,7 @@ function mazarStaffForm(serial) {
   const visit=form.Inspection_Record_ID && getRow_(ctx.db,'inspections',form.Inspection_Record_ID);
   const findingIds = new Set(ctx.db.findings.filter(f=>f.snapshot?.staffForm===form.Form_Serial || f.snapshot?.relatedObservationKeys?.some(key=>key.startsWith(form.Form_Serial+'/'))).map(f=>f.id));
   const followups = mzStaffTaskRows_(ctx).filter(t=>t.sourceKind==='findings'&&findingIds.has(t.sourceId)).map(t=>({name:t.name,due:t.due,state:taskState_(ctx.db,t,ctx.now.today)}));
-  return {relatedFindings:isManager_(ctx.user)?ctx.db.findings.filter(f=>f.unit===form.Responsible_Unit&&!terminal_(f)).map(f=>({id:f.id,name:f.name})):[],form,template,visitDate:visit?.date||'',qr:fieldFormQr_(form.QR_Target),unit: getRow_(ctx.db,'units',form.Responsible_Unit)?.name || '',summary:visit?.snapshot?.staffForm || null,answers:workflowHubRows_(ctx.book,'Inspection_Answers').filter(a=>a.Form_Serial===form.Form_Serial),followups,manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'};
+  return {relatedFindings:isManager_(ctx.user)?ctx.db.findings.filter(f=>f.unit===form.Responsible_Unit&&projectOf_(ctx.db,'findings',f)===(form.Project_Record_ID||'')&&!terminal_(f)).map(f=>({id:f.id,name:f.name})):[],form,template,visitDate:visit?.date||'',qr:fieldFormQr_(form.QR_Target),unit: getRow_(ctx.db,'units',form.Responsible_Unit)?.name || '',summary:visit?.snapshot?.staffForm || null,answers:workflowHubRows_(ctx.book,'Inspection_Answers').filter(a=>a.Form_Serial===form.Form_Serial),followups,manager:isManager_(ctx.user),readOnly:ctx.user.role==='leadership'};
 }
 
 function mzStaffAnalyse_(questions, submitted) {
@@ -829,7 +844,7 @@ function mazarStaffIssue(input) {
     const changes=[],env=mzStaffEnvironment_(ctx,changes);
     if(data.relatedFinding){
       const linked=getRow_(ctx.db,'findings',String(data.relatedFinding));
-      check_(linked && linked.unit===form.Responsible_Unit && !terminal_(linked) && readable_(ctx.db,ctx.user,'findings',linked),'access','یافتۀ باز مربوط همین اداره لازم است.');
+      check_(linked && linked.unit===form.Responsible_Unit && projectOf_(ctx.db,'findings',linked)===(visit.project||'') && !terminal_(linked) && readable_(ctx.db,ctx.user,'findings',linked),'access','یافتۀ باز مربوط همین اداره لازم است.');
       const updated={...linked,rev:linked.rev+1,updated:ctx.now.now,updatedBy:ctx.user.id,snapshot:{...linked.snapshot,relatedObservationKeys:[...(linked.snapshot?.relatedObservationKeys||[]),key]}};
       changes.push({kind:'findings',row:updated},{kind:'audit',row:{id:uuid_('AUD'),at:ctx.now.now,by:ctx.user.id,action:'linkObservation',kind:'findings',record:linked.id,detail:{key}}});
       batch_(ctx.config,ctx.indexes,changes);return {id:linked.id};

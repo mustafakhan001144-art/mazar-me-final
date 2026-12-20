@@ -139,3 +139,118 @@ test('official dispatch, response, field evidence, corrective task, approval and
  assert.equal(new Set(result.links.map(r=>r.kind)).size,8);assert.ok(result.history.some(h=>h.action==='dispatchConfirmed'));
  assert.ok(result.history.some(h=>h.kind==='reports'&&h.action==='approve'));
 });
+test('numbered form, QR retrieval, print audit, immutable answers and analysis',()=>{
+ const c=runtime(),ctx=c.ctx;
+ const templates=c.mzStaffValidateTemplates_(c.mzStaffTemplates_());
+ const district=templates.find(t=>t.id==='district');
+ assert.ok(district.questions.filter(q=>q.type==='reconcile').length>=6);
+ const project=templates.find(t=>t.id==='project');
+ for(const variant of ['road','canal','building'])assert.ok(project.questions.some(q=>q.variants.includes(variant)));
+ const q=project.questions.find(q=>q.type==='measurement'&&q.variants.includes('road'));
+ ctx.db.projects.push({id:'P',unit:'U',state:'open',name:'Road',location:'Street'});
+ const tables={'Inspection_Forms_Master':[],'Inspection_Answers':[],System_Audit_Log:[]};
+ const headers=vm.runInContext('WORKFLOW_HUB_SHEETS_',c);
+ c.mzStaffReadContext_=c.mzStaffContext_=()=>ctx;c.workflowHubSettings_=()=>({});
+ c.workflowHubRows_=(_,name)=>tables[name]||[];
+ ctx.book.getSheetByName=name=>({getSheetId:()=>name});
+ c.Sheets.Spreadsheets.batchUpdate=({requests})=>{
+   for(const req of requests){
+     const write=req.appendCells||req.updateCells,table=write.sheetId||write.start?.sheetId;
+     if(!tables[table])continue;
+     for(const r of write.rows){
+       const index=write.start?write.start.rowIndex-1:tables[table].length;
+       const row={_row:index+2};
+       headers[table].forEach((h,i)=>row[h]=r.values[i].userEnteredValue?.stringValue||'');
+       tables[table][index]=row;
+     }
+   }
+ };
+ const input={category:'project',entity:'P',questionIds:[q.id],requestId:randomUUID(),variant:'road'};
+ const {serial}=c.mazarStaffPrepare(input);assert.ok(serial.startsWith('FRM-'));
+ assert.equal(c.mazarStaffPrepare(input).serial,serial);
+ const before=c.mazarStaffForm(serial);assert.ok(before.form.QR_Target.includes(serial));
+ c.unityFormOutput(serial,'word');c.unityFormOutput(serial,'print');
+ const payload={serial,answers:[{questionId:q.id,planned:2,actual:1,unit:'m',reference:'log'}]};
+ c.mazarStaffSubmit(payload);assert.ok(c.mazarStaffSubmit(payload).replayed);
+ assert.throws(()=>c.mazarStaffSubmit({...payload,notes:'different'}));
+ const after=c.mazarStaffForm(serial);assert.equal(after.answers.length,1);assert.deepEqual(after.qr,before.qr);
+ assert.equal(c.unityPortfolio_(ctx,'P')[0].links[0].measurements[0].actual,1);
+ assert.equal(tables.System_Audit_Log.filter(r=>r.Action==='formOutput').length,2);
+});
+test('signed scheduling cursor survives replay and rejects journal mutation',()=>{
+ const c=runtime(),ctx=c.ctx,rows=[c.auditFields];
+ const replay=()=>c.unJournal_({prefix:ctx.prefix,props:ctx.props,book:{getSheetByName:()=>({getDataRange:()=>({getDisplayValues:()=>rows.map(a=>a.slice())})})}});
+ function append(state,op,fields){
+   c.unityLog_(state,'sync',op,'job',fields);
+   const cells=c.batches.at(-1).requests.at(-1).appendCells.rows[0].values;
+   rows.push(cells.map(r=>r.userEnteredValue.stringValue));
+ }
+ append(ctx,'schedule',{mapping:{code:'U01',tab:'Q'},enabled:true});
+ const next=()=>({...replay(),book:ctx.book,at:ctx.at,user:ctx.user,config:ctx.config});
+ append(next(),'syncPage',{automatic:true,next:25,total:30});
+ assert.equal(c.unityJobs_(replay())[0].offset,25);
+ append(next(),'syncError',{automatic:true,error:'conflict'});
+ assert.equal(c.unityJobs_(replay())[0].offset,25);
+ append(next(),'syncPage',{automatic:true,next:null,total:30});
+ assert.equal(c.unityJobs_(replay())[0].completed,ctx.at);
+ rows[1][2]='changed';assert.throws(replay);
+});
+test('all twelve district dossiers and the supplied historical extract',()=>{
+ const c=runtime(),ctx=c.ctx;
+ c.SpreadsheetApp={openById:()=>ctx.book};c.mzDistrictIntakeSheet_=()=>({});
+ c.mzDistrictIntakeRows_=()=>[{District_Key:'02',Version:1,Shops:'5257'}];
+ const board=c.unityDistrictData_(ctx);
+ assert.equal(board.rows.length,12);assert.equal(board.rows.filter(r=>r.historical).length,9);
+ assert.equal(board.rows[1].change.Shops,1);assert.equal(board.rows[0].change.Shops,null);
+});
+test('isolated restore preserves canonical links and refuses a substituted identity',()=>{
+ const c=runtime(),{db}=c.ctx;
+ db.projects.push({id:'P',name:'QA'});db.inspections.push(visit('V','P','2026-12-15',2));
+ const payload=JSON.stringify({tables:db,version:c.version,mode:'demo',copies:{},sheetNames:Object.keys(db)});
+ const envelope=JSON.stringify({payload,sha256:c.digest_(payload)});
+ const config={mode:'demo',book:'original',p:{MZ_RESTORE_FILE:'manifest'}};
+ let copy;
+ c.DriveApp={getFileById:id=>id==='manifest'?{getBlob:()=>({getDataAsString:()=>envelope})}:{moveTo(){}},
+   createFolder:()=>({createFolder:()=>({})})};
+ c.SpreadsheetApp={openById:()=>({getSheetByName:()=>null})};
+ c.time_=()=>c.ctx.now;
+ c.newStore_=()=>{copy=Object.fromEntries(Object.keys(db).map(k=>[k,[]]));return {book:'restored'}};
+ c.batch_=(store,indexes,rows)=>{assert.equal(store.book,'restored');for(const {kind,row} of rows)copy[kind].push(structuredClone(row))};
+ c.readDb_=()=>({db:copy});
+ assert.ok(c.restoreCopy_(config,false).reviewOnly);
+ assert.equal(copy.inspections[0].project,copy.projects[0].id);assert.equal(c.props.get('MZ_BOOK'),undefined);
+ c.readDb_=()=>{copy.projects[0].id='replaced';return {db:copy}};
+ assert.throws(()=>c.restoreCopy_(config,false));
+});
+test('manager controls templates and previously issued forms retain their questions',()=>{
+ const c=runtime(),ctx=c.ctx,templates=c.mzStaffTemplates_(),rev=c.digest_(JSON.stringify(templates));
+ const issued={Questions_JSON:JSON.stringify({version:1,questions:templates[0].questions})};
+ const first=templates[0].questions[0].text;
+ c.mzStaffContext_=()=>ctx;c.workflowHubSettings_=()=>({});c.workflowHubRows_=()=>[];
+ templates[0].questions[0].text='Revised question';
+ const manager=ctx.user;ctx.user=ctx.db.users[1];
+ assert.throws(()=>c.mazarStaffSaveTemplates({templates,rev}));ctx.user=manager;
+ assert.throws(()=>c.mazarStaffSaveTemplates({templates,rev:'stale'}));
+ assert.ok(c.mazarStaffSaveTemplates({templates,rev}).ok);
+ assert.equal(c.workflowHubFormTemplate_(issued).questions[0].text,first);
+});
+test('coverage honors stored expenditure, excludes drafts and distinguishes missing data',()=>{
+ const c=runtime(),ctx=c.ctx;ctx.user=ctx.db.users[1];
+ ctx.db.projects.push({id:'P',state:'open',budget:100,snapshot:{metrics:{spent:0}}},{id:'Q',state:'draft',budget:80});
+ const f=c.unityCoverage_(ctx).finance;
+ assert.deepEqual([f.spent,f.budget,f.total,f.rate],[0,100,1,0]);
+ delete ctx.db.projects[0].snapshot;
+ assert.equal(c.unityCoverage_(ctx).finance.spent,null);
+});
+test('feed fetch is pinned, deduplicated and leaves the registers unchanged',()=>{
+ const c=runtime(),ctx=c.ctx,feed={id:'gov',verifiedOn:'2026-12-01',url:'https://example.org/facts.json'};
+ c.props.set('UNITY_PUBLIC_FEEDS',JSON.stringify([feed]));
+ const item={id:'a',category:'auction',title:'Announcement',date:ctx.today};
+ c.UrlFetchApp={fetch:(url,o)=>{assert.equal(url,feed.url);assert.equal(o.followRedirects,false);
+ return {getResponseCode:()=>200,getContent:()=>[1],getContentText:()=>JSON.stringify({items:[item,item]})}}};
+ const before=JSON.stringify(ctx.db);
+ const result=()=>JSON.parse(c.batches.at(-1).requests.at(-1).appendCells.rows[0].values.at(-1).userEnteredValue.stringValue).event;
+ c.unityFetchFeed_(ctx,c.unityFeeds_(ctx)[0]);assert.equal(result().items.length,1);
+ ctx.events.push(result());c.unityFetchFeed_(ctx,feed);assert.equal(result().items.length,0);
+ assert.equal(JSON.stringify(ctx.db),before);
+});

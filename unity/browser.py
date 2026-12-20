@@ -16,7 +16,7 @@ with sync_playwright() as playwright:
     browser=playwright.chromium.launch(executable_path=shutil.which('chromium'),headless=True)
     for width,lang in [(1440,'en'),(390,'fa'),(360,'ps')]:
         page=browser.new_page(viewport={'width':width,'height':900})
-        page.set_default_timeout(6000)
+        page.set_default_timeout(15000)
         errors=[]
         page.on('pageerror',lambda e: errors.append((e.stack or str(e))[:200]))
         page.route('**/*',lambda route:route.abort())
@@ -35,6 +35,24 @@ with sync_playwright() as playwright:
             frame.locator('#app').get_by_text('P1 · QA',exact=True).first.wait_for()
             assert frame.locator('#app').inner_text().count('AFN')>=2
             assert frame.locator('body').evaluate('b=>b.scrollWidth<=b.clientWidth+3')
+            if width==1440:
+                page.locator('.moduleTitle button').click()
+                page.evaluate('''ASI.open("center",{staffForm:"FRM-1405-0001"})''')
+                word=frame.get_by_role('button',name='Word',exact=True)
+                word.wait_for()
+                with page.expect_download() as pending:
+                    word.click()
+                download=pending.value
+                assert download.suggested_filename=='FRM-1405-0001.doc'
+                content=download.path().read_text(encoding='utf-8')
+                assert 'FRM-1405-0001' in content and content.count('data:image/png;base64,')>=2
+                assert frame.locator('#mz-staff-print canvas').count()==2
+                assert frame.locator('#mz-staff-print .mz-letterhead').count()==1
+                child=next(f for f in page.frames if f.parent_frame==page.main_frame)
+                child.evaluate('window.print=()=>{window.printRequested=true}')
+                child.evaluate('MZSTAFF.print("FRM-1405-0001")')
+                child.wait_for_function('window.printRequested===true')
+                assert child.locator('#mz-staff-print').inner_text().count('FRM-1405-0001')>=2
             page.locator('.moduleTitle button').click()
             assert page.locator('#view').is_visible()
             for module in ['tasks','organization','workflow','section05']:

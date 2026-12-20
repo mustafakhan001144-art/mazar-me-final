@@ -50,7 +50,7 @@ function uiImportPage_(ctx,input) {
  const width=sh.getLastColumn(),last=sh.getLastRow();
  check_(width>0&&width<=64&&mapping.keyColumn<=width,'size','منبع خالی است یا بیش از ۶۴ ستون دارد.');
  const headers=sh.getRange(mapping.header,1,1,width).getDisplayValues()[0];
- check_(headers.some(Boolean),'schema','سطر عنوان خالی است.');
+ check_(String(headers[mapping.keyColumn-1]||'').trim(),'schema','عنوان ستون شناسه خالی است.');
  const start=mapping.header+1+offset,count=Math.max(0,Math.min(25,last-start+1));
  const values=count?sh.getRange(start,1,count,width).getDisplayValues():[];
  check_(last>mapping.header&&last<=50001,'size','تعداد ردیف‌های منبع معتبر نیست.');
@@ -72,12 +72,11 @@ function uiImportPage_(ctx,input) {
   if(!cells.some(v=>String(v).trim()))return [];
   const row=start+i,key=mapping.keyColumn?String(cells[mapping.keyColumn-1]||'').trim():String(row);
   check_(key&&key.length<=200&&!seen.has(key),'schema','شناسه منبع خالی یا تکراری است.');seen.add(key);
-  check_(JSON.stringify(cells).length<=32000,'size','حجم یک ردیف منبع بیش از حد است.');
+  check_(JSON.stringify({headers,cells}).length<=32000,'size','حجم یک ردیف منبع بیش از حد است.');
   const hash=digest_(canonical_({headers,cells}));
-  const prior=priorRows.has(key)?[priorRows.get(key)]:[];
-  const match=prior[0]?.snapshot.departmentSource;
-  const conflict=!!match&&(prior.length!==1||match.unit!==mapping.unit||match.hash!==hash||prior[0].state==='deleted');
-  return [{row,key,cells,hash,conflict,existing:prior[0]?.id||''}];
+  const prior=priorRows.get(key);
+  const conflict=!!prior&&(prior.snapshot.departmentSource.hash!==hash||prior.state==='deleted');
+  return [{row,key,cells,hash,conflict,existing:prior?.id||''}];
  });
  const token=digest_(canonical_({mapping,offset,headers,rows:rows.map(({row,key,cells,hash})=>({row,key,cells,hash}))}));
  return {mapping,offset,headers,rows,token,missing,total:last-mapping.header,next:start+count<=last?offset+count:null,

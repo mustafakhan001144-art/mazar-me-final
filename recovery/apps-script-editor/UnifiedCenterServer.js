@@ -61,7 +61,6 @@ function ucCanRead_(ctx, kind, row) {
   // types are safe reference data required for drop-downs and filters.
   if (kind === 'users') return ctx.user.role === 'admin';
   if (kind === 'units' || kind === 'catalog') return true;
-  if (ctx.user.role === 'leadership') return readable_(ctx.db,ctx.user,kind,row);
   return readable_(ctx.db, ctx.user, kind, row);
 }
 
@@ -472,9 +471,9 @@ function unifiedCenterDossier(kind, id) {
   detail.rev = Number(row.rev || detail.rev || 0);
   if (kind==='receipts' && row.snapshot?.departmentSource) {
     const source=row.snapshot.departmentSource;
-    detail.values=detail.values||[];
+    detail.values=REG_.receipts.fields.map(f=>({label:f.label,value:detail[f.key]??''})).filter(x=>x.value!=='');
     detail.values.push({label:'مرجع دریافت دیجیتال',value:source.code+' · '+source.tab+' · '+source.row});
-    (source.headers||[]).forEach((header,i)=>detail.values.push({label:String(header||('ستون '+(i+1))),value:String(source.cells?.[i]??'')}));
+    if(isManager_(ctx.user))(source.headers||[]).forEach((header,i)=>detail.values.push({label:String(header||('ستون '+(i+1))),value:String(source.cells?.[i]??'')}));
   }
   detail.serial = detail.serial || ucSerial_(row);
   detail.maySubmit = !!(REG_[kind] && REG_[kind].review && ctx.user.role !== 'leadership' &&
@@ -609,11 +608,11 @@ function unityCoverage_(ctx) {
     'requests','receipts','tasks','checks','plans','activities','meetings','decisions','complaints','reports'];
   const visible = {};
   kinds.forEach(k => {
-    visible[k] = (ctx.db[k] || []).filter(r => readable_(ctx.db,ctx.user,k,r) && r.state !== 'draft');
+    visible[k] = unityVisible_(ctx,k);
   });
   const counts = kinds.map(k => ({kind:k,label:REG_[k].label,total:visible[k].length}));
   const number = v => v === '' || v == null || typeof v === 'boolean' || !Number.isFinite(Number(v)) ? null : Number(v);
-  const projects = visible.projects;
+  const projects = visible.projects.map(r=>({...r,spent:r.snapshot?.metrics?.spent??r.spent}));
   const finance = projects.filter(r => number(r.budget)>0 && number(r.spent)!==null && number(r.spent)>=0);
   const budget = finance.reduce((s,r)=>s+number(r.budget),0);
   const spent = finance.reduce((s,r)=>s+number(r.spent),0);
@@ -626,7 +625,7 @@ function unityCoverage_(ctx) {
     const linked = visible[kind].filter(r=>r[field]);
     return {label:REG_[kind].label,total:visible[kind].length,linked:linked.filter(r=>ids.has(String(r[field]))).length};
   });
-  const result = {counts,relationships,finance:{budget,spent,coverage:finance.length,total:projects.length,
+  const result = {counts,relationships,finance:{budget:finance.length?budget:null,spent:finance.length?spent:null,coverage:finance.length,total:projects.length,
     rate:budget?100*spent/budget:null},progress:{coverage:progress.length,total:projects.length,
     variance:progress.length?progress.reduce((s,r)=>s+number(r.verified)-number(r.planned),0)/progress.length:null},
     scope:ctx.user.role, sources:null};

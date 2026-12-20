@@ -79,6 +79,7 @@ const ASI=window.ASI=(()=>{
    if(q.section05==='1')return open('section05',q);
    if(q.workflow==='1'||q.view==='workflow'||q.checklist)return open('workflow',q);
    if(q.open||q.kind||q.staffForm)return open('center',q);
+   if(q.unified==='1')return open('center',{tool:'registers'});
    go('home')
  }
  function controls(p,u){
@@ -86,13 +87,13 @@ const ASI=window.ASI=(()=>{
    const link=(text,name,params={})=>{html+='<button type="button" onclick="ASI.open(\''+name+'\','+JSON.stringify(params).replaceAll('"','&quot;')+')">'+text+'</button>'};
    if(['units','districts'].includes(p)&&['admin','expert'].includes(u.role))link(tr('دوسیه ادارات','د ادارو دوسیې','Department dossiers'),'center',{tool:'evaluation',index:2});
    if(['tree','units','people','performance'].includes(p))link(titles.organization,'organization',{tab:p});
-   if(p==='districts'&&['admin','expert'].includes(u.role))link('منابع و جواب نواحی','center',{tool:'sources'});
-   if(p==='map'||p==='districts')link('لایه‌ها و ثبت GIS','center',{tool:'gis'});
-   if(p==='forms'||p==='daily')link('فورم ساحوی','workflow',{tab:'field'});
-   if(p==='reports'){link('پوشش معلومات','center',{tool:'coverage'});link('گزارش‌ها','center',{kind:'reports'})}
-   if(p==='admin'&&u.role==='admin'){link('ویرایش ثبت‌ها','center',{tool:'registers'});link('کاربران و صلاحیت‌ها','center',{tool:'admin'});link('منابع و تطبیق','center',{tool:'sources'});link('مدیریت دفتر','center',{tool:'office'})}
+   if(p==='districts'&&['admin','expert'].includes(u.role))link(tr('منابع و جواب نواحی','سرچینې او ځوابونه','District sources and responses'),'center',{tool:'sources'});
+   if(p==='map'||p==='districts')link(tr('لایه‌ها و ثبت GIS','د GIS طبقې او ثبت','GIS layers and records'),'center',{tool:'gis'});
+   if(p==='forms'||p==='daily')link(tr('فورم ساحوی','ساحوي فورمه','Field form'),'workflow',{tab:'field'});
+   if(p==='reports'){link(tr('پوشش معلومات','د معلوماتو پوښښ','Data coverage'),'center',{tool:'coverage'});link(tr('گزارش‌ها','راپورونه','Reports'),'center',{kind:'reports'})}
+   if(p==='admin'&&u.role==='admin'){link(tr('ویرایش ثبت‌ها','د ثبتونو سمون','Edit records'),'center',{tool:'registers'});link(tr('کاربران و صلاحیت‌ها','کاروونکي او واکونه','Users and permissions'),'center',{tool:'admin'});link(tr('منابع و تطبیق','سرچینې او پرتله','Source matching'),'center',{tool:'sources'});link(tr('مدیریت دفتر','د دفتر اداره','Office management'),'center',{tool:'office'})}
    if(['home','daily','command'].includes(p))link(titles.tasks,'tasks');
-   if(p==='home')link('ثبت‌ها','center',{tool:'registers'});
+   if(p==='home')link(tr('ثبت‌ها','ثبتونه','Registers'),'center',{tool:'registers'});
    if(['home','reports','more','letters','documents'].includes(p)&&!window.MZStaffSession)link(titles.section05,'section05');
    if(u.signOut)html+='<button onclick="delegate(\'signout\')">خروج</button>';
    return html?'<div class="flex wrap operational">'+html+'</div>':''
@@ -115,13 +116,19 @@ const ASI=window.ASI=(()=>{
      section(tr('کمبود ارقام','نیمګړې شمېرې','Incomplete figures'),x.projects.filter(r=>r.missing),'projects')+
      section(tr('اصلاحات معوق','ځنډېدلي اصلاحات','Overdue corrective tasks'),x.overdue)+
      section(tr('پلان ۱۴۰۵','د ۱۴۰۵ پلان','1405 plans'),x.plans)+
+     section(tr('فعالیت‌های پلان','د پلان فعالیتونه','Plan activities'),x.activities)+
      section(tr('فعالیت‌های تأییدشده','تایید شوي فعالیتونه','Verified activities')+' / '+x.activities.length,x.activities.filter(a=>['verified','archived'].includes(a.state)))+
      section(tr('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports'),x.reports)+'</section>'
  }
  function extra(p,d,z){
    zone=z;
-   if(d&&['home','command','reports'].includes(p))return summary(d);
-   if(p==='districts'&&d?.districtBoard)return '<section class="card"><h2>دوسیه‌های نواحی</h2><div class="grid folders">'+d.districtBoard.rows.map((r,i)=>'<button onclick="ASI.district('+(i+1)+')">'+escText(r.name)+' · '+escText(r.quality)+'</button>').join('')+'</div></section>';
+   if(d&&['home','command','reports','admin'].includes(p)){
+     const a=d.alerts;
+     const alert=a&&(a.pending||a.failures)?'<button class="panelrow" onclick="ASI.open(\'center\',{tool:\'sources\'})">UNITY SENTINEL · '+
+       tr('در انتظار بررسی','کتنې ته منتظر','Pending')+' '+a.pending+' · Δ '+a.gaps+' · '+tr('خطا','تېروتنه','Failed')+' '+a.failures+'</button>':'';
+     return alert+(p==='admin'?'':summary(d));
+   }
+   if(p==='districts'&&d?.districtBoard)return '<section class="card"><h2>'+tr('دوسیه‌های نواحی','د ناحیو دوسیې','District dossiers')+'</h2><div class="grid folders">'+d.districtBoard.rows.map((r,i)=>'<button onclick="ASI.district('+(i+1)+')">'+escText(r.name)+' · '+escText(r.quality)+'</button>').join('')+'</div></section>';
    return ''
  }
  function escText(v){const s=document.createElement('span');s.textContent=v??'—';return s.innerHTML}
@@ -174,7 +181,7 @@ const ASI=window.ASI=(()=>{
      const live=result.value,admin=live.admin,readOnly=live.account.role==='leadership';
      profile={...live.account,admin,live,readOnly,signOut:!!window.MZStaffSession,organization:true,allowedEval:[0,1,2,3,4,5,6,7].filter(i=>admin||(!readOnly&&![4,6].includes(i)))};
      launch(q.en==='1'?'en':q.lang||live.prefs?.lang||'fa');
-     if(q.taskCenter||q.organization||q.workflow||q.section05||q.open||q.kind||q.staffForm||q.checklist||['tasks','workflow','organization'].includes(q.view))route(q);
+     if(q.unified||q.taskCenter||q.organization||q.workflow||q.section05||q.open||q.kind||q.staffForm||q.checklist||['tasks','workflow','organization'].includes(q.view))route(q);
      else remember(true);
      google.script.history?.setChangeHandler?.(e=>{
        const s=e.state;if(!s||!leave(s.page,s.zone,false))return;

@@ -40,6 +40,7 @@ function asiPanel(){
  return e('section',{class:'panel'},e('div',{class:'module-grid'},S.boot.groups.map(g=>button(g.label,()=>{S.view='group';S.group=g.id;render()}))))
 }
 async function asiCenter(q){
+ if(document.readyState==="loading")await new Promise(resolve=>document.addEventListener("DOMContentLoaded",resolve,{once:true}));
  const kind=q.kind||q.open,id=q.id||q.record;
  if(kind&&formOf(kind)){
    S.group=S.boot.groups.find(g=>g.kinds.includes(kind))?.id;

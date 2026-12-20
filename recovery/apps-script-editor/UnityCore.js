@@ -205,7 +205,7 @@ function unGraph_(ctx,records){
     const corr=r.snapshot?.orgCorrection||{};
     if(byKpi.has(corr.indicatorId||corr.indicator))add(o.keys,corr.indicatorId||corr.indicator);
     attach(o,corr.evaluationId||corr.evaluation);
-    const lat=r.latitude??r.snapshot?.latitude,lng=r.longitude??r.snapshot?.longitude;
+    const lat=r.latitude??r.snapshot?.metrics?.latitude??r.snapshot?.latitude,lng=r.longitude??r.snapshot?.metrics?.longitude??r.snapshot?.longitude;
     if(unTxt_(lat)&&unTxt_(lng)){
       const g=unGeo_({type:'Point',coordinates:[Number(lng),Number(lat)]});if(g)o.layers.push(g);
     }
@@ -380,6 +380,12 @@ function unFetch_(ctx,q){
   const result={...g,at:ctx.at,today:ctx.today,roles:registered,admin:ctx.admin,account:{id:ctx.user.id,name:ctx.user.name,email:ctx.user.email,role:ctx.user.role,unit:ctx.user.unit||''},
     records:[...records.values()].map(x=>x.out),prefs,prefRev:unSha_(JSON.stringify(latest))};
   if(internal_(ctx.user))result.executive=unityExecutive_(ctx);
+  if(ctx.admin){
+    const pending=ctx.events.filter(e=>e.op==='observations').flatMap(e=>e.items)
+      .filter(i=>!ctx.byRecord.has(unKey_('observation',i.key)));
+    result.alerts={pending:pending.length,gaps:pending.filter(i=>i.priceGap||i.progressGap||!i.matched).length,
+      failures:unityJobs_(ctx).filter(j=>j.enabled&&j.error).length};
+  }
   if(ctx.user.role==='leadership')result.approved=unityVisible_(ctx,'reports').map(r=>({id:r.id,title:r.name,from:r.from,to:r.to}));
   if(internal_(ctx.user))result.districtBoard=unityDistrictData_(ctx,records);
   if(!ctx.admin)delete result.quality;
