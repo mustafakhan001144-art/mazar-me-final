@@ -56,6 +56,17 @@ function uiImportPage_(ctx,input) {
  check_(last>mapping.header&&last<=50001,'size','تعداد ردیف‌های منبع معتبر نیست.');
  const keys=sh.getRange(mapping.header+1,mapping.keyColumn,last-mapping.header,1).getDisplayValues().map(r=>String(r[0]).trim()).filter(Boolean);
  check_(keys.length===new Set(keys).size,'conflict','شناسه در صفحه دیگر تکرار شده است.');
+ const priorRows=new Map();
+ for(const r of ctx.db.receipts){
+   const s=r.snapshot?.departmentSource;
+   if(!s||s.sheetId!==mapping.sheetId||s.tab!==mapping.tab)continue;
+   check_(s.unit===mapping.unit&&s.header===mapping.header&&s.keyColumn===mapping.keyColumn&&r.unit===s.unit,
+     'conflict','ساختار ورق یا ادارۀ منبع تغییر کرده است.');
+   check_(!priorRows.has(s.key),'conflict','شناسه در بانک تکراری است.');
+   priorRows.set(s.key,r);
+ }
+ const present=new Set(keys);
+ const missing=[...priorRows.keys()].filter(k=>!present.has(k)).length;
  const seen=new Set();
  const rows=values.flatMap((cells,i)=>{
   if(!cells.some(v=>String(v).trim()))return [];
@@ -63,29 +74,36 @@ function uiImportPage_(ctx,input) {
   check_(key&&key.length<=200&&!seen.has(key),'schema','شناسه منبع خالی یا تکراری است.');seen.add(key);
   check_(JSON.stringify(cells).length<=32000,'size','حجم یک ردیف منبع بیش از حد است.');
   const hash=digest_(canonical_({headers,cells}));
-  const prior=ctx.db.receipts.filter(r=>{const s=r.snapshot?.departmentSource;return s&&s.sheetId===mapping.sheetId&&s.tab===mapping.tab&&s.key===key;});
+  const prior=priorRows.has(key)?[priorRows.get(key)]:[];
   const match=prior[0]?.snapshot.departmentSource;
   const conflict=!!match&&(prior.length!==1||match.unit!==mapping.unit||match.hash!==hash||prior[0].state==='deleted');
   return [{row,key,cells,hash,conflict,existing:prior[0]?.id||''}];
  });
  const token=digest_(canonical_({mapping,offset,headers,rows:rows.map(({row,key,cells,hash})=>({row,key,cells,hash}))}));
- return {mapping,offset,headers,rows,token,next:start+count<=last?offset+count:null,
+ return {mapping,offset,headers,rows,token,missing,total:last-mapping.header,next:start+count<=last?offset+count:null,
    notice:'این معلومات گزارش اداره است؛ تأیید عملکرد پس از راستی‌آزمایی انجام می‌شود.'};
 }
 function unityImportPreview(input) {
  const ctx=uiImportContext_(),p=uiImportPage_(ctx,input||{});
  const {sheetId,...mapping}=p.mapping;
- return {...p,mapping,canCommit:uiCanCommit_(ctx,mapping)&&!p.rows.some(x=>x.conflict)};
+ return {...p,mapping,canCommit:!p.missing&&uiCanCommit_(ctx,mapping)&&!p.rows.some(x=>x.conflict)};
 }
 function uiCanCommit_(ctx,mapping){
  const props=PropertiesService.getScriptProperties();
- return !!mapping.linked&&ctx.config.mode==='demo'&&props.getProperty('UNITY_STAGE_BOOK')===ctx.config.book&&
-   ctx.config.book!=='1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI'&&props.getProperty('UNITY_IMPORT_ENABLED')==='yes';
+ const live=ctx.config.book==='1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI';
+ return !!mapping.linked&&props.getProperty('UNITY_IMPORT_ENABLED')==='yes'&&
+   (ctx.config.mode==='demo'&&!live&&props.getProperty('UNITY_STAGE_BOOK')===ctx.config.book||
+    ctx.config.mode==='live'&&live&&props.getProperty('UNITY_ACCEPTED_IMPORT_BOOK')===ctx.config.book);
 }
 function unityImportCommit(input) {
  return locked_(()=>{
   const ctx=uiImportContext_(),p=uiImportPage_(ctx,input||{});
-  check_(uiCanCommit_(ctx,p.mapping),'access','فقط در بانک آزمایشی با شناسه تأییدشده مجاز است.');
+  return unityImportPageCommit_(ctx,p,{token:input.token});
+ });
+}
+function unityImportPageCommit_(ctx,p,input) {
+  check_(uiCanCommit_(ctx,p.mapping),'access','ثبت منبع در این بانک فعال نیست.');
+  check_(!p.missing,'conflict','ردیف‌هایی از منبع حذف شده است.');
   check_(!p.rows.some(x=>x.conflict),'conflict','منبع با سابقه قبلی تفاوت دارد؛ بررسی مدیر ضروری است.');
   check_(input.token===p.token,'conflict','معلومات منبع تغییر کرده است؛ پیش‌نمایش را تازه کنید.');
   const changes=[],created=[],skipped=[];
@@ -102,7 +120,11 @@ function unityImportCommit(input) {
    created.push(result.row.id);
   }
   // Explicit atomic path: no sequential SpreadsheetApp fallback for imported batches.
-  if(changes.length)Sheets.Spreadsheets.batchUpdate({requests:batchRequests_(ctx.config,ctx.indexes,changes)},ctx.config.book);
-  return {created,skipped,next:p.next,receivedAt:ctx.now.now};
- });
+  const result={created,skipped,next:p.next,receivedAt:ctx.now.now};
+  if(changes.length||input.job){
+    const requests=batchRequests_(ctx.config,ctx.indexes,changes);
+    unityLog_(ctx,'sync','syncPage',input.job||unityJobId_(p.mapping),
+      {created:created.length,skipped:skipped.length,next:p.next,total:p.total,offset:p.offset,automatic:!!input.job},requests);
+  }
+  return result;
 }

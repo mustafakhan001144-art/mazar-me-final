@@ -23,6 +23,11 @@ const ASI=window.ASI=(()=>{
    const b=document.createElement('button');b.id='asiTheme';b.className='iconbtn';b.title='حالت تاریک یا روشن';
    b.ariaLabel=b.title;b.onclick=()=>theme(doc.dataset.mzTheme==='dark'?'light':'dark');
    by('bar').querySelector('.language')?.before(b);theme(doc.dataset.mzTheme);
+   titles.tasks=tr('مرکز وظایف','د دندو مرکز','Task center');
+   titles.center=tr('ثبت و پیگیری','ثبت او تعقیب','Records and follow-up');
+   titles.workflow=tr('گردش‌کار','کاري بهیر','Workflow');
+   titles.organization=tr('تشکیلات','تشکیلات','Organization');
+   titles.section05=tr('مکاتیب و اسناد','لیکونه او اسناد','Letters and documents');
    const menu=by('menu'),task=document.createElement('button');
    task.textContent=titles.tasks;task.dataset.route='tasks';task.onclick=()=>open('tasks');menu.prepend(task);
    if(active?.name==='tasks')task.className='current';
@@ -50,7 +55,7 @@ const ASI=window.ASI=(()=>{
    by('view').hidden=true;slot.hidden=false;document.body.classList.add('in-module');
    const bar=document.createElement('div');bar.className='spread moduleTitle';
    const label=document.createElement('strong');label.textContent=titles[name];
-   const back=document.createElement('button');back.textContent='بازگشت';back.onclick=()=>{if(leave()){render();loadLive()}};
+   const back=document.createElement('button');back.textContent=tr('بازگشت','شاته','Back');back.onclick=()=>{if(leave()){render();loadLive()}};
    bar.append(label,back);const status=document.createElement('div');status.role='status';status.textContent='در حال دریافت معلومات…';
    slot.append(bar,status);
    try{
@@ -79,6 +84,7 @@ const ASI=window.ASI=(()=>{
  function controls(p,u){
    let html='';
    const link=(text,name,params={})=>{html+='<button type="button" onclick="ASI.open(\''+name+'\','+JSON.stringify(params).replaceAll('"','&quot;')+')">'+text+'</button>'};
+   if(['units','districts'].includes(p)&&['admin','expert'].includes(u.role))link(tr('دوسیه ادارات','د ادارو دوسیې','Department dossiers'),'center',{tool:'evaluation',index:2});
    if(['tree','units','people','performance'].includes(p))link(titles.organization,'organization',{tab:p});
    if(p==='districts'&&['admin','expert'].includes(u.role))link('منابع و جواب نواحی','center',{tool:'sources'});
    if(p==='map'||p==='districts')link('لایه‌ها و ثبت GIS','center',{tool:'gis'});
@@ -91,8 +97,30 @@ const ASI=window.ASI=(()=>{
    if(u.signOut)html+='<button onclick="delegate(\'signout\')">خروج</button>';
    return html?'<div class="flex wrap operational">'+html+'</div>':''
  }
+ const tr=(fa,ps,en)=>({fa,ps,en}[localeKey]||fa);
+ function summary(d){
+   const x=d.executive;
+   const section=(title,rows,kind='')=>{
+     const buttons=rows.map(r=>{
+       const q=JSON.stringify({kind:kind||r.kind,id:r.id}).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll("'",'&#39;');
+       return '<button onclick=\'ASI.open("center",'+q+')\'>'+escText([r.title||r.name,r.due,r.state].filter(Boolean).join(' · '))+'</button>'
+     });
+     return '<details class="panelrow"><summary>'+title+' · '+rows.length+'</summary><div class="grid folders">'+buttons.join('')+'</div></details>'
+   };
+   if(d.approved)return '<section class="card">'+section(tr('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports'),d.approved,'reports')+'</section>';
+   if(!x)return '';
+   return '<section class="card">'+section(tr('دوسیه پروژه‌ها','د پروژو دوسیې','Project dossiers'),x.projects,'projects')+
+     section(tr('پیش‌نویس پروژه‌ها','د پروژو مسودې','Project drafts'),x.drafts)+
+     section(tr('پروژه‌های دارای خطر','له خطر سره پروژې','Projects with risk indicators'),x.projects.filter(r=>r.score),'projects')+
+     section(tr('کمبود ارقام','نیمګړې شمېرې','Incomplete figures'),x.projects.filter(r=>r.missing),'projects')+
+     section(tr('اصلاحات معوق','ځنډېدلي اصلاحات','Overdue corrective tasks'),x.overdue)+
+     section(tr('پلان ۱۴۰۵','د ۱۴۰۵ پلان','1405 plans'),x.plans)+
+     section(tr('فعالیت‌های تأییدشده','تایید شوي فعالیتونه','Verified activities')+' / '+x.activities.length,x.activities.filter(a=>['verified','archived'].includes(a.state)))+
+     section(tr('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports'),x.reports)+'</section>'
+ }
  function extra(p,d,z){
    zone=z;
+   if(d&&['home','command','reports'].includes(p))return summary(d);
    if(p==='districts'&&d?.districtBoard)return '<section class="card"><h2>دوسیه‌های نواحی</h2><div class="grid folders">'+d.districtBoard.rows.map((r,i)=>'<button onclick="ASI.district('+(i+1)+')">'+escText(r.name)+' · '+escText(r.quality)+'</button>').join('')+'</div></section>';
    return ''
  }
@@ -103,7 +131,7 @@ const ASI=window.ASI=(()=>{
    let body='<p>'+escText(r.quality)+' · '+escText(r.source||'منبع در دسترس نیست')+' · '+escText(r.responseId)+'</p>';
    body+=d.districtBoard.statistics.map(m=>'<div class="spread panelrow"><span>'+escText(m.label)+'</span><strong>'+escText(r.values[m.field])+'</strong></div>').join('');
    body+='<p>'+escText(r.remarks)+'</p><button onclick="openRows({z:\'N'+r.key+'\'})">ثبت‌های مرتبط</button> <button onclick="go(\'map\','+i+')">نقشه</button>';
-   if(r.historical)body+='<details><summary>استعلام ۸۲۴ · گزارش تاریخی، ردیف '+Number(r.historical.row)+'</summary>'+d.districtBoard.statistics.map((m,j)=>'<div class="spread panelrow">'+escText(m.label)+'<strong>'+escText(r.historical.raw[j])+'</strong></div>').join('')+'</details>';
+   if(r.historical)body+='<details><summary>استعلام ۸۲۴ · گزارش تاریخی، ردیف '+Number(r.historical.row)+'</summary>'+d.districtBoard.statistics.map((m,j)=>'<div class="spread panelrow">'+escText(m.label)+'<strong>'+escText(r.historical.raw[j])+' · Δ '+escText(r.change?.[m.field])+'</strong></div>').join('')+'</details>';
    show(escText(r.name),body)
  }
  async function receive(c,{action:a,value:v,state}){

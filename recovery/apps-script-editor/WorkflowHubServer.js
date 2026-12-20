@@ -920,12 +920,11 @@ function mazarProjectHistory(projectId) {
 }
 
 function mzProjectHistoryRows_(db, user, projectId) {
-  const canRead = (kind, row) => readable_(db, user, kind, row);
+  const canRead = (kind, row) => !['draft','deleted'].includes(row.state) && readable_(db, user, kind, row);
   const visits = (db.inspections || []).filter(row => row.project === projectId && canRead('inspections', row));
   const visitIds = new Set(visits.map(row => row.id));
   const findings = (db.findings || []).filter(row =>
-    (row.snapshot?.entry?.project || row.project) === projectId ||
-    (!(row.snapshot?.entry?.project || row.project) && visitIds.has(row.inspection))
+    (!row.inspection||visitIds.has(row.inspection)) && projectOf_(db,'findings',row)===projectId
   ).filter(row => canRead('findings', row));
   const findingIds = new Set(findings.map(row => row.id));
   const tasks = (db.tasks || []).filter(row => (

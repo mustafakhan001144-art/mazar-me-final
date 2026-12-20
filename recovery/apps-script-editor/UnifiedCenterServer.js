@@ -56,12 +56,12 @@ function ucTerminal_(row) {
 }
 
 function ucCanRead_(ctx, kind, row) {
-  if (!row) return false;
+  if (!row || row.state==='deleted') return false;
   // Accounts are never exposed through the executive view.  Units and document
   // types are safe reference data required for drop-downs and filters.
   if (kind === 'users') return ctx.user.role === 'admin';
   if (kind === 'units' || kind === 'catalog') return true;
-  if (ctx.user.role === 'leadership') return UC_KINDS_.includes(kind) && row.state !== 'draft';
+  if (ctx.user.role === 'leadership') return readable_(ctx.db,ctx.user,kind,row);
   return readable_(ctx.db, ctx.user, kind, row);
 }
 
@@ -88,6 +88,7 @@ function ucSafeDossier_(ctx, kind, row) {
   }).filter(function(item) { return item.value !== ''; });
   return {
     kind: kind, id: row.id, serial: ucSerial_(row), title: ucTitle_(kind, row), state: row.state,
+    ...(kind==='reports'?{snapshot:rowView_(ctx.db,ctx.user,kind,row,ctx.now.today).snapshot}:{}),
     rev: Number(row.rev || 0),
     unit: ucUnitName_(ctx, row.unit), due: row.due || '', date: row.date || row.issue || '', values: values,
     maySubmit: !!(REG_[kind] && REG_[kind].review && ctx.user.role !== 'leadership' &&
@@ -107,7 +108,7 @@ function ucReferences_(ctx) {
   const kinds = ['units', 'users', 'catalog', 'projects', 'plans', 'meetings', 'letters', 'requests', 'receipts', 'tasks', 'inspections', 'decisions', 'complaints', 'findings'];
   return Object.fromEntries(kinds.map(function(kind) {
     const rows = (ctx.db[kind] || []).filter(function(row) {
-      if (kind === 'users') return ctx.user.role === 'admin' ? row.active === 'yes' : row.active === 'yes' && row.role !== 'leadership';
+      if (kind === 'users') return ctx.user.role === 'leadership' ? false : ctx.user.role === 'admin' ? row.active === 'yes' : row.active === 'yes' && row.role !== 'leadership';
       return ucCanRead_(ctx, kind, row) && row.state !== 'draft';
     }).slice(0, 250).map(function(row) { return ucOption_(ctx, kind, row); });
     return [kind, rows];
@@ -368,7 +369,7 @@ function mzPublicRecordCard(kind, id) {
   check_(allowed.indexOf(kind) >= 0, 'access', 'این نوع ثبت کارت عمومی ندارد.');
   const loaded = readDb_(config.book, [kind, 'units']);
   const row = getRow_(loaded.db, kind, String(id || ''));
-  check_(row, 'missing', 'ثبت پیدا نشد.');
+  check_(row&&!['draft','deleted'].includes(row.state), 'missing', 'ثبت پیدا نشد.');
   const serial = (typeof ucSerial_ === 'function') ? ucSerial_(row) : (row.snapshot && row.snapshot.registry && row.snapshot.registry.serial) || '';
   const title = (typeof ucTitle_ === 'function') ? ucTitle_(kind, row) : (row.name || row.subject || row.id);
   const unitName = (loaded.db.units || []).find(function(u) { return u.id === row.unit; });
@@ -446,14 +447,15 @@ function unifiedCenterQr(kind, id) {
   // Phone camera → small info card; button → login + full overview
   const url = base + sep + 'card=1&kind=' + encodeURIComponent(kind) + '&id=' + encodeURIComponent(row.id);
   const fullUrl = base + sep + 'unified=1&open=' + encodeURIComponent(kind) + '&id=' + encodeURIComponent(row.id);
+  const destination=['projects','inspections','letters','violations','meetings','tasks','findings','decisions'].includes(kind)&&row.state!=='draft'?url:fullUrl;
   return {
     serial: serial || row.id,
     kind: kind,
     id: row.id,
     title: ucTitle_(kind, row),
-    url: url,
+    url: destination,
     fullUrl: fullUrl,
-    qr: fieldFormQr_(url)
+    qr: fieldFormQr_(destination)
   };
 }
 
@@ -465,6 +467,8 @@ function unifiedCenterDossier(kind, id) {
   check_(ucCanRead_(ctx, kind, row), 'access', 'به این ثبت دسترسی ندارید.');
   if (ctx.user.role === 'leadership') return ucSafeDossier_(ctx, kind, row);
   const detail = rowView_(ctx.db, ctx.user, kind, row, ctx.now.today);
+  if(kind==='letters'&&row.direction==='outgoing'&&internal_(ctx.user))detail.caseHistory=unityCase_(ctx,row);
+  if(kind==='projects'&&internal_(ctx.user))detail.intelligence=unityPortfolio_(ctx,row.id)[0]||null;
   detail.rev = Number(row.rev || detail.rev || 0);
   if (kind==='receipts' && row.snapshot?.departmentSource) {
     const source=row.snapshot.departmentSource;
@@ -527,7 +531,7 @@ function unifiedCenterAction(command) {
       });
       return execute_(ctx.config, {
         action: 'save', kind: command.kind, id: row.id, rev: Number(command.rev), data: data,
-        intent: 'submit', nonce: String(command.nonce || '').slice(0, 90), files: []
+        intent: 'submit', forceReview: true, nonce: String(command.nonce || '').slice(0, 90), files: []
       });
     }
     return execute_(ctx.config, {
@@ -655,4 +659,12 @@ function unityAttachCoverage_(dashboard,ctx){
   try { dashboard.unityCoverage=unityCoverage_(ctx); }
   catch(err){ dashboard.unityCoverage={unavailable:true}; }
   return dashboard;
+}
+
+function unityConfirmDispatch(input){
+  mzRequireAdmin_();
+  const {id,rev,date,reference,method,due}=input||{};
+  const result=rpc({action:'recordDispatch',id,rev,date,reference,method,due});
+  check_(result.ok,result.code,result.message);
+  return result.data;
 }

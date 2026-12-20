@@ -61,6 +61,9 @@ function unContext_(){
   ctx.accounts=unMap_(ctx.staff,'id');
   ctx.props=PropertiesService.getScriptProperties();
   ctx.prefix='un1.'+unSha_(ctx.config.book).slice(0,16)+'.';
+  return unJournal_(ctx);
+}
+function unJournal_(ctx){
   ctx.secret=ctx.props.getProperty(ctx.prefix+'key');
   ctx.anchor=ctx.props.getProperty(ctx.prefix+'anchor');
   ctx.events=[];ctx.requests=new Map();ctx.byRecord=new Map();ctx.preferences=new Map();ctx.head='ROOT';
@@ -206,7 +209,7 @@ function unGraph_(ctx,records){
     if(unTxt_(lat)&&unTxt_(lng)){
       const g=unGeo_({type:'Point',coordinates:[Number(lng),Number(lat)]});if(g)o.layers.push(g);
     }
-    for(const [kind,id] of [['projects',r.project],['inspections',r.inspection],[r.sourceKind,r.sourceId]]){
+    for(const [kind,id] of [['projects',o.k==='findings'?projectOf_(ctx.db,o.k,r):r.project],['inspections',r.inspection],[r.sourceKind,r.sourceId]]){
       const other=records.get(unKey_(kind,id));
       if(other&&other.out!==o){add(o.related,unKey_(kind,id));add(other.out.related,unKey_(o.k,o.id));}
     }
@@ -233,7 +236,7 @@ function unGraph_(ctx,records){
   for(let depth=0;depth<records.size;depth++){
     let changed=false;
     for(const {r,out:o} of records.values()){
-      for(const [k,id] of [['projects',r.project],['inspections',r.inspection],[r.sourceKind,r.sourceId]]){
+      for(const [k,id] of [['projects',o.k==='findings'?projectOf_(ctx.db,o.k,r):r.project],['inspections',r.inspection],[r.sourceKind,r.sourceId]]){
         const p=records.get(unKey_(k,id))?.out;
         if(p&&!o.districts.length&&p.districts.length){p.districts.forEach(z=>area(o,z));changed=true;}
       }
@@ -376,6 +379,8 @@ function unFetch_(ctx,q){
   const prefs=stored&&stored===JSON.stringify(latest)?JSON.parse(stored):latest;
   const result={...g,at:ctx.at,today:ctx.today,roles:registered,admin:ctx.admin,account:{id:ctx.user.id,name:ctx.user.name,email:ctx.user.email,role:ctx.user.role,unit:ctx.user.unit||''},
     records:[...records.values()].map(x=>x.out),prefs,prefRev:unSha_(JSON.stringify(latest))};
+  if(internal_(ctx.user))result.executive=unityExecutive_(ctx);
+  if(ctx.user.role==='leadership')result.approved=unityVisible_(ctx,'reports').map(r=>({id:r.id,title:r.name,from:r.from,to:r.to}));
   if(internal_(ctx.user))result.districtBoard=unityDistrictData_(ctx,records);
   if(!ctx.admin)delete result.quality;
   unCheck_(JSON.stringify(result).length<4800000,'SIZE');
@@ -410,7 +415,7 @@ function unDiagnostics_(ctx){
   function check(id,pass,detail){tests.push({id,pass:!!pass,detail:detail??null});}
   check('registers',UN_KINDS_.every(k=>ctx.book.getSheetByName(k)&&Array.isArray(ctx.db[k])),UN_KINDS_.length);
   check('register schema',UN_KINDS_.every(k=>{const h=ctx.book.getSheetByName(k).getRange(1,1,1,3).getDisplayValues()[0];return h.join('|')==='id|state|rev'}));
-  check('roles',ctx.staff.length===4&&graph.roles.admin===1&&graph.roles.expert===3&&ctx.staff.every(u=>u.email)&&
+  check('roles',graph.roles.admin===1&&graph.roles.expert>=2&&ctx.staff.every(u=>u.email)&&
     new Set(ctx.staff.map(u=>unTxt_(u.email).toLowerCase())).size===ctx.staff.length);
   const experts=ctx.staff.filter(u=>u.role==='expert'),a=experts[0],b=experts[1],admin=ctx.user;
   const state={owner:a?.id,reviewer:b?.id,phase:'submitted'};

@@ -8,7 +8,7 @@ var MAZAR_BOOK_ID_ = '1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI';
 
 function mazarBook_() {
   var config = config_();
-  check_(config.mode === 'demo' ? !!config.book && config.book !== MAZAR_BOOK_ID_ : config.book === MAZAR_BOOK_ID_, 'setup', 'شناسه بانک عملیاتی با تنظیمات سیستم مطابقت ندارد.');
+  check_(config.mode === 'demo' ? !!config.book && config.book !== MAZAR_BOOK_ID_ : (config.book === MAZAR_BOOK_ID_ || config.p.MZ_RESTORED_BOOK === config.book), 'setup', 'شناسه بانک عملیاتی با تنظیمات سیستم مطابقت ندارد.');
   return SpreadsheetApp.openById(config.book);
 }
 

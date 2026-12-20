@@ -65,7 +65,8 @@ function unityDistrictData_(ctx,records){
     Object.values(values).includes(null)||stated!=='جواب ثبت شده'?'ناقص':verified?'تأیید شده':'گزارش شده';
   const counts={};
   ['projects','inspections','findings','violations','letters','tasks'].forEach(kind=>counts[kind]=records?[...records.values()].filter(({out})=>out.k===kind&&out.districts.includes('N'+key)).length:(ctx.db[kind]||[]).filter(row=>unityDistrictMatches_(ctx,key,kind,row)).length);
-  return {key,quality,name:unit?.name||'ناحیه '+(i+1),mapped:!!unit,source:r.Source||'',responseId:r.Response_ID||'',version:r.Version||'',status:stated||'وضعیت تثبیت نشده',issue:r.Issue_Date||'',received:r.Received_Date||'',remarks:r.Remarks||'',values,historical,counts,evidence:!!r.Evidence_ID};
+  const change=Object.fromEntries(UNITY_DISTRICT_FIELDS_.map(([field],j)=>[field,unityDelta_(values[field],unityDistrictNumber_(historical?.raw[j]))]));
+  return {key,quality,change,name:unit?.name||'ناحیه '+(i+1),mapped:!!unit,source:r.Source||'',responseId:r.Response_ID||'',version:r.Version||'',status:stated||'وضعیت تثبیت نشده',issue:r.Issue_Date||'',received:r.Received_Date||'',remarks:r.Remarks||'',values,historical,counts,evidence:!!r.Evidence_ID};
  });
  return {ready:!!sheet,rows,statistics:unityDistrictStatistics_(rows.map(r=>r.values)),reported:rows.filter(r=>r.status==='جواب ثبت شده').length,source:UNITY824_SOURCE_.source};
 }
@@ -116,6 +117,13 @@ function unitySourceManifest_(ctx) {
    else manifest.push({code,name,sheetId,unit,type:'sheet',status:'منبع مرکزی',response:false});
  }
  check_(manifest.every(x=>!x.sheetId||codes.has(x.code)),'conflict','منبع در بانک مرکزی ثبت نیست.');
+ const book1=ctx.props.getProperty('UNITY_BOOK1');
+ if(book1){
+   const {sheetId,unit}=JSON.parse(book1);
+   check_(/^[\w-]{20,}$/.test(sheetId)&&!ids.has(sheetId)&&sheetId!==ctx.config.book&&
+     ctx.db.units.some(u=>u.id===unit&&u.active!=='no'&&u.state!=='deleted'),'conflict','تنظیم Book1 معتبر نیست.');
+   manifest.push({code:'BOOK1',name:'Book1',sheetId,unit,type:'sheet',status:'Book1',response:false});
+ }
  return manifest;
 }
 function unitySourceList() {

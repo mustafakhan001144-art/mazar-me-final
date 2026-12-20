@@ -852,7 +852,12 @@ function mazarGISRelatedRecords(kind, id) {
     const register = pair[0];
     (ctx.db[register] || []).forEach(function(row) {
       if (!row || !row.id || (typeof ucCanRead_ === 'function' && !ucCanRead_(ctx,register,row))) return;
-      const direct = pair[1].some(key=>String(row[key] || '')===String(id));
+      if(row.state==='draft'||row.state==='deleted')return;
+      const keys=[...new Set(pair[1].map(key=>row[key]).filter(Boolean))];
+      if(register==='findings'&&row.inspection&&!ctx.db.inspections.some(v=>v.id===row.inspection&&v.project===project.id&&ucCanRead_(ctx,'inspections',v)))return;
+      if(register==='findings')keys.push(projectOf_(ctx.db,register,row));
+      if(keys.some(key=>key!==project.id))return;
+      const direct = keys.length>0;
       const source = String(row.sourceKind || '')==='projects' && String(row.sourceId || '')===String(id);
       if (!direct && !source) return;
       const title = (typeof ucTitle_ === 'function' ? ucTitle_(register,row) : row.name || row.subject || row.title || row.id);

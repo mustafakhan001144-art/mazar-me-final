@@ -106,6 +106,9 @@ const REG_ = {
   projects: { label: 'بانک پروژه‌ها', title: 'name', attach: true, fields: [
     req_('name', 'نام پروژه'), unit_(), {...district_(),legacy:true}, req_('location', 'موقعیت'),
     f_('budget', 'بودجۀ منظورشده (AFN)', 'number', {currency:'AFN'}),
+    entry_('paid','مجموع پرداخت قراردادها (AFN)','number',{manager:true}),
+    entry_('boq','مرجع و اقلام بل احجام (BOQ)','long'),
+    entry_('nextVisit','تاریخ بازدید بعدی','date'),
     f_('spent', 'مصارف ثبت‌شده (AFN)', 'number', {currency:'AFN',metadata:true}),
     f_('latitude', 'عرض جغرافیایی (WGS 84)', 'coordinate', {metadata:true,min:-90,max:90}),
     f_('longitude', 'طول جغرافیایی (WGS 84)', 'coordinate', {metadata:true,min:-180,max:180}),
@@ -140,6 +143,9 @@ const REG_ = {
     req_('purpose', 'هدف بازدید'), req_('date', 'تاریخ بازدید', 'date'), req_('location', 'موقعیت'),
     f_('latitude', 'عرض جغرافیایی (WGS 84)', 'coordinate', {metadata:true,min:-90,max:90}),
     f_('longitude', 'طول جغرافیایی (WGS 84)', 'coordinate', {metadata:true,min:-180,max:180}),
+    entry_('measureItem','شرح قلم اندازه‌گیری'),
+    entry_('measured','مقدار اندازه‌گیری شده','number'),
+    entry_('measureUnit','واحد اندازه‌گیری'),
     note_('checklist', 'چک‌لست تکمیل‌شده', true), note_('observations', 'مشاهدات', true),
   ]},
   findings: { label: 'یافته‌ها و اقدامات اصلاحی', title: 'name', review: true, attach: true, fields: [
@@ -191,6 +197,12 @@ const REG_ = {
   ]},
 };
 
+REG_.inspections.fields.push(entry_('sourceReceipt','مرجع معلومات دریافت شده','ref',{ref:'receipts'}));
+REG_.reports.fields.push(entry_('caseLetter','مکتوب اصلی نظارت','ref',{ref:'letters'}));
+REG_.receipts.fields.push(entry_('periodStart','آغاز دوره آمار','date'),entry_('periodEnd','پایان دوره آمار','date'));
+for(const [key,label] of Object.entries({staffCount:'تعداد کارکنان',revenue:'عواید (AFN)',safayi:'صفایی (AFN)',
+  arrears:'باقیات (AFN)',collected:'تحصیلی (AFN)',permits:'جواز ساختمان',illegal:'ساختمان بدون جواز',waste:'زباله جمع‌آوری شده (تن)'}))
+  REG_.receipts.fields.push(entry_(key,label,'number',{indicator:true}));
 for(const kind of Object.keys(REG_)) REG_[kind].fields.push(entry_('remarks','ملاحظات','long'));
 
 const SYS_ = {
@@ -796,6 +808,9 @@ function verifyLinks_(db, user, kind, row, old) {
     }
   }
   if (kind === 'receipts') {
+    if(old?.snapshot?.departmentSource)require(old.unit===row.unit&&old.number===row.number&&old.date===row.date,'مرجع دریافت دیجیتال قابل تغییر نیست.');
+    if(row.periodStart||row.periodEnd||REG_.receipts.fields.some(f=>f.indicator&&Number.isFinite(row[f.key])))
+      require(row.periodStart&&row.periodEnd&&row.periodStart<=row.periodEnd,'آغاز و پایان دوره آمار را بررسی کنید.');
     const requested=row.request?getRow_(db,'requests',row.request):null;
     require(!row.request || requested?.unit === row.unit, 'درخواست و دریافت باید مربوط به همان اداره باشند.');
     if (requested) {
@@ -866,6 +881,12 @@ function verifyLinks_(db, user, kind, row, old) {
     require(!db.contracts.some(r => r.id !== row.id && r.state !== 'draft' && r.project === row.project &&
       ascii_(r.number) === ascii_(row.number)), 'شمارۀ قرارداد در این پروژه قبلاً ثبت شده است.');
   }
+  if(kind==='inspections'){
+    if(row.sourceReceipt)require(getRow_(db,'receipts',row.sourceReceipt)?.unit===row.unit,'مرجع معلومات همین اداره را انتخاب کنید.');
+    require(!old||old.state==='draft'||row.project===old.project,'بازدید ثبت شده به پروژه دیگری منتقل نمی‌شود.');
+    if(row.measured!==''||row.measureItem||row.measureUnit)
+      require(Number.isFinite(row.measured)&&row.measureItem&&row.measureUnit,'قلم، مقدار و واحد اندازه‌گیری را تکمیل کنید.');
+  }
   if (kind === 'inspections' && row.project) {
     const project = getRow_(db, 'projects', row.project);
     const coverage=projectDistrictIds_(project);
@@ -881,6 +902,10 @@ function verifyLinks_(db, user, kind, row, old) {
     require(!project||project.unit===row.unit,'پروژه و ادارۀ یافته باید همخوان باشند.');
   }
   if (kind === 'reports') {
+    if(row.caseLetter){
+      const letter=getRow_(db,'letters',row.caseLetter);
+      require(letter?.direction==='outgoing'&&row.unit===letter.unit&&(!row.project||row.project===letter.project),'مرجع گزارش به این اداره مربوط نیست.');
+    }
     require(row.from <= row.to, 'تاریخ ختم گزارش قبل از آغاز است.');
     require(!row.unit || !row.project || getRow_(db,'projects',row.project)?.unit === row.unit, 'پروژه و ادارۀ گزارش باید همخوان باشند.');
   }
@@ -1164,6 +1189,8 @@ function mutation_(env, db, user, input) {
       stage(kind,copy);
       audit(copy.id===row.id && old ? (copy.state==='review'?'submit':'edit') : 'create', kind, copy,
         {state:copy.state,revision:copy.rev,...(changesToProject ? {project:changesToProject} : {}),
+          ...(old&&kind==='inspections'?{previous:{rev:old.rev,date:old.date,project:old.project,observations:old.observations,
+            checklist:old.checklist,entry:old.snapshot?.entry||{}}}:{}),
           ...(copy.snapshot?.districtDispatch ? {districtDispatch:copy.snapshot.districtDispatch} : {})});
     }
     if (old && row.owner !== old.owner) audit('reassign', kind, row, { from: old.owner, to: row.owner });
@@ -1324,7 +1351,12 @@ function filtered_(db, user, kind, filter, today) {
 
 function projectOf_(db, kind, row) {
   if (kind === 'projects') return row.id;
-  if (kind === 'findings') return entryValue_(kind,row,'project')||getRow_(db,'inspections',row.inspection)?.project||'';
+  if (kind === 'findings') {
+    const direct=entryValue_(kind,row,'project');
+    if(!row.inspection)return direct;
+    const via=getRow_(db,'inspections',row.inspection)?.project;
+    return via&&(!direct||direct===via)?via:'';
+  }
   if (kind==='tasks'&&row.sourceKind==='projects')return row.sourceId||'';
   if (kind === 'tasks' && ['findings','inspections','letters'].includes(row.sourceKind)) {
     const source = getRow_(db,row.sourceKind,row.sourceId);
@@ -1507,7 +1539,7 @@ function report_(db, user, report, today) {
   const length = Math.round((Date.parse(report.to) - Date.parse(report.from)) / DAY_) + 1;
   const previousEnd = dayOffset_(report.from, -1);
   const previousStart = dayOffset_(previousEnd, 1 - length);
-  const included = (kind, row) => (!report.unit || row.unit === report.unit) &&
+  const included = (kind, row) => !['draft','deleted'].includes(row.state) && (!report.unit || row.unit === report.unit) &&
     (!report.project || projectOf_(db,kind,row) === report.project) && readable_(db, user, kind, row);
   const inRange = (day, from, to) => !!day && day >= from && day <= to;
   const reviewed = (kind, from, to) => db[kind].filter(row => included(kind, row) &&
@@ -1520,7 +1552,7 @@ function report_(db, user, report, today) {
   const open = db.tasks.filter(row => included('tasks', row) && row.state !== 'draft' &&
     row.created.slice(0,10) <= report.to && (!row.closed || row.closed.slice(0,10) > report.to));
   const projects = db.projects.filter(row => included('projects', row) && row.phase !== 'procurement' &&
-    typeof row.verified === 'number' && row.updated.slice(0,10) <= report.to).slice(0,35);
+    typeof row.verified === 'number' && row.updated.slice(0,10) <= report.to);
   const performance = db.units.map(unit => {
     const planned = db.activities.filter(row => row.unit === unit.id && included('activities', row) &&
       row.state !== 'draft' && inRange(row.due, report.from, report.to));
@@ -1545,7 +1577,7 @@ function report_(db, user, report, today) {
     prepared: today, previousStart, previousEnd, summary: report.summary, risks: report.risks || '',
     stats: labels.map(([kind, title]) => [title, reviewed(kind, report.from, report.to).length,
       reviewed(kind, previousStart, previousEnd).length]),
-    pending: open.length, overdue: open.filter(row => row.due < report.to).length,
+    pending: open.length, overdue: open.filter(row => row.due && row.due < report.to).length,
     overdueLetters: lateLetters.length, unresolvedFindings: unresolved.length,
     procurement: db.projects.filter(row=>included('projects',row) && row.phase==='procurement' && row.state!=='draft' && row.updated.slice(0,10)<=report.to).length,
     performance, projects: projects.map(row => [row.name, row.verified]),
@@ -2474,7 +2506,7 @@ function startOperations_(config) {
   return {interval:backupInterval_(config)};
 }
 function createBackup_(config, db) {
-  const body = { version: VERSION_, mode: config.mode, at: time_().now, tables: db, copies: {} };
+  const body = { version: VERSION_, mode: config.mode, at: time_().now, tables: db, copies: {},sourceBook:config.book };
   const root = DriveApp.getFolderById(config.backups);
   const files = childFolder_(root,'Evidence Archive');
   const known = new Map();
@@ -2615,8 +2647,15 @@ function restoreCopy_(config, activate) {
   }
   for (const attachment of restored.files) fileDownload_(attachment);
   for(const row of restored.audit)if(row.action==='teamProposal'&&row.detail?.attachment)fileDownload_(row.detail.attachment);
+  // Verify signed rows before changing the active book. Secrets stay in Script Properties.
+  const oldPrefix='un1.'+unSha_(backup.sourceBook||config.book).slice(0,16)+'.';
+  const newPrefix='un1.'+unSha_(store.book).slice(0,16)+'.';
+  if(restoredBook.getSheetByName('System_Audit_Log')){
+    const journal=unJournal_({book:restoredBook,prefix:oldPrefix,props:{getProperty:k=>k.endsWith('key')?props_().getProperty(k):null}});
+    if(journal.events.length)props_().setProperties({[newPrefix+'key']:journal.secret,[newPrefix+'anchor']:journal.head});
+  }
   if (activate) props_().setProperties({
-    MZ_BOOK:store.book,MZ_EVIDENCE:evidence.getId(),MZ_BACKUPS:backups.getId(),MZ_SHEET_IDS:JSON.stringify(store.sheets),
+    MZ_BOOK:store.book,MZ_RESTORED_BOOK:store.book,MZ_EVIDENCE:evidence.getId(),MZ_BACKUPS:backups.getId(),MZ_SHEET_IDS:JSON.stringify(store.sheets),
     MZ_SCHEMA:String(VERSION_),MZ_CONFIG_MODE:config.mode,MZ_CONFIG_OWNER:config.owner,MZ_CONFIG_ADMIN:config.owner,
     MZ_MAIL_ENABLED:'no',MZ_RECOVERY_CONFIRM:'no',
   });

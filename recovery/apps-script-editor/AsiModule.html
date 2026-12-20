@@ -59,3 +59,19 @@ async function asiCenter(q){
  if(q.tool==='evaluation')return [evalRequest,()=>loadRecords('receipts'),departmentDirectory,openPrintableFormWizard,municipalSummary,()=>loadRecords('findings'),evaluationSettings,departmentDirectory][q.index]()
 }
 </script>
+<script>
+// Word reads UTF-8 HTML. Copy the existing official form, including both QR matrices.
+function unityWord(form,serial){
+ const copy=form.cloneNode(true),original=form.querySelectorAll('canvas');
+ copy.querySelectorAll('canvas').forEach((c,i)=>{
+   const img=document.createElement('img');img.src=original[i].toDataURL('image/png');
+   img.width=c.width;img.height=c.height;c.replaceWith(img);
+ });
+ copy.querySelectorAll('script,button').forEach(n=>n.remove());
+ const styles=Array.from(document.querySelectorAll('style')).map(s=>s.outerHTML).join('');
+ const html='<html dir="rtl"><head><meta charset="utf-8">'+styles+'<style>#mz-staff-print{display:block!important}body{background:white;color:black}</style></head><body data-mz-staff-print="1">'+copy.outerHTML+'</body></html>';
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob(['\ufeff',html],{type:'application/msword'}));
+ a.download=String(serial).replace(/[^\w-]/g,'_')+'.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+</script>

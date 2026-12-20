@@ -936,7 +936,7 @@ function mazarDepartmentDossier(unitId) {
     return {serial:form.Form_Serial,cancelled:form.Status==='لغو شده',evaluation:evaluation||null,percent:summary?.evidence?.complete ? summary.percent : null, evidence:summary?.evidence || null,
       unverified:summary?.unverified ?? null,pending:!form.Inspection_Record_ID && form.Status==='چاپ شده'};
   });
-  return {unit: {id: unit.id, name: unit.name, type: unit.type, duties: unit.duties || ''}, groups, forms,performance:isManager_(ctx.user)?mzPeriodPerformance_(forms,workflowHubSettings_(ctx.book)):[]};
+  return {statements:internal_(ctx.user)?unityStatements_(ctx,unit.id):[],unit: {id: unit.id, name: unit.name, type: unit.type, duties: unit.duties || ''}, groups, forms,performance:isManager_(ctx.user)?mzPeriodPerformance_(forms,workflowHubSettings_(ctx.book)):[]};
 }
 
 // One header-only additive migration, invoked by the manager before enabling period work.
@@ -1309,4 +1309,15 @@ function mazarIntelGateway(service) {
       return result;
     });
   } catch(_) { return {status:'unavailable'}; }
+}
+
+function unityFormOutput(serial,format) {
+ return locked_(()=>{
+   const ctx=mzStaffContext_(),form=mzStaffForm_(ctx,serial);
+   check_(['print','word'].includes(format),'input','نوع سند معتبر نیست.');
+   const requests=[];
+   mzStaffAudit_(ctx,requests,'formOutput','Inspection_Forms_Master',form.Form_Serial,{format,status:form.Status});
+   Sheets.Spreadsheets.batchUpdate({requests},ctx.config.book);
+   return {recorded:true};
+ });
 }

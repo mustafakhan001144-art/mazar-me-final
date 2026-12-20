@@ -304,6 +304,7 @@ function mazarVerifiedStaffCall(session, operation, args) {
     workflowHubSubmitFieldForm: [1, input => workflowHubSubmitFieldForm(input)],
     mazarStaffBootstrap: [0, () => mazarStaffBootstrap()],
     mazarStaffPrepare: [1, input => mazarStaffPrepare(input)],
+    unityFormOutput: [2,(serial,format)=>unityFormOutput(serial,format)],
     mazarStaffForm: [1, serial => mazarStaffForm(serial)],
     mazarStaffSubmit: [1, input => mazarStaffSubmit(input)],
     mazarTaskCenter: [0, () => mazarTaskCenter()],

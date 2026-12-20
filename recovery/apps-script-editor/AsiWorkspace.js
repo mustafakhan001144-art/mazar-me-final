@@ -21,6 +21,6 @@ function asiModule(name) {
   if(!html.includes('window.MZCAL_WIDGET_INSTALLED'))html=MZCAL_injectWidget_(html);
   const design=asiFile_('AsiFont')+asiFile_('AsiDesign');
   const setup=asiFile_('AsiModule')+(name==='center'?asiFile_('AsiLibraries'):'');
-  html=html.replace(/<head\b[^>]*>/i,head=>head+setup).replace(/<\/head>/i,()=>design+'</head>');
+  html=html.replace(/<\/head>/i,()=>design+'</head>').replace(/<head\b[^>]*>/i,head=>head+setup);
   return {html,account:ctx.user.id};
 }
