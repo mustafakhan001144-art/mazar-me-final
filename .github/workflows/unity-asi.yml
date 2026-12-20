@@ -37,12 +37,14 @@ jobs:
           & ../candidate/Test.ps1
       - name: Checksum verified release package
         run: |
-          cd ..
+          mkdir -p "$RUNNER_TEMP/unity-release"
+          cp ../UNITY-ASI-FINAL-IMPLEMENTED.zip "$RUNNER_TEMP/unity-release/"
+          cd "$RUNNER_TEMP/unity-release"
           sha256sum UNITY-ASI-FINAL-IMPLEMENTED.zip > UNITY-ASI-FINAL-IMPLEMENTED.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: UNITY-ASI-FINAL-IMPLEMENTED-${{ github.sha }}
           path: |
-            ../UNITY-ASI-FINAL-IMPLEMENTED.zip
-            ../UNITY-ASI-FINAL-IMPLEMENTED.sha256
+            ${{ runner.temp }}/unity-release/UNITY-ASI-FINAL-IMPLEMENTED.zip
+            ${{ runner.temp }}/unity-release/UNITY-ASI-FINAL-IMPLEMENTED.sha256
           if-no-files-found: error
