@@ -44,6 +44,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Prevent legacy publishing of UNITY integration branches
+        if: startsWith(github.ref, 'refs/heads/integration/unity-asi-final-')
+        run: |
+          echo 'This legacy overlay targets the rollback deployment. Use the guarded UNITY release tooling and live acceptance record.'
+          exit 1
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

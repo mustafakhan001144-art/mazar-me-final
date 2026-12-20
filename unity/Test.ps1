@@ -20,7 +20,7 @@ foreach($folder in @("$PSScriptRoot/$source",$Installed)){
 }
 if($IntegrityOnly){return}
 if([int](& node -p 'process.versions.node.split(".")[0]') -lt 22){throw 'Node 22+ required'}
-& node --test "$PSScriptRoot/unity/acceptance.test.mjs"
+& node --test "$PSScriptRoot/unity/acceptance.test.mjs" "$PSScriptRoot/unity/inventory.test.mjs"
 if($LASTEXITCODE){throw 'Runtime acceptance failed'}
 $python=if(Get-Command python -ErrorAction SilentlyContinue){'python'}else{'python3'}
 & $python "$PSScriptRoot/unity/browser.py"

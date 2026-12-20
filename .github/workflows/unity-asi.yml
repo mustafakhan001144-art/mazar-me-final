@@ -29,4 +29,9 @@ jobs:
       - shell: pwsh
         run: |
           Expand-Archive ../UNITY-ASI-FINAL-IMPLEMENTED.zip ../candidate
+          Get-ChildItem ../candidate -Filter *.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw "Invalid PowerShell syntax: $($_.Name): $errors" }
+          }
           & ../candidate/Test.ps1

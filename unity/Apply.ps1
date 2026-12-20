@@ -2,7 +2,7 @@
 param([string]$Target=(Join-Path $PWD 'MAZAR-ASI'),[int]$CompareProductionVersion=0,[switch]$PushEditor)
 $ErrorActionPreference='Stop'
 & "$PSScriptRoot/Test.ps1" -IntegrityOnly
-if($PushEditor -and $CompareProductionVersion -lt 1){throw "Expected production version required for editor sync"}
+if($PushEditor){throw 'Use Sync.ps1 directly with the reviewed historical inventory checksum and live HEAD maintenance approval. Apply.ps1 only installs locally or generates a read-only comparison.'}
 $m=Get-Content -Raw -LiteralPath "$PSScriptRoot/manifest.json" | ConvertFrom-Json -AsHashtable
 $Target=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Target).TrimEnd('/','\')
 if(!$Target -or $Target.StartsWith($PSScriptRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'Choose a separate source directory'}
@@ -38,5 +38,5 @@ try {
 Write-Host "Installed $Target"
 Write-Host "Rollback with & '$PSScriptRoot/Rollback.ps1' -Backup '$backup'"
 if($CompareProductionVersion -gt 0){
-    & "$PSScriptRoot/Sync.ps1" -ProductionVersion $CompareProductionVersion -PushEditor:$PushEditor
+    & "$PSScriptRoot/Sync.ps1" -ProductionVersion $CompareProductionVersion
 }
