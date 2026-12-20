@@ -1,0 +1,43 @@
+<style>
+@media screen{
+:root{--ink:#112b47;--muted:#61768d;--line:#e4ebf2;--teal:#008f83;--cyan:#12bba5;--bg:#f4f7fb;--paper:#fff;--surface:var(--paper);--focus:#008b80;--asi-font:Vazir,"B Zar",BZar,Bzar,Tahoma,sans-serif;--shadow:0 3px 8px #183e680a;--radius:15px;--bar-height:69px}
+html[data-mz-theme=dark]{color-scheme:dark;--ink:#edf5fa;--muted:#b4c5d6;--line:#32485d;--teal:#60e0cb;--bg:#0b1420;--paper:#142232;--surface:#142232;--shadow:none;--tblr-body-color:var(--ink);--tblr-body-bg:var(--bg)}
+html body{color:var(--ink);background:var(--bg);font-family:var(--asi-font)}
+html[data-asi-module] :is(input,button,textarea,select){font-family:var(--asi-font);border-radius:9px;max-width:100%;min-height:38px}
+html[data-asi-module] [hidden]{display:none!important}
+html[data-asi-module] .unity-kpi :is(select,button){max-width:100%;margin-block:5px}
+html[data-asi-module] .record-dossier .actions{gap:8px;align-items:center}
+html[data-asi-module] :is(.btn.primary,button.primary,.active,.tabs [aria-pressed=true]){background:#008b80;color:white;border-color:#00877e}
+html[data-asi-module] :is(.panel,.card,.cmd-panel,.lane,.dialog,dialog,.modal,.day,.metric,.module-card){background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0}
+html[data-asi-module] :is(.shell,body>main){max-width:1750px;margin:auto;padding:16px clamp(12px,2vw,36px)}
+html[data-asi-module] :is(.mast,.official-static-mast,#dashboardBtn,body>header,.asi-module-bar,#unityStartupCover){display:none!important}
+html[data-asi-module] :is(.nav,.toolbar,.actions,.tabs){display:flex;flex-wrap:wrap;gap:8px;background:transparent;align-items:center;max-width:100%}
+html[data-asi-module] :is(.table-wrap,.table-scroll,.tree-wrap,.panel){overflow-x:auto}
+html[data-asi-module] :is(td,th,p,h1,h2,h3,label){overflow-wrap:anywhere}
+html[data-mz-theme=dark] :is(#bar,.card,.top,.decision,.fieldsLive select,.hist,.modal-body,.dialog-head,.story,.caseLine,.panel,.moduleTitle,.lane,.module-card,.report,table,th,td,dialog,input,textarea,select,.language,.tab,.stickyrow,.day,.toolbar,.search,.stat,.infoBox,.notice,.unitlink,.area,.count,.summary,.field,.flowSteps button,button:not(.primary,.pin,.current,.active)){background-color:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important}
+html[data-mz-theme=dark] :is(.muted,.sub,small,label,.titlebar p,.regnote,.notice,.meta){color:var(--muted)}
+html[data-mz-theme=dark] #rail button:not(.current){background:transparent!important;color:#d5e6f4!important}
+html[data-mz-theme=dark] button:not(.primary):hover{box-shadow:inset 0 0 0 2px var(--teal)}
+html[data-mz-theme=dark] a{color:var(--teal)}
+html[data-mz-theme=dark] .syncRow:not(.caution){background:#113e3c;color:#97f3de}
+#bar{background:var(--paper)}#asiTheme{font-size:21px;flex:none}
+#workspace[hidden],#view[hidden]{display:none!important}
+.in-module{overflow:hidden}
+#workspace{display:flex;flex-direction:column;height:calc(100vh - var(--bar-height));height:calc(100dvh - var(--bar-height));min-width:0}
+.moduleTitle{padding:7px var(--pad);border-bottom:1px solid var(--line);background:var(--paper)}
+#workspace>[role=status],#workspace>[role=alert]{padding:var(--pad)}
+#workspace iframe{width:100%;flex:1;border:0;min-height:0;background:var(--bg)}
+.asiStages{padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:5px;list-style:none}.asiStages li{padding:7px;border:1px solid var(--line);border-radius:9px}.asiStages [aria-current]{background:#00776d;color:white}.asi-stack{display:grid;gap:16px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+@media(max-width:620px){
+:root{--bar-height:58px}
+#bar .full,#bar [onclick="about()"]{display:none}
+#bar .iconbtn{width:32px}
+html[data-asi-module] :is(.grid,.module-grid,.split,.fields,.form-grid,.pair,.metrics){grid-template-columns:minmax(0,1fr)}
+html[data-asi-module] :is(.modal-layer,.overlay){padding:6px}
+html[data-asi-module] :is(.dialog,.modal,dialog){width:100%;max-width:100%;max-height:95dvh}
+html[data-asi-module] :is(input,select,textarea){font-size:16px;min-width:0}
+html[data-asi-module] button{min-height:42px;white-space:normal}
+}
+}
+</style>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>کارنامه ۱۲ ناحیه</title>
+<style>
+:root { --navy: #0b394a; --navy2: #164f64; --teal: #087f7a; --ink: #1a2c33; --muted: #607482; --line: #d8e5e6; --bg: #f4f7f7; --red: #c4363c; --amber: #c78c00; --green: #1e8449; --shadow: 0 4px 14px rgba(11,57,74,.08); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 'B Zar', Bzar, Tahoma, Arial, sans-serif; }
+.shell { max-width: 1280px; margin: 0 auto; padding: 20px; }
+.mast { background: linear-gradient(135deg, var(--navy), var(--navy2)); color: #fff; border-radius: 18px; padding: 22px 26px; margin-bottom: 20px; box-shadow: var(--shadow); display: flex; justify-content: space-between; align-items: center; }
+.mast h1 { font-size: 20px; margin: 0 0 4px; }
+.mast p { margin: 0; color: #c9e0e0; font-size: 13px; }
+.mast .back { background: rgba(255,255,255,.15); color: #fff; border: 0; padding: 10px 18px; border-radius: 10px; font: inherit; cursor: pointer; }
+.mast .back:hover { background: rgba(255,255,255,.25); }
+h2 { font-size: 17px; margin: 0 0 14px; color: var(--navy); }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 500px) { .grid { grid-template-columns: 1fr; } }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); cursor: pointer; transition: transform .15s ease, border-color .15s ease; border-right: 4px solid var(--line); }
+.card:hover { transform: translateY(-2px); border-color: var(--teal); }
+.card.good { border-right-color: var(--green); }
+.card.warn { border-right-color: var(--amber); }
+.card.bad { border-right-color: var(--red); }
+.card .name { font-weight: bold; font-size: 15px; color: var(--navy); margin-bottom: 8px; }
+.card .score { font-size: 32px; font-weight: bold; line-height: 1; font-family: 'Courier New', monospace; direction: ltr; margin: 8px 0; color: var(--navy); }
+.card .score small { font-size: 14px; color: var(--muted); font-weight: normal; }
+.card .badge { display: inline-block; padding: 3px 10px; border-radius: 100px; font-size: 11px; font-weight: bold; margin-bottom: 8px; }
+.card.good .badge { background: #e6f4ec; color: var(--green); }
+.card.warn .badge { background: #fff4d8; color: var(--amber); }
+.card.bad .badge { background: #fceaea; color: var(--red); }
+.card.noeval .badge { background: #eef2f4; color: var(--muted); }
+.card .stats { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.8; }
+.card .stats span { margin-left: 12px; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 20px; box-shadow: var(--shadow); }
+.panel.alert { border-right: 4px solid var(--red); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: right; }
+th { background: #f6fafb; color: var(--muted); font-weight: bold; font-size: 12px; }
+tr:last-child td { border: 0; }
+td.num { font-family: 'Courier New', monospace; direction: ltr; text-align: center; }
+.flag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; }
+.flag.red { background: #fceaea; color: var(--red); }
+.flag.amber { background: #fff4d8; color: var(--amber); }
+.flag.green { background: #e6f4ec; color: var(--green); }
+.loading, .error { text-align: center; padding: 40px; color: var(--muted); font-size: 14px; }
+.error { color: var(--red); }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="mast">
+    <div><h1>کارنامه ۱۲ ناحیه</h1><p>شاروالی مزارشریف · آمریت نظارت و ارزیابی</p></div>
+    <button class="back" onclick="history.back()">← بازگشت</button>
+  </div>
+  <div id="grid"><div class="loading">در حال بارگذاری…</div></div>
+  <div id="triangulation"></div>
+</div>
+
+<script>
+'use strict';
+const gridEl = document.getElementById('grid');
+const triEl = document.getElementById('triangulation');
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function num(n) { if (n == null || n === '') return '—'; return Number(n).toLocaleString('en-US'); }
+function toneFor(score) { if (score == null) return 'noeval'; if (score >= 80) return 'good'; if (score >= 60) return 'warn'; return 'bad'; }
+
+function renderGrid(rows) {
+  if (!rows || !rows.length) { gridEl.innerHTML = '<div class="error">هیچ ناحیه‌ای برای نمایش نیست.</div>'; return; }
+  gridEl.innerHTML = '<div class="grid">' + rows.map(function (d) {
+    const tone = toneFor(d.score);
+    return '<div class="card ' + tone + '" data-id="' + esc(d.nahiaId) + '">' +
+      '<div class="name">' + esc(d.name) + '</div>' +
+      '<div class="badge">' + esc((d.classification && d.classification.label) || 'بدون ارزیابی') + '</div>' +
+      '<div class="score">' + (d.score != null ? num(d.score) : '—') + (d.score != null ? '<small>/100</small>' : '') + '</div>' +
+      '<div class="stats"><span>📋 یافته‌ها: ' + num(d.findings) + '</span><span>⏰ معوق: ' + num(d.overdue) + '</span></div>' +
+      (d.lastVisit ? '<div class="stats" style="margin-top:6px">آخرین بازدید: <span dir="ltr">' + esc(d.lastVisit) + '</span></div>' : '') +
+    '</div>';
+  }).join('') + '</div>';
+
+  document.querySelectorAll('.card').forEach(function (el) {
+    el.addEventListener('click', function () {
+      const id = el.dataset.id;
+      google.script.run
+        .withSuccessHandler(function (r) {
+          if (r.ok && r.data) {
+            const s = r.data;
+            let msg = 'کارنامه ' + id + ':\n';
+            if (s.finalScore != null) msg += 'امتیاز نهایی: ' + s.finalScore + '/100\n';
+            else msg += 'امتیاز نهایی: در دسترس نیست (پوشش: ' + Math.round(s.coverage * 100) + '%)\n';
+            msg += '\nجزئیات:\n';
+            Object.keys(s.sections || {}).forEach(function (k) {
+              const sec = s.sections[k];
+              msg += '• ' + sec.label + ': ' + sec.earned + ' / ' + sec.weight + ' (قابل ارزیابی: ' + sec.assessable + '/' + sec.total + ')\n';
+            });
+            alert(msg);
+          } else { alert('ارزیابی تأییدشده وجود ندارد.'); }
+        })
+        .rpc({ action: 'districtscore', nahiaId: id });
+    });
+  });
+}
+
+function renderTriangulation(flags) {
+  if (!flags || !flags.length) { triEl.innerHTML = ''; return; }
+  triEl.innerHTML = '<div class="panel alert">' +
+    '<h2>⚠ قراردادهای پرخطر (RED)</h2>' +
+    '<p style="color:var(--muted);margin:0 0 12px">تفاوت بیش از ۲۰٪ بین ادعا و تأیید — پرداخت نهایی باید متوقف شود.</p>' +
+    '<table><thead><tr><th>قرارداد</th><th>پروژه</th><th>ادعا</th><th>تأیید</th><th>پرداخت</th><th>اختلاف</th><th>وضعیت</th></tr></thead>' +
+    '<tbody>' + flags.map(function (t) {
+      return '<tr>' +
+        '<td dir="ltr" style="font-family:monospace;font-size:12px">' + esc(t.contractId) + '</td>' +
+        '<td>' + esc(t.projectName || '—') + '</td>' +
+        '<td class="num">' + num(t.claimed) + '%</td>' +
+        '<td class="num">' + num(t.observed) + '%</td>' +
+        '<td class="num">' + num(t.paid) + '%</td>' +
+        '<td class="num" style="color:var(--red);font-weight:bold">' + num(t.claimVsObs) + '٪</td>' +
+        '<td><span class="flag ' + t.flag.toLowerCase() + '">' + esc(t.flag) + '</span></td>' +
+      '</tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
+google.script.run
+  .withSuccessHandler(function (result) {
+    if (!result.ok) { gridEl.innerHTML = '<div class="error">خطا: ' + esc(result.message || '') + '</div>'; return; }
+    renderGrid(result.data);
+    google.script.run
+      .withSuccessHandler(function (triResult) {
+        if (triResult.ok) {
+          const reds = (triResult.data || []).filter(function (t) { return t.flag === 'RED'; });
+          renderTriangulation(reds);
+        }
+      })
+      .rpc({ action: 'triangulationall' });
+  })
+  .withFailureHandler(function (err) { gridEl.innerHTML = '<div class="error">خطای اتصال: ' + esc(err.message || String(err)) + '</div>'; })
+  .rpc({ action: 'districtgrid' });
+</script>
+</body>
+</html>

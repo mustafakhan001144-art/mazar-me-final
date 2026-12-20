@@ -1,0 +1,669 @@
+<script>
+ASI.packs.fa=function({lang,locale,ref,channel,prefs,bootSession,resume,scope}){
+const embedded=true,stageSession=null;
+'use strict';
+const $=id=>document.getElementById(id),view=$('view'),modal=$('modal'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=n=>Number(n).toLocaleString(lang==='ps'?'ps-AF-u-nu-arabext':locale),DAY=86400000,clock=()=>Date.now(),date=t=>afghanDate(t),age=t=>Math.max(0,(clock()-t)/DAY)
+const I=(k,w=20)=>`<svg class="i" data-icon="${k}" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[k]||''}</svg>`
+const btn=(i,t,code,cl='')=>`<button type="button" class="${cl}" onclick="${code}">${i?I(i,18):''}${t}</button>`, ib=(i,t,code,c='')=>`<button type="button" class="iconbtn ${c}" aria-label="${t}" title="${t}" onclick="${code}">${I(i)}</button>`
+const dot=c=>`<i class="dot" style="--c:${c}"></i>`,tile=(i,c)=>`<span class="tile" style="--c:${c}">${I(i,22)}</span>`
+function notify(t){clearTimeout(toastTimer);$('toast').textContent=t;$('toast').style.display='block';toastTimer=setTimeout(()=>$('toast').style.display='none',4500)}
+function show(t,body,wide=false){mobile(false);modal.className=wide?'wide':'';modal.innerHTML=`<div class="top spread"><h2>${t}</h2>${ib('x','بستن','modal.close()')}</div><div class="inside">${body}</div>`;if(!modal.open)modal.showModal();modal.scrollTop=0}
+function mobile(v){document.body.classList.toggle('show',v)}
+async function fullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{notify('نمای تمام صفحه در این مرورگر در دسترس نیست.')}}
+
+let page=resume.page||'home',toastTimer,zone=resume.zone||0,catalog=resume.catalog||'chart',kind=resume.kind||'all',target=resume.target||'department',feed=snapshot,loading=false,online=false
+const server=!embedded&&location.protocol.startsWith('http')
+const {groups,metrics,org,base,refs,indicators}=ref
+const districts=org.filter(a=>a[2]==='district'),offices=org.filter(a=>a[2]!=='district')
+const themes=['#068d83','#377ee6','#8260d7','#dc9022','#0cabc1','#55864e','#d66983']
+const nav=[
+['نمای مدیریتی',['home','داشبورد','layout-dashboard'],['daily','گردش‌کار روزانه','calendar-check'],['eval','مرکز ارزیابی و بهبود شهری','clipboard-check'],['kpi','شاخص‌های کلیدی · KPI','chart-histogram'],['districts','نواحی','map-pin'],['units','واحدهای اداری','building-community'],['tree','چارت تشکیلاتی','sitemap']],
+['ثبت‌ها و پیگیری',...groups.map((g,i)=>[g.id,g.label,['gavel','mail','building-bridge','list-check','calendar-event','messages'][i]]),['forms','فورم‌ها و چک‌لیست‌ها','forms'],['more','گردش‌کار تکمیلی','route']],
+['سازمان و گزارش‌دهی',['people','کارکنان و بست‌ها','users'],['performance','ارزیابی عملکرد','report-analytics'],['reports','گزارش‌ها','files'],['map','نقشهٔ نواحی','map-2'],['press','نشرات عمومی','news'],['telegram','گزارش‌های تلگرام','brand-telegram'],['scan','اسکن QR','qrcode'],['profile','حساب من','user-circle'],['admin','مدیریت سیستم','settings']]]
+const pages=nav.flatMap(([, ...a])=>a),title=k=>pages.find(x=>x[0]===k)?.[1],dn=n=>n?'ناحیه '+num(n):'همهٔ نواحی',byId=id=>org.find(r=>r[0]===id)||base.find(r=>r[0]===id)
+const labels={department:'شاخص‌های ادارات',district:'شاخص‌های نواحی',employee:'شاخص‌های کارکنان'},types={leadership:'رهبری',directorate:'ریاست',office:'آمریت',management:'مدیریت',district:'ناحیه',committee:'کمیته',municipality:'شاروالی'}
+const entryNames={decisions:'فیصله‌ها',letters:'مکاتیب',requests:'اسناد درخواستی',receipts:'اسناد دریافتی',projects:'پروژه‌ها',inspections:'بازدیدها',findings:'یافته‌ها',contracts:'قراردادها',plans:'پلان‌ها',meetings:'جلسات',complaints:'شکایات',violations:'پرونده‌های ساختمانی',tasks:'وظایف'}
+const newsKinds={notice:'اطلاعیه',tender:'داوطلبی',news:'خبر',video:'ویدیوی یوتیوب'}
+const symbols={notice:'speakerphone',tender:'file-invoice',news:'news',video:'brand-youtube'}
+const marker={notice:themes[0],tender:themes[1],news:themes[2],video:'#db4e62'}
+const control=(key,label=title(key),ic='arrow-left',style='link')=>btn(ic,label,`go('${key}')`,style)
+const safeUrl=url=>{try{let u=new URL(url);return u.protocol==='https:'&&['mazar-m.gov.af','www.youtube.com','www.facebook.com','twitter.com','github.com','reliefweb.int','www.openstreetmap.org'].includes(u.hostname)?u.href:'#'}catch{return '#'}}
+const link=(url,txt,cls='ext')=>`<a class="${cls}" target="_blank" rel="noopener noreferrer" href="${esc(safeUrl(url))}">${esc(txt)} ${I('external-link',15)}</a>`
+const repo='https://github.com/mustafakhan001144-art/mazar-me-final/blob/main/'
+const sourceLink=(path,txt)=>link(repo+path,txt)
+const noData=(s='اطلاعات انفرادی فقط با دسترسی مجاز در سیستم اصلی نمایش داده می‌شود.')=>`<div class="infoBox">${I('database-off',19)}<span>${s}</span></div>`
+const titleBar=(t,extra='')=>`<div class="panelhead"><h2>${t}</h2>${extra}</div>`
+const card=(t,body,extra='')=>`<section class="card panel">${titleBar(t,extra)}<div class="inner">${body}</div></section>`
+const tab=(v,name,cmd,on)=>btn('',name,cmd,on?'chosen':'')
+const openRef=()=>modal.close()
+function go(p,z=0){
+if(!ASI.leave(p,z))return;
+modal.close();mobile(false);zone=z;page=p;kind='all';catalog='chart';if(p==='kpi'||p==='performance')target='department'
+render();window.scrollTo(0,0)
+}
+function chooseKpi(type){target=type;mobile(false);render()}
+function menu(){
+$('menu').innerHTML=nav.map(([t,...items])=>`<p>${t}</p>`+items.filter(([id])=>id!=='admin'||isAdmin()).map(([id,n,ic])=>`<button class="${id===page?'current':''}" onclick="go('${id}')" ${id===page?'aria-current="page"':''}>${I(ic,20)}<span>${n}</span>${id==='districts'?'<b>'+num(districts.length)+'</b>':''}</button>`).join('')).join('')
+const active=document.querySelector('#menu button.current')
+if(active){
+let links=''
+if(page==='units'||page==='districts'){
+  const subset=page==='districts'?districts:offices
+  links=embedded&&data?liveSide():subset.map(o=>btn('',esc(o[3]),'unit('+org.indexOf(o)+')','nestedLink')).join('')
+}
+if(page==='kpi'||page==='performance')links=Object.keys(labels).map(k=>btn('',labels[k],`chooseKpi('${k}')`,'nestedLink '+(target===k?'focused':''))).join('')
+if(page==='eval')links=evaluationSteps.map((t,i)=>embedded&&!session.allowedEval?.includes(i)?'':btn('',t,'evalStep('+i+')','nestedLink')).join('')
+if(page==='daily')links=daily.map((t,i)=>embedded&&!canDaily(i)?'':btn('',t,'workflow('+i+')','nestedLink')).join('')
+const group=groups.find(g=>g.id===page)
+if(group)links=group.kinds.map(k=>btn('',entryNames[k],`detailKind('${k}')`,'nestedLink')).join('')
+if(links)active.insertAdjacentHTML('afterend','<section class="nested">'+links+'</section>')
+const menuBox=$('menu'),offset=active.getBoundingClientRect().top-menuBox.getBoundingClientRect().top
+if(offset<0||offset>menuBox.clientHeight-70)menuBox.scrollTop+=offset-25
+}
+document.querySelector('.infoIcon').innerHTML=I('info-circle',16)
+$('bar').innerHTML=ib('menu-2','فهرست','mobile(true)','mobileonly')+`<button class="search" onclick="searchAll()">${I('search',19)}<span class="clip">جستجوی اداره، ناحیه یا شاخص…</span><kbd dir="ltr">Ctrl K</kbd></button><div class="grow hidePhone"></div><span class="hideSm muted">${I('calendar-event',17)}  ${date(clock())}</span>${server?'<a class="localcopy" href="/offline" download="Unity-Next-Executive.html" title="دریافت نسخهٔ آفلاین" aria-label="دریافت نسخهٔ آفلاین">'+I('download')+'</a>':''}${ib('maximize','نمای تمام صفحه','fullscreen()','full')}${ib('info-circle','منابع معلومات','about()')}${languageButton()}${userButton()}`
+ASI.header(page);
+}
+function render(){
+if(scope.signal.aborted)return;
+menu();let body=embedded?liveScreen():'';if(!body){
+if(page==='home')body=home();if(page==='profile')body=profilePanel();if(page==='admin')body=isAdmin()?accountPanel():profilePanel()
+if(page==='map'||page==='districts')body=locationView()
+if(page==='kpi'||page==='performance')body=kpis()
+if(page==='units'||page==='people')body=directory()
+if(page==='tree')body=tree()
+if(page==='eval')body=evaluation()
+if(page==='press')body=press()
+if(page==='reports')body=reports()
+if(groups.some(g=>g.id===page))body=register()
+if(!body)body=other()
+if(['daily','eval','command'].includes(page))body+=routingPanel()}
+if(embedded)body=syncLine()+body+ASI.extra(page,data,zone)
+view.innerHTML=`<div class="spread titlebar"><div><h1>${page==='home'?'داشبورد اجرایی':title(page)}</h1><p>شاروالی شهر مزار شریف  /  آمریت نظارت و ارزیابی</p></div><div class="actions"><span class="readBadge">${I('eye',17)} ${modeLabel()}</span>${page==='home'?control('tree','چارت تشکیلاتی','sitemap','primary'):control('home','داشبورد','arrow-right','')}</div></div><div class="stack content">${hostActions()}${body}</div>`
+if($('geo')){setupMap();if(embedded&&data)paintLayers()}
+}
+function home(){
+let cards=[['districts','نواحی',districts.length,'map-pin','حدود تقریبی نقشه',1],['units','واحدهای غیرناحیوی',offices.length,'building-community','تشکیل پیشنهادی ۱۴۰۵',0],['kpi','شاخص‌های ارزیابی',indicators.length,'chart-histogram','ادارات، نواحی و کارکنان',2],['press','نشرات عمومی',feed.items.length,'news','فهرست صفحهٔ شاروالی',3]]
+return `<div class="grid kpis">${cards.map(([id,n,v,ic,h,c])=>`<button class="card count" onclick="go('${id}')"><div class="spread"><div><span class="muted">${n}</span><div class="big">${num(v)}</div></div>${tile(ic,themes[c])}</div><div class="spread"><small>${h}</small>${I('arrow-up-left',16)}</div></button>`).join('')}</div>
+<div class="grid middle">${mapPanel()}${briefs()}</div>${statusCard()}<div class="grid twins">${weightsCard()}${structureChart()}</div>${dailyStrip()}`
+}
+const filterZone=()=>`<select class="compact" onchange="selectZone(+this.value)" aria-label="انتخاب ناحیه">${Array.from({length:districts.length+1},(_,i)=>`<option value="${i}" ${zone===i?'selected':''}>${dn(i)}</option>`).join('')}</select>`
+function mapPanel(){
+return `<section class="card mapcard">${titleBar(I('map-2')+' نقشهٔ نواحی',`<div class="flex">${filterZone()}${ib(page==='home'?'arrows-maximize':'arrows-minimize','تغییر اندازهٔ نقشه',page==='home'?"go('map',zone)":"go('home',zone)")}</div>`)}<div id="geo" class="${page==='home'?'':'largeMap'}" dir="ltr"><svg id="mapSvg" width="100%" height="100%" role="group" aria-label="نواحی دوازده‌گانه"></svg><div class="maptools">${ib('plus','بزرگ‌نمایی','zoom(1.35)')}${ib('minus','کوچک‌نمایی','zoom(1/1.35)')}${ib('focus-2','نمای همهٔ نواحی','selectZone(0)')}</div><span class="attribution">© OpenStreetMap · OpenFreeMap · REACH</span></div><div class="mapNote spread wrap"><small>${I('info-circle',15)} حدود تقریبی نواحی · نقشهٔ مرجع ۲۰۲۲</small>${zone?btn('building-community','دوسیهٔ '+dn(zone),'ASI.district('+zone+')','link'):btn('','منبع نقشه','mapSource()','link')}</div></section>`}
+function mapSource(){show('منبع نقشهٔ نواحی',`<p>حدود تقریبی نواحی برای آگاهی است و اعتبار سروی رسمی ندارد. موقعیت روی نقشه به تنهایی ناحیهٔ مسئول را تعیین نمی‌کند.</p><hr>${link(districtData.features[0].properties.source_url,'MSF / REACH')}<br>${sourceLink('UnifiedCenter.html#L267','حدود نواحی در کُد مرجع')}<br>${link('https://www.openstreetmap.org/copyright','OpenStreetMap · ODbL / OpenFreeMap')}`)}
+const xy=([x,y])=>[((x+180)/360*8192-5621)*512,((1-Math.asinh(Math.tan(y*Math.PI/180))/Math.PI)*4096-3193)*512]
+const shapes=districtData.features.map(f=>{let {label_lon,label_lat,district_number:n}=f.properties,points=f.geometry.coordinates[0].map(xy),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);return {n,path:points.map(p=>p.map(v=>v.toFixed(2)).join(',')).join(' '),pt:xy([label_lon,label_lat]),box:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}})
+let camera,drag,observer
+function setupMap(){
+scope.signal.addEventListener("abort",()=>observer?.disconnect(),{once:true});
+let s=$('mapSvg')
+s.innerHTML=`<image width="4608" height="3584" href="${mapURL}"/>`+shapes.map(({n,path})=>`<polygon class="region" stroke-linejoin="round" data-n="${n}" points="${path}" style="--d:${themes[(n-1)%7]}" role="button" aria-label="${dn(n)}" tabindex="0"><title>${dn(n)}</title></polygon>`).join('')+shapes.map(({pt:[x,y],n})=>`<g data-n="${n}" class="plabel" style="--d:${themes[(n-1)%7]}"><circle r="13"/><text dominant-baseline="central" text-anchor="middle" y="1">${num(n)}</text></g>`).join('')
+let box=$('geo')
+camera=null;drag=null
+s.onpointerdown=e=>{if(e.target.closest('[data-layer]'))return;drag={x:e.clientX,y:e.clientY,c:[...camera],n:+e.target.closest('[data-n]')?.dataset.n};s.setPointerCapture(e.pointerId)}
+s.onpointermove=e=>{if(!drag)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5){drag.moved=true;camera=[drag.c[0]-dx/camera[2],drag.c[1]-dy/camera[2],camera[2]];paint()}}
+s.onpointerup=e=>{if(e.target.closest('[data-layer]')&&!drag)return;let d=drag;drag=null;if(d&&!d.moved&&d.n)selectZone(d.n===zone?0:d.n)}
+s.onpointercancel=()=>drag=null;s.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();selectZone(+e.target.dataset.n)}}
+observer?.disconnect();observer=new ResizeObserver(()=>{if(box.isConnected)fit()});observer.observe(box);fit()
+}
+function fit(){
+if(!$("geo")?.clientWidth||ASI.inModule())return;
+let el=$('geo'),w=el.clientWidth,h=el.clientHeight
+let [a,b,x,y]=zone?shapes[zone-1].box:[550,380,4340,3170],z=Math.min((w-45)/(x-a),(h-35)/(y-b))
+camera=[(a+x)/2,(b+y)/2,z];paint()
+}
+function paint(){
+if(!$("geo")?.clientWidth||!camera||ASI.inModule())return;
+let el=$('geo'),w=el.clientWidth,h=el.clientHeight,z=Math.max(Math.min(w/4400,h/3420),Math.min(2,camera[2]))
+camera[2]=z
+for(let j of [0,1]){let size=j?3584:4608,margin=Math.min(size/2,(j?h:w)/z/2);camera[j]=Math.min(size-margin,Math.max(margin,camera[j]))}
+let svg=$('mapSvg');svg.setAttribute('viewBox',[camera[0]-w/2/z,camera[1]-h/2/z,w/z,h/z].join(' '))
+svg.querySelectorAll('circle[data-layer]').forEach(c=>c.setAttribute('r',6/z));let placed=[]
+for(let [{n,pt:[x,y]},g] of shapes.map(s=>[s,svg.querySelector('g[data-n="'+s.n+'"]')]).sort((a,b)=>Number(b[0].n===zone)-Number(a[0].n===zone))){
+let compact=w<490||z<.14, size=compact?19:25,xx=x,yy=y
+for(let i=0;i<8&&placed.some(([u,v])=>Math.hypot(u-xx,v-yy)*z<size);i++){yy+=(i%2?-1:1)*size*(1+i)/z}
+placed.push([xx,yy]);g.setAttribute('transform',`translate(${xx},${yy}) scale(${(compact?.76:1)/z})`);g.classList.toggle('picked',zone===n)
+}
+}
+function zoom(f){camera[2]*=f;paint()}
+function selectZone(v){zone=v;let y=scrollY;render();window.scrollTo(0,y)}
+function locationView(){return `<div class="grid middle">${mapPanel()}${briefs()}</div>`+card('نواحی دوازده‌گانه',`<div class="grid dlist">${districts.map((o,i)=>`<div class="area ${zone===i+1?'picked':''}"><button onclick="selectZone(${i+1});$('geo').scrollIntoView({block:'center'})">${dot(themes[i%7])} ${dn(i+1)}</button>${ib('folder-open','دوسیهٔ '+dn(i+1),`unit(${16+i})`)}</div>`).join('')}</div>`,control('kpi','شاخص‌های ارزیابی','chart-histogram'))}
+
+
+function publicItems(){return feed.items.filter(t=>(!zone||t.zone===zone)&&(kind==='all'||kind===t.kind)).sort((a,b)=>['tender','notice','video','news'].indexOf(a.kind)-['tender','notice','video','news'].indexOf(b.kind))}
+function posted(d){if(/[۰-۹]/.test(d))return localDate(d);let t=/^\d{4}-\d\d-\d\d$/.test(d)?Date.parse(d):/^[A-Z]/.test(d)?Date.parse(d.replace(/\s\d+:\d+ [AP]M/,'')+' 12:00 UTC'):NaN;return Number.isFinite(t)?date(t):esc(d)}
+function story(t){return `<button class="story" onclick="publication(${feed.items.indexOf(t)})">${tile(symbols[t.kind],marker[t.kind])}<div class="grow"><div class="spread"><small style="color:${marker[t.kind]}">${newsKinds[t.kind]}${t.zone?' · '+dn(t.zone):''}</small><small>${posted(t.date)}</small></div><b>${esc(headline(t))}</b></div></button>`}
+function publication(i){
+let t=feed.items[i];show(newsKinds[t.kind]+' · شاروالی مزارشریف',`<h2>${esc(headline(t))}</h2>${originalTitle(t)}<p class="muted" style="margin:12px 0">${posted(t.date)}</p><p>${t.zone?'شمارهٔ ناحیه در عنوان نشر آمده است.':'ناحیه از عنوان نشر مشخص نشده است.'} این نشر عمومی در آمار دوسیه‌ها یا ارزیابی عملکرد شامل نیست.</p><hr><div class="spread wrap">${link(t.url,t.kind==='video'?'مشاهدهٔ ویدیو در یوتیوب':'مشاهده در وب‌سایت شاروالی')}${t.zone?btn('map-2',dn(t.zone),`go('districts',${t.zone})`):''}</div>`)}
+function checked(){let d=new Date(feed.checked);return (feed.stale?'آخرین دریافت موفق':online?'آخرین بررسی':'نسخهٔ ذخیره‌شده')+' · '+date(d)+' · '+d.toLocaleTimeString(locale,{timeZone:'Asia/Kabul',hour:'2-digit',minute:'2-digit'})}
+function briefs(){
+let a=publicItems();return `<section class="card panel feeds">${titleBar(I('news')+' نشرات شاروالی',control('press','مشاهده همه','chevron-left'))}<div class="articles">${a.slice(0,4).map(story).join('')||noData('در نشرات دریافت‌شده، عنوانی که نام این ناحیه را ذکر کند موجود نیست.')}</div><div class="spread stamp"><small class="fresh">${checked()}</small>${server?ib('refresh','به‌روزرسانی نشرات','refreshFeed(true)'):''}</div></section>`}
+function press(){return `<section class="card"><div class="spread wrap"><h2>نشرات وب‌سایت شاروالی</h2>${server?btn('refresh','بررسی دوباره','refreshFeed(true)'):''}</div><p class="fresh muted">${checked()}</p><div class="spread wrap" style="margin:18px 0"><div class="tabs">${[['all','همه'],...Object.entries(newsKinds)].map(([k,t])=>tab(k,t,`setNews('${k}')`,k===kind)).join('')}</div>${filterZone()}</div>
+<div class="grid pair">${publicItems().map(story).join('')||noData('در این انتخاب نشری موجود نیست.')}</div></section>${card('منابع عمومی',`<div class="flex wrap">${link('https://mazar-m.gov.af/dr','وب‌سایت شاروالی')} ${link('https://mazar-m.gov.af/dr/news','اخبار')} ${link('https://mazar-m.gov.af/dr/announcements','اطلاعیه‌ها')} ${feed.social.map(([u,t])=>link(u,t)).join('')}</div><hr><p>نشرات و پیوندهای اجتماعی از صفحۀ رسمی شاروالی دریافت می‌شود. عکس بدون سند اصالت نمایش داده نمی‌شود. به حساب‌های شخصی و کانال تلگرام اتصال برقرار نشده است.</p>`)}`}
+async function refreshFeed(manual=false){
+if(!server||loading)return
+loading=true
+try{let res=await fetch('/public.json',{cache:'no-store'});if(!res.ok)throw Error()
+let item=await res.json();if(!Array.isArray(item.items)||!item.items.length||item.items.some(t=>!Object.hasOwn(newsKinds,t.kind)||t.zone!==null&&(!Number.isInteger(t.zone)||t.zone<1||t.zone>12)))throw Error()
+let changed=JSON.stringify(item.items)!==JSON.stringify(feed.items)
+if(!modal.open){feed=item;online=!feed.stale;if(changed&&['home','press','map','districts'].includes(page))render()}
+}catch{feed.stale=true}
+loading=false;document.querySelectorAll('.fresh').forEach(el=>el.textContent=checked())
+if(manual)notify(feed.stale?'دریافت ممکن نشد. آخرین نسخهٔ ذخیره‌شده نمایش داده می‌شود.':'نشرات بررسی شد. '+checked())}
+function menuTabs(){return `<div class="tabs">${Object.entries(labels).map(([k,l])=>tab(k,shortTarget(k),`chooseKpi('${k}')`,target===k)).join('')}</div>`}
+const indicatorsOf=k=>indicators.filter(x=>x[1]===k).map(withWeight)
+function weightsCard(){let a=indicatorsOf(target)
+return card('اوزان پیشنهادی شاخص‌ها',`<div class="weights">${a.map(([id,k,t,en,desc,w],i)=>`<button class="deptbar" onclick="indicator('${id}')"><span>${t}</span><div class="track"><div style="width:${w/Math.max(...a.map(t=>t[5]))*100}%;--c:${themes[i]}"></div></div><b>${num(w)}${percent}</b></button>`).join('')}</div><div class="spread wrap"><small>${weightOrigin()}</small>${page==='home'?btn('arrow-left','جزئیات شاخص‌ها',`page='kpi';render();scrollTo(0,0)`,'link'):''}</div>`,menuTabs())}
+function indicator(id){if(embedded&&data)return openRows({key:id});let [key,k,t,en,desc,w]=withWeight(indicators.find(t=>t[0]===id));show(esc(t),`<div class="spread"><b>${labels[k]}</b><span dir="ltr">${id}</span></div><p style="margin:12px 0">${esc(desc)}</p><div class="notice">وزن پیشنهادی ${num(w)}${percent}</div><hr>${noData('تا تصویب نهایی و بررسی شواهد، از این وزن برای نمره‌دهی رسمی استفاده نکنید.')}<div class="spread wrap">${sourceLink('server/MazarOrganization.gs#L55-L72','تعریف شاخص‌ها')}${control(k==='employee'?'people':k==='district'?'districts':'units')}</div>`)}
+function kpis(){return `<div class="grid twins">${weightsCard()}${card(labels[target],`<p>نمرهٔ رسمی به شواهد، تصویب وزن‌ها و تصمیم مسئول مجاز وابسته است.</p><hr><div class="flex wrap">${indicatorsOf(target).map(([id,k,t,en,d,w],i)=>`<button onclick="indicator('${id}')">${dot(themes[i])} <bdi>${id}</bdi></button>`).join('')}</div><hr>${noData('نتایج ارزیابی و رده‌بندی واحدها در این نما در دسترس نیست.')}${control('eval','مرکز ارزیابی و بهبود شهری')}`)}</div>${statusCard()}${card('مراجع ارزیابی',`<div class="flex wrap">${control('districts','نواحی','map-pin','')}${control('units','واحدهای اداری','building','')}${control('people','کارکنان و بست‌ها','users','')}</div>`)}`}
+function statusCard(){if(embedded)return data?liveBars():''
+return card('شاخص‌های اصلی داشبورد',`<div class="grid statusgrid">${metrics.map((t,i)=>`<button onclick="metricDetail(${i})">${I(['list-check','clipboard-check','mail','building-bridge','map-pin','messages','building','map-2'][i],19)}<span>${esc(t)}</span><strong>${metricValue(i)}</strong></button>`).join('')}</div><small>خط تیره نشان می‌دهد که مقدار از سیستم عملیاتی دریافت نشده است.</small>`,sourceLink('UnifiedCenter.html#L1889-L1898','تعریف‌های مرجع'))}
+function metricDetail(i){if(embedded&&metricValue(i)!=='—'){if(i===7)return go('map');return detailKind(['tasks','findings','letters','projects','inspections','complaints','violations'][i])}let dest=['service','projects','documents','projects','projects','service','service','map'][i];show(metrics[i],noData()+`<hr><p>${['در انتظار اقدام','نیازمند پیگیری','مکاتیب منتظر پاسخ یا اجرا','پروژه‌های تحت اجرا','فورم‌ها و گزارش‌های بازدید','شکایات نیازمند رسیدگی','پیگیری امور ساختمانی','پروژه‌ها و بازدیدهای دارای موقعیت'][i]}</p>${control(dest)}`)}
+function structureChart(){
+let entries=Object.entries(types).map(([k,t])=>[k,t,org.filter(a=>a[2]===k).length]).filter(a=>a[2]),n=0
+return card('فهرست تشکیل ۱۴۰۵',`<div class="byOrg"><div class="orgDonut" style="background:conic-gradient(${entries.map(([k,t,v],i)=>themes[i]+' '+n+'% '+(n+=v*100/org.length)+'%').join(',')})"><div><b>${num(org.length)}</b><small>واحد مرجع</small></div></div><div class="grow">${entries.map(([k,t,v],i)=>`<button class="spread blank" style="width:100%" onclick="unitList('${k}')"><span>${dot(themes[i])}  ${t}</span><b>${num(v)}</b></button>`).join('')}</div></div><small>مطابق فهرست پیشنهادی در کُد مرجع. تأیید نهایی تشکیل بررسی نشده است.</small>`,control('tree','مشاهدهٔ چارت','sitemap'))}
+function unitList(k){show(types[k],org.map((o,i)=>o[2]===k?unitButton(i):'').join(''))}
+const unitButton=i=>`<button class="unitlink" onclick="unit(${i})"><span>${I(org[i][2]==='district'?'map-pin':'building',17)} ${esc(org[i][3])}</span>${I('chevron-left',16)}</button>`
+function unit(i){if(embedded&&data)return openRows({unit:org[i][0]});let [id,parent,k,name,job,grade,count,p]=org[i],subs=org.filter(t=>t[1]===id),related=refs.filter(t=>t[2]===id),z=k==='district'?+id.slice(-2):0
+show(esc(name),`<div class="spread wrap"><small dir="ltr">${id}</small><small>تشکیل پیشنهادی ۱۴۰۵ · صفحهٔ ${num(p)}</small></div>
+<div class="inset" style="margin:12px 0"><b>${esc(job)}</b><p>واحد مافوق   ${parent==='MZ-MUNI'?esc(byId(parent)[3]):btn('corner-right-up',esc(byId(parent)[3]),`unit(${org.findIndex(t=>t[0]===parent)})`,'link')}</p></div>
+${subs.length?'<h3>واحدهای تابع در فهرست مرجع</h3>'+subs.map(a=>unitButton(org.indexOf(a))).join(''):''}
+${related.length?`<p>عنوان مرتبط در فهرست مراجع   ${related.map(t=>esc(t[1])).join('، ')}</p>`:''}
+${z?`<hr><h3>نشرات عمومی مرتبط با ${dn(z)}</h3>${feed.items.filter(t=>t.zone===z).map(story).join('')||'<small>نشر دارای نام صریح ناحیه یافت نشد.</small>'}`:''}
+<hr>${noData('دوسیه‌ها، کارکنان و نمرات عملیاتی این واحد بارگذاری نشده‌اند.')}<div class="actions wrap" style="margin-top:12px">${btn('chart-histogram','شاخص‌ها',`go('kpi');chooseKpi('${z?'district':'department'}')`)}${control('eval','ارزیابی دفتری','clipboard-check','')}${z?btn('map-2','نقشهٔ ناحیه',`go('districts',${z})`):control('tree','چارت تشکیلاتی','sitemap','')}</div>`)}
+function directory(){
+let a=page==='people'?'people':catalog
+return card(title(page),`${a==='people'?noData('عنوان بست‌ها مطابق فهرست تشکیل ۱۴۰۵ است. هیچ نام کارمند یا وضعیت اشغال بست وارد نشده است.'):`<div class="tabs wrap">${[['chart','تشکیل ۱۴۰۵'],['base','فهرست پایه'],['refs','مراجع مکاتیب']].map(([k,v])=>tab(k,v,`setCatalog('${k}')`,a===k)).join('')}</div><p class="muted" style="margin-top:10px">این فهرست‌ها برای مقایسهٔ عناوین است و تشکیل نهایی را تأیید نمی‌کند.</p>`}
+<input class="filterbox" style="width:100%;margin:16px 0" type="search" placeholder="جستجو در فهرست…" oninput="filterList(this.value)">
+<div class="grid pair" id="directory">${a==='refs'?refs.map(([num,name,id],i)=>`<button class="unitlink" onclick="relatedRef(${i})">${esc(name)}<small>${num}</small></button>`).join(''):a==='base'?base.map((t,i)=>`<button class="unitlink" onclick="baseDetail(${i})">${esc(t[3])} ${I('chevron-left',16)}</button>`).join(''):org.map((u,i)=>a==='people'?`<button class="unitlink" onclick="unit(${i})">${esc(u[4])}<small>${esc(u[3])}</small></button>`:unitButton(i)).join('')}</div><p id="missing" hidden>موردی پیدا نشد.</p>`,control('tree','چارت تشکیلاتی','sitemap'))}
+function relatedRef(i){let [num,name,id]=refs[i],index=org.findIndex(r=>r[0]===id),j=base.findIndex(r=>r[0]===id);show(esc(name),`<p>${num} · فهرست مراجع مکاتیب</p>${index>=0?unitButton(index):j>=0?btn('building',esc(base[j][3]),`baseDetail(${j})`):noData('در فهرست مرجع، پیوند واحد مشخص نشده است.')}`)}
+function baseDetail(j){let r=base[j],i=org.findIndex(t=>t[0]===r[0]);show(esc(r[3]),`<p>${esc(r[6])}</p><small>${esc(r[7])}</small><hr>${i>=0?unitButton(i):'<p>همین شناسه در فهرست ۱۴۰۵ یافت نشد.</p>'}`)}
+const norm=t=>t.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[\s‌]/g,'')
+function filterList(v){let found=0;document.querySelectorAll('#directory button').forEach(e=>{e.hidden=!norm(e.textContent).includes(norm(v));if(!e.hidden)found++});$('missing').hidden=found>0}
+function tree(){
+function branch(i){let [id,p,k,name]=org[i],subs=org.filter(t=>t[1]===id&&t[2]!=='district');return `<div class="node">${unitButton(i)}${subs.length?`<div class="children">${subs.map(t=>branch(org.indexOf(t))).join('')}${id==='MZ-DEPUTY'?control('districts','نواحی دوازده‌گانه','map-pin','unitlink'):''}</div>`:''}</div>`}
+return `<div class="grid twins">${card('چارت تشکیلاتی شاروالی مزارشریف',branch(0),sourceLink('server/MazarOrganization.gs#L507-L509','مرجع ۱۴۰۵'))}<div class="stack content">${structureChart()}${card('دسترسی به فهرست‌ها',`<div class="stack">${['units','people','performance','reports','districts','kpi'].map(p=>control(p,title(p),'arrow-left','unitlink')).join('')}</div>`)}</div></div>`}
+
+
+const daily=['چاپ فورم','ثبت معلومات با شماره / QR','تعقیب و پیگیری','تنظیم سوالات فورم‌ها']
+const evaluationSteps=['درخواست اسناد','ثبت معلومات دریافتی','ارزیابی دفتری','بازدید ساحوی','نمرات و تحلیل','یافته‌ها و پیگیری','تنظیم فهرست‌ها و دوره‌ها','فهرست ادارات']
+const evNotes=['پیش‌نویس مکتوب با مهلت و فهرست اسناد','ثبت سند دریافتی و ارتباط آن با درخواست','انتخاب اداره و دورۀ ارزیابی','چاپ فورم با شماره و QR','نمره فقط از شواهد تأییدشده','نمایش یافته‌ها و اقدامات اصلاحی','دوره‌ها و فهرست‌های پایه','واحدهای اداری و نواحی']
+const quick=(arr,fn)=>`<div class="grid qlinks">${arr.map((t,i)=>embedded&&fn==='workflow'&&!canDaily(i)?'':`<button class="unitlink" onclick="${fn}(${i})">${esc(t)} ${I('chevron-left',16)}</button>`).join('')}</div>`
+function dailyStrip(){return card('گردش‌کار روزانه',quick(daily,'workflow'),control('forms','فورم‌ها و چک‌لیست‌ها'))}
+function workflow(i){if(embedded)return delegate('daily',i);show(daily[i],`<p>${['انتخاب نوع نظارت و ارزیابی، مرجع، بخش‌های مربوط و دورهٔ بازدید.','ورود شماره یا پیوند فورم برای ثبت معلومات بازدید به ترتیب سوالات چاپ‌شده.','پیگیری وظایف با ارجاع به سند اصلی، مهلت و شواهد.','مدیریت سوالات، دسته‌بندی و ترتیب فورم‌ها توسط مسئول مجاز.'][i]}</p><hr>${noData('مرور این مسیر هیچ فورم یا شماره‌ای ایجاد نمی‌کند.')}${control(i===2?'service':'eval')}`)}
+function evaluation(){return card('مرکز ارزیابی و بهبود شهری',`<div class="grid pair">${evaluationSteps.map((label,i)=>embedded&&!session.allowedEval?.includes(i)?'':`<button class="ev" onclick="evalStep(${i})">${tile(['mail','file-check','building','map-pin','chart-dots','list-check','calendar','users'][i],themes[i%7])}<section><h3>${label}</h3><small>${evNotes[i]}</small></section>${I('chevron-left',16)}</button>`).join('')}</div>`,control('kpi','شاخص‌های کلیدی · KPI'))+statusCard()}
+function evalStep(i){if(embedded)return delegate('evaluation',i);if(i===6)return previewAction(evaluationSteps[i]);if(i===2)return show(evaluationSteps[i],noData('دوره‌ها و معلومات ارزیابی دریافت نشده است. می‌توانید فهرست واحدها و تعریف شاخص‌ها را ببینید.')+control('units')+control('kpi'));go(['documents','documents','units','forms','performance','projects','admin','units'][i])}
+function register(){let g=groups.find(g=>g.id===page);return card(g.label,`<div class="grid pair">${g.kinds.map(k=>`<button class="unitlink" onclick="detailKind('${k}')">${entryNames[k]} ${I('chevron-left',16)}</button>`).join('')}</div><hr>${noData()}`)+dailyStrip()}
+function detailKind(k){if(embedded)return delegate('nativeList',k);if(embedded&&data&&regIds.includes(k))return openRows({k});if(embedded)return delegate('register',k);let linked=groups.filter(g=>g.kinds.includes(k));show(entryNames[k],noData()+`<hr><h3>مسیرهای مرتبط در کُد مرجع</h3>${linked.map(g=>control(g.id)).join('')}`)}
+function reports(){return statusCard()+card('گزارش‌ها و ارزیابی',`<div class="flex wrap">${['performance','units','districts','eval','press'].map(k=>control(k,title(k),'arrow-left','')).join('')}</div>`)}
+function previewAction(label){show(esc(label),noData('این بخش در نمای مستقل فقط برای شناخت مسیر است. هیچ عملیات اداری یا تغییری در سیستم اصلی انجام نمی‌شود.'))}
+const extraTabs=['مراجع و هدایات','فورم‌های ساحوی','نواقص و شکایات','QR نظارت مردمی']
+function seeExtra(i){if(embedded)return delegate('more',i);if(i===3)previewAction(extraTabs[i]);else go(['command','forms','service'][i])}
+function other(){
+if(page==='daily'||page==='forms')return dailyStrip()
+if(page==='telegram')return card('گزارش‌های تلگرام',`<p>کانال تأییدشدهٔ شاروالی و پیام‌های اصلی تلگرام در دسترس این نما قرار نگرفته‌اند.</p><hr>${noData('هیچ پیام، تصویر یا موقعیت تلگرام نمایش داده نمی‌شود.')}${control('press','مشاهدهٔ نشرات عمومی')}`)
+if(page==='more')return card('گردش‌کار تکمیلی',quick(extraTabs,'seeExtra'))
+if(embedded&&page==='scan')return card(title(page),nativeButton('scan'));return card(title(page),noData(page==='scan'?'دوربین و صدور کود در نمای بازبینی غیرفعال است.':'کاربران، واحدها و فهرست‌های پایه در سیستم اصلی مدیریت می‌شوند. در این نسخه دسترسی ورود یا تغییر صلاحیت وجود ندارد.')+control(page==='scan'?'forms':'units'))
+}
+function searchAll(){show('جستجو در فهرست‌ها',`<input type="search" id="query" style="width:100%" placeholder="نام اداره، ناحیه، شاخص یا عنوان نشر…" oninput="results()"><div id="results"></div>`);$('query').focus();results()}
+function results(){if(embedded&&data)return liveSearch();let q=norm($('query').value),entries=[...pages.filter(([id])=>id!=='admin'||isAdmin()).map(([id,n])=>[n,'فهرست',`go('${id}')`]),...org.map(([id,p,k,t],i)=>[t,'تشکیل ۱۴۰۵',`unit(${i})`]),...indicators.map(([id,k,t])=>[t,labels[k]+' '+id,`indicator('${id}')`]),...base.map((t,i)=>[t[3],'فهرست پایه',`baseDetail(${i})`]),...refs.map((t,i)=>[t[1],'مراجع',`relatedRef(${i})`]),...feed.items.map((t,i)=>[headline(t),'نشرات',`publication(${i})`])]
+let found=entries.filter(([t,n])=>norm(t+' '+n).includes(q));$('results').innerHTML=`<small>${num(found.length)} نتیجه</small>`+found.map(([n,t,f])=>`<button class="unitlink" onclick="${f}"><span class="clip">${esc(n)}</span><small>${esc(t)}</small></button>`).join('')}
+function about(){show('منابع و حدود نمایش',`<div class="stack"><p>${modeDescription()}</p>
+${sourceLink('UnifiedCenter.html#L1441-L1474','ناوبری و گردش‌کار روزانه')}${sourceLink('UnifiedCenter.html#L1206-L1222','مرکز ارزیابی و بهبود شهری')}${sourceLink('OrganizationChart.html#L76','بخش‌های چارت تشکیلاتی')}${sourceLink('server/MazarOrganization.gs#L507-L509','فهرست پیشنهادی تشکیل ۱۴۰۵')}${sourceLink('server/MazarOrganization.gs#L32-L72','فهرست پایه و شاخص‌های پیشنهادی')}
+${link('https://mazar-m.gov.af/dr','نشرات عمومی شاروالی مزارشریف')}<small>${checked()}</small><p>پیوندهای ویدیویی و صفحات اجتماعی از سایت شاروالی گرفته می‌شوند. رسانهٔ فاقد مدرک اصالت در داشبورد نمایش نمی‌یابد. ارقام نشرات و واحدها فقط شمار اقلام این فهرست‌ها است.</p>
+${btn('map-2','منبع نقشه','mapSource()')}<small dir="ltr">Tabler UI & Icons · Vazirmatn · OpenStreetMap · OpenFreeMap</small></div>`)}
+
+const T=(fa,ps,en)=>({fa,ps,en})[lang],percent=lang==='en'?'%':'٪'
+const shortTarget=k=>({employee:T('کارکنان','کارکوونکي','Staff'),district:T('نواحی','ناحیې','Districts'),department:T('ادارات','ادارې','Departments')})[k]
+const original=T('متن اصلی دری','اصلي دري متن','Original Dari headline')
+function headline(item){let t=bulletinTitles.find(a=>a[0]===item.title);return t?t[lang==='fa'?0:lang==='ps'?2:1]:item.title}
+function originalTitle(t){return lang==='fa'||headline(t)===t.title?'':`<details class="original"><summary>${original}</summary><p dir="rtl" lang="fa-AF">${esc(t.title)}</p></details>`}
+function localDate(value){
+let m=value.match(/([۰-۹]+)\/([۰-۹]+)\/([۰-۹]+)/)
+if(!m)return esc(value)
+let [y,mo,d]=m.slice(1).map(a=>+a.replace(/[۰-۹]/g,b=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(b)))
+let month=T('حمل ثور جوزا سرطان اسد سنبله میزان عقرب قوس جدی دلو حوت','وری غویی غبرګولی چنګاښ زمری وږی تله لړم لیندۍ مرغومی سلواغه کب','Hamal Sawr Jawza Saratan Asad Sunbula Mizan Aqrab Qaws Jadi Dalwa Hut').split(' ')[mo-1]
+return num(d)+' '+(month||num(mo))+' '+String(y).split('').map(n=>num(n)).join('')}
+const languages={fa:'دری',ps:'پښتو',en:'English'}
+const profileTitle=T('حساب من','زما پېژندپاڼه','My profile')
+const languageLabel=T('زبان نمایش','د ښودنې ژبه','Display language')
+const mainLabel=T('سیستم عملیاتی','اصلي سیسټم','Operations')
+let session=bootSession||{}
+function roleName(r){return ({admin:T('مدیر سیستم','د سیسټم مدیر','Administrator'),department:T('اداره','اداره','Department'),expert:T('کارشناس','کارپوه','Specialist'),mayor:T('مقام رهبری','مشرتابه','Leadership'),user:T('کارمند','کارکوونکی','Staff member')})[String(r||'').toLowerCase()]||T('بازبینی','بیاکتنه','Reviewer')}
+function isAdmin(){return session.role?.toLowerCase()==='admin'&&!session.readOnly}
+function metricValue(i){let v=session.kpis?.[i];return Number.isFinite(v)?num(v):'—'}
+function withWeight(r){let v=session.weights?.find(t=>t[0]===r[0]);return v&&Number.isFinite(v[1])?[...r.slice(0,5),v[1]]:r}
+function languageButton(){return `<label class="language" title="${languageLabel}">${I('language',20)}<span>${languages[lang]}</span>${I('chevron-down',14)}<select aria-label="${languageLabel}" onchange="setLang(this.value)">${Object.entries(languages).map(([k,n])=>`<option value="${k}" ${lang===k?'selected':''}>${n}</option>`).join('')}</select></label>`}
+function userButton(){return `<button class="blank profile" aria-label="${profileTitle}" onclick="go('profile')"><span class="avatar">${I('user',20)}</span><div><b>${esc(session.name||profileTitle)}</b><small>${roleName(session.role)}</small></div></button>`}
+function setLang(next){
+ if(!Object.hasOwn(languages,next)||next===lang)return
+ const state={page,target,catalog,kind,zone}
+ if(embedded)return saveLivePrefs({...prefs,lang:next},state)
+ try{localStorage.setItem('unity.locale.v1',next);sessionStorage.setItem('unity.resume',JSON.stringify(state))}catch{}
+ let u=new URL(location.href);u.hash='lang='+next;history.replaceState(null,'',u);location.reload()
+}
+function modeLabel(){if(embedded)return data?T('ثبت‌های مجاز','د لاسرسي وړ ثبتونه','Authorized records'):T('در انتظار اتصال','اتصال ته په تمه','Awaiting connection');return embedded?T('حساب ثبت‌شده','ثبت شوی حساب','Registered account'):server?T('بازبینی · فقط خواندنی','بیاکتنه · یوازې لوستل','Review · read only'):T('نسخهٔ آفلاین','نپرلیکه نسخه','Offline edition')}
+function modeDescription(){return !embedded&&!session.checked?T('این نسخه معلومات حساب و سوابق عملیاتی ندارد.','دا نسخه د حساب معلومات او کاري اسناد نه لري.','This edition contains no account information or operational records.'):embedded?T('اجازه‌ها از نشست جاری گوگل و سیستم اصلی به دست می‌آید.','اجازې د ګوګل له روانې ناستې او اصلي سیسټم څخه اخیستل کېږي.','Permissions come from your existing Google session and the municipal application.'):T('نسخهٔ بازبینی به سیستم اصلی چیزی نمی‌نویسد. فقط معلومات تجمیعی با تاریخ دریافت نشان داده می‌شود.','د بیاکتنې نسخه په اصلي سیسټم کې څه نه لیکي. یوازې راټول شوي معلومات د ترلاسه کولو له نېټې سره ښودل کېږي.','Review mode cannot write to the municipal system. Register summaries are dated extracts.')}
+function saveOption(k,v){
+ if(k==='density'&&!['regular','compact'].includes(v))return
+ if(k==='start'&&!['home','districts','kpi','daily','profile'].includes(v))return
+ if(embedded)return saveLivePrefs({...prefs,lang,[k]:v});prefs[k]=v;document.documentElement.dataset.density=prefs.density
+ if(embedded)post('preferences',prefs);else{try{localStorage.setItem('unity.prefs.v1',JSON.stringify(prefs))}catch{notify(T('ذخیرهٔ محلی ممکن نیست.','ځایي زېرمه نشته.','Local storage is unavailable.'));return}}
+ notify(T('تنظیمات نمایش ذخیره شد.','د ښودنې تنظیمات خوندي شول.','Display preferences saved.'))
+}
+function preference(label,k,values){return `<label class="field">${label}<select id="${k}" onchange="saveOption('${k}',this.value)">${values.map(([v,n])=>`<option value="${v}" ${prefs[k]===v?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`}
+function summaryRow(t,v){return `<div class="spread panelrow"><span class="muted">${t}</span><strong dir="auto">${esc(v||'—')}</strong></div>`}
+function profilePanel(){
+const who=!embedded&&!session.checked?T('نمای آفلاین','نپرلیکه بڼه','Offline profile'):embedded?session.name||profileTitle:T('حساب گوگل مرتبط','تړلی ګوګل حساب','Connected Google account')
+let identity=`<div class="accountHero">${I('user-circle',48)}<div><h2 dir="auto">${esc(who)}</h2><p>${roleName(session.role)}</p></div></div>`
+if(embedded)identity+=summaryRow(T('ایمیل کاری','کاري برېښنالیک','Work email'),session.email)+summaryRow(T('واحد مسئول','مسوول واحد','Assigned unit'),session.unit)
+identity+=summaryRow(T('دسترسی','لاسرسی','Access'),embedded&&session.readOnly?T('فقط خواندنی','یوازې لوستل','Read only'):modeLabel())
+if(!embedded&&session.checked)identity+=summaryRow(T('بررسی ثبت حساب','د حساب د ثبت کتنه','Registration checked'),session.checked)
+identity+=`<p class="notice">${!embedded&&!session.checked?T('این نسخه فاقد معلومات حساب است.','دا نسخه د حساب معلومات نه لري.','This copy contains no account information.'):embedded?T('برای تغییر نام، بست یا سطح دسترسی به مدیر سیستم مراجعه کنید.','د نوم، بست یا واک د بدلون لپاره د سیسټم له مدیر سره اړیکه ونیسئ.','Contact the administrator to change your registered name, post or permissions.'):T('در این محیط شخصی، نقش در زمان بررسی با فهرست کاربران مطابقت داده شد. برای ورود عملیاتی از سیستم اصلی استفاده کنید.','په دې شخصي چاپېریال کې د کتنې پر مهال د حساب رول له نوملړ سره پرتله شوی دی. د کار لپاره اصلي سیسټم ته ننوځئ.','This private review shows the role matched at the time of the register check. Use the municipal application to sign in for operational work.')}</p>`
+let settings=`<div class="stack settings">${languageButton()}${preference(T('صفحهٔ آغاز','پیل پاڼه','Start page'),'start',['home','districts','kpi','daily','profile'].map(k=>[k,title(k)]))}${preference(T('فاصلهٔ سطرها','د کتارونو واټن','Display density'),'density',[['regular',T('معمولی','عادي','Comfortable')],['compact',T('فشرده','لنډ','Compact')]])}<small>${T('زبان، صفحهٔ آغاز و فاصلهٔ سطرها برای این حساب ذخیره می‌شود.','ژبه، پیل پاڼه او د کتارونو واټن د دې حساب لپاره خوندي کېږي.','Language, start page and density are saved for this account.')}</small></div>`
+let controls=embedded?nativeButton('tasks')+(session.signOut?btn('logout',T('خروج','وتل','Sign out'),"delegate('signout')"):''):appLink()+(server?'<a class="ext" download href="/stage.zip">'+I('download',18)+T('بستهٔ فنی برای بازبینی','د بیاکتنې تخنیکي بسته','Download integration package')+'</a>':'')
+return `<div class="grid twins">${card(profileTitle,identity)}${card(T('تنظیمات شخصی','شخصي تنظیمات','Preferences'),settings)}</div><div class="card spread wrap profileControls">${controls}${isAdmin()?control('admin','', 'settings','profileAdmin').replace('</button>',title('admin')+'</button>'):''}</div>`}
+function appLink(){return `<a class="ext" href="${appBase}" target="_blank" rel="noreferrer noopener">${I('external-link',17)} ${T('ورود گوگل به سیستم فعلی','په ګوګل سره اوسني سیسټم ته ننوتل','Google sign-in · current application')}</a>`}
+function accountPanel(){
+const entries=Object.entries(session.roles||{}),unitTypes=Object.entries(session.unitTypes||{})
+let account=`<p class="notice">${T('فقط حساب‌های ثبت‌شده و فعال اجازهٔ ورود دارند. ساخت حساب جدید یا تغییر نقش در این مرحله انجام نمی‌شود.','یوازې فعال او ثبت شوي حسابونه د ننوتلو اجازه لري. په دې پړاو کې نوی حساب نه جوړېږي او رول نه بدلېږي.','Access is limited to active registered accounts. This review creates no accounts and changes no roles.')}</p>`
+if(entries.length)account+=entries.map(([k,v])=>summaryRow(roleName(k),num(v))).join('')+summaryRow(T('حساب‌های فعال','فعال حسابونه','Active accounts'),num(entries.reduce((s,[,v])=>s+v,0)))
+if(embedded)account+=nativeButton('admin')
+let detail=unitTypes.length?unitTypes.map(([k,v])=>summaryRow(types[k]||k,num(v))).join('')+summaryRow(T('مجموع واحدهای فعال','ټول فعال واحدونه','All active units'),num(unitTypes.reduce((s,[,v])=>s+v,0))):modeDescription()
+return `<div class="grid twins">${card(T('حساب‌های ثبت‌شده','ثبت شوي حسابونه','Registered accounts'),account,control('profile','', 'user-circle','iconbtn'))}${card(T('واحدهای فعال در دیتابیس','په ډیټابېس کې فعال واحدونه','Active units in the register'),detail)}</div>${noData(esc(modeDescription())+' '+esc(session.checked||''))}`}
+const nativeLabels={classic:T('محیط کاری اصلی','اصلي کاري چاپېریال','Open operations'),admin:T('مدیریت کاربران','د کاروونکو اداره','Manage registered users'),scan:title('scan'),evaluation:title('eval'),more:title('more'),tasks:T('مرکز وظایف','د دندو مرکز','Task centre'),organization:title('tree')}
+function post(action,value,state){if(channel)channel.postMessage({action,value,state})}
+function delegate(action,value){if(!embedded)return;if(action==='register'){if(!Object.hasOwn(entryNames,value))return;listBusy(value)}post(action,value)}
+function nativeButton(action){return btn('external-link',nativeLabels[action]||mainLabel,`delegate('${action}')`,'primary')}
+function hostActions(){return ASI.controls(page,session)}
+function applyConnection(payload){session=payload;if(data)useProfile(data);if(!isAdmin()&&page==='admin')page='profile';render()}
+if(channel){channel.onmessage=e=>{if(e.data?.type==='unity')return rpcResult(e.data);if(e.data?.type==='resume')return loadLive();if(e.data?.type==='rows')gotRecords(e.data);if(e.data?.type==='sync')applyConnection(e.data.profile);if(e.data?.type==='denied'&&modal.open&&modal.querySelector('[role=status]'))modal.close();if(e.data?.type==='denied')notify(T('این عملیات در این حساب فعال نیست.','دا کار د دې حساب لپاره فعال نه دی.','This action is unavailable for your account.'))}}
+if(!resume.page&&['home','districts','kpi','daily','profile'].includes(prefs.start))page=prefs.start
+const tabIndex=['profile','kpi','districts','home','daily']
+if(!pages.some(a=>a[0]===page)||(!isAdmin()&&page==='admin'))page='home'
+if(!['district','department','employee'].includes(target))target='department'
+if(!['base','chart','refs'].includes(catalog))catalog='chart'
+if(kind!=='all'&&!Object.hasOwn(newsKinds,kind))kind='all'
+if(!Number.isInteger(zone)||zone<0||zone>12)zone=0
+document.documentElement.dataset.density=prefs.density
+document.querySelector('.offline').firstChild.after(document.createTextNode(T('منابع و حدود نمایش','سرچینې او حدود','Sources and scope')))
+
+
+function afghanDate(t){
+ const fmt=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{day:'numeric',month:'numeric',year:'numeric',timeZone:'Asia/Kabul'})
+ const obj=Object.fromEntries(fmt.formatToParts(t).map(x=>[x.type,x.value]))
+ return localDate([obj.year,obj.month,obj.day].join('/').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]))
+}
+function weightOrigin(){return session.weights?T('پیش‌نویس ثبت‌شده · بدون نمرهٔ عملکرد','ثبت شوې مسوده · د کړنو نمرې نه دي','Register drafts · No performance scores'):T('وزن‌های مرجع · بدون نمرهٔ عملکرد','د مرجع وزنونه · د کړنو نمرې نه دي','Reference weights · No performance scores')}
+const states={
+ open:[T('باز','پرانیستي','Open'),'#098e83'],
+ draft:[T('پیش‌نویس','مسوده','Draft'),'#5d83d5'],
+ waiting:[T('منتظر پاسخ','د ځواب په تمه','Waiting'),'#db8b1f'],
+ progress:[T('تحت اجرا','تر کار لاندې','In progress'),'#915ec8'],
+ verified:[T('تأییدشده','تایید شوي','Verified'),'#2788ac'],
+ archived:[T('آرشیف‌شده','ارشیف شوي','Archived'),'#8499af']}
+let activeList=null
+function listBusy(k){
+ const wait=T('در حال دریافت ثبت‌های مجاز…','د لاسرسي وړ ثبتونه رااخیستل کېږي…','Loading authorized records…')
+ activeList={kind:k}
+ show(esc(entryNames[k]),`<p role="status">${wait}</p>`)
+}
+function gotRecords(data){
+ if(!modal.open||!activeList||activeList.kind!==data.kind||!modal.querySelector('[role=status]'))return
+ const k=data.kind
+ if(!Array.isArray(data.rows)){show(esc(entryNames[k]),noData(T('دریافت ثبت‌ها ممکن نشد. دسترسی و نشست را بررسی کنید.','ثبتونه ترلاسه نه شول. لاسرسی او ناسته وګورئ.','Records unavailable. Check your session and access.')));return}
+ activeList=data
+ const hint=T('جستجو در ثبت‌های دریافت‌شده','په ترلاسه شوو ثبتونو کې لټون','Search returned records')
+ const openNative=T('فهرست در سیستم اصلی','په اصلي سیسټم کې نوملړ','Open original register')
+ show(esc(entryNames[k]),`<div class="flex wrap"><input type="search" style="flex:1;min-width:170px" aria-label="${hint}" placeholder="${hint}" oninput="listDraw(this.value)">${btn('external-link',openNative,`delegate('nativeList','${k}')`)}</div><div id="registeredRows"></div>`,true)
+ listDraw('')
+}
+function listDraw(query){
+ const q=norm(query).split(' ').filter(Boolean),names={review:T('در حال بررسی','تر کتنې لاندې','Under review'),followup:T('پیگیری','تعقیب','Follow-up'),overdue:T('تأخیر','ځنډېدلي','Overdue'),done:T('تکمیل','بشپړ','Completed')}
+ let list=activeList.rows.map((x,i)=>{
+  const stat=states[x.state]?.[0]||names[x.state]||x.state
+  if(!q.every(w=>norm([x.title,x.serial,x.number,x.unit,stat,x.date].join(' ')).includes(w)))return ''
+  return `<button class="unitlink" onclick="delegate('dossier',${i})"><span dir="auto">${esc(x.title||'—')}<br><small>${esc([x.serial,x.number,x.unit,x.date].filter(Boolean).join(' · '))}</small></span><small>${esc(stat)}</small>${I('chevron-left',16)}</button>`
+ }).filter(Boolean)
+ $('registeredRows').innerHTML=`<p class="regnote" aria-live="polite">${T('نتایج فهرست جاری، حداکثر ۱۵۰ مورد','د روان نوملړ پایلې، تر ۱۵۰ پورې','Matches in this list, up to 150 records')} · ${num(list.length)}</p>`+list.join('')
+}
+
+function canDaily(i){return i===2||(!session.readOnly&&(i!==3||isAdmin()))}
+
+const workflowTitle=T('مسیر ارجاع و منظوری','د سپارلو او منظورۍ بهیر','Assignment and approval')
+const workflowSteps=[
+ ['building-bank',T('آمریت دفتر','د دفتر آمریت','Executive Office'),T('ارجاع وظیفه','دنده سپارل','Assign work'),T('مرجع مسئول، مهلت اجرا و سند اصلی را مشخص می‌کند.','مسوول واحد، د اجرا موده او اصلي سند ټاکي.','Identify the responsible unit, deadline and originating document.'),'command'],
+ ['building-community',T('اداره یا ناحیه','اداره یا ناحیه','Department or district'),T('اجرا و ارسال شواهد','اجرا او د شواهدو سپارل','Submit evidence'),T('اجراآت و اسناد مربوط را با همان شماره ثبت می‌کند.','کړنې او اړوند اسناد په هماغه شمېره ثبتوي.','Record the work and attach evidence under the same reference.'),'units'],
+ ['clipboard-check',T('نظارت و ارزیابی','څارنه او ارزونه','Monitoring and Evaluation'),T('بررسی شواهد','د شواهدو ارزونه','Review evidence'),T('شواهد را بررسی و موارد نیازمند اصلاح را برای پیگیری مشخص می‌کند.','شواهد ارزوي او د سمون وړ موارد د تعقیب لپاره په نښه کوي.','Review supporting evidence and flag gaps for follow-up.'),'eval'],
+ ['file-check',T('آمریت دفتر','د دفتر آمریت','Executive Office'),T('منظوری نهایی','وروستۍ منظوري','Final approval'),T('نتیجه را برای منظوری نهایی یا برگشت جهت اصلاح بررسی می‌کند.','پایله د وروستۍ منظورۍ یا د سمون لپاره د بېرته لېږلو په موخه ارزوي.','Review the outcome for approval or return it for correction.'),'reports']
+]
+function routingPanel(){return card(workflowTitle,`<div class="flowSteps">${workflowSteps.map(([icon,who,what],i)=>`<button onclick="routingStep(${i})"><span class="flowIndex">${I(icon,20)} ${num(i+1)}</span><b>${what}</b><small>${who}</small>${i===3?'':I('arrow-left',17)}</button>`).join('')}</div><p class="regnote">${T('این مسیر برای راهنمایی است. منظوری فقط در سیستم اصلی و مطابق صلاحیت ثبت‌شده انجام می‌شود.','دا بهیر د لارښوونې لپاره دی. منظوري په اصلي سیسټم کې له ثبت شوي واک سره سم ترسره کېږي.','Workflow guide. Approvals use the existing municipal system and its registered permissions.')}</p>`)}
+function routingStep(i){
+ const [icon,who,what,note,k]=workflowSteps[i]
+ show(what,`<div class="flex">${tile(icon,themes[i])}<h3>${who}</h3></div><p class="notice">${note}</p><hr><div class="flex wrap">${control(k)}${i===1?control('districts'):i===0||i===3?btn('building-bank',who,`unit(${org.findIndex(x=>x[0]==='MZ-OFFICE')})`,'link'):control('kpi')}</div>`)}
+
+
+
+// Signed data never enters localStorage. A single unresolved write can be retried with the same nonce.
+let data=session.live||null, fault=session.liveError||'', loadingData=false, busy=false, retryWrite=null, rpcNumber=0, selected=null, listScope={}, layer=true, chartMode='all'
+const regIds=['projects','tasks','inspections','findings','letters','complaints','violations']
+const pendingRpc=new Map()
+const L={
+ follow:T('ثبت پیگیری','تعقیب','Record follow-up'),followed:T('پیگیری شده','تعقیب شوی','Followed up'),finish:T('ختم نهایی','تړل','Close case'),finished:T('مختومه','تړل شوی','Closed'),
+ all:T('همهٔ ثبت‌ها','ټول ثبتونه','All records'),work:T('پیگیری اجراآت','د اجرااتو تعقیب','Work queue'),pending:T('نیازمند اقدام من','زما اقدام ته اړتیا لري','My actions'),
+ overdue:T('گذشته از مهلت','له مودې اوښتي','Overdue'),today:T('مهلت امروز','نن یې وروستۍ ورځ ده','Due today'),scheduled:T('در مهلت','په ټاکلې موده کې','On schedule'),undated:T('بدون مهلت','بې نېټې','No deadline'),closed:T('مختومه','تړل شوي','Closed'),
+ unassigned:T('بدون ارجاع','نه دي سپارل شوي','Unassigned'),assigned:T('ارجاع‌شده','سپارل شوي','Assigned'),executing:T('تحت اجرا','تر کار لاندې','In execution'),submitted:T('در بررسی شواهد','شواهد تر ارزونې لاندې','Evidence review'),reviewed:T('در انتظار منظوری','د منظورۍ په تمه','Awaiting approval'),approved:T('منظور شده','منظور شوي','Approved'),rework:T('برگشت برای اصلاح','د سمون لپاره بېرته لېږل شوي','Rework'),changed:T('سند اصلی تغییر کرده','اصلي سند بدل شوی','Source record changed'),
+ assign:T('ارجاع وظیفه','دنده سپارل','Assign work'),start:T('آغاز اجرا','کار پیلول','Start work'),submit:T('ارسال شواهد','شواهد سپارل','Submit evidence'),review:T('تأیید شواهد','شواهد تاییدول','Accept evidence'),return:T('برگشت برای اصلاح','سمون ته ستنول','Return for correction'),approve:T('منظوری نهایی','وروستۍ منظوري','Final approval'),reject:T('رد و اعاده','ردول او ستنول','Reject and return'),
+ deadline:T('مهلت اجرا','وروستۍ نېټه','Due date'),assignee:T('مسئول اجرا','اجرا کوونکی','Assignee'),reviewer:T('بررسی‌کنندهٔ مستقل','خپلواک ارزوونکی','Independent reviewer'),proof:T('اسناد و شواهد','اسناد او شواهد','Evidence'),notes:T('توضیح یا دلیل تصمیم','د پرېکړې دلیل یا یادښت','Note or reason for decision'),
+ wait:T('در حال دریافت…','رااخیستل کېږي…','Loading…'),retry:T('کوشش دوباره','بیا هڅه','Retry'),refresh:T('تازه‌سازی','تازه کول','Refresh'),
+ loaded:T('آخرین دریافت','وروستی ترلاسه شوی وخت','Last retrieved'),none:T('ثبت مجاز مطابق این انتخاب وجود ندارد.','له دې ټاکنې سره برابر ثبت نشته.','No accessible records match this selection.'),
+ choose:T('انتخاب کنید','وټاکئ','Select'),search:T('جستجو در هفت دفتر، اداره یا کود','په اوو دفترونو، ادارو او کوډونو کې لټون','Search seven registers, units or codes'),other:T('ادارات عملیاتی','عملیاتي ادارې','Operational units'),
+ history:T('تاریخچهٔ تصمیم‌ها','د پرېکړو مخینه','Decision history'),source:T('دوسیهٔ اصلی','اصلي دوسیه','Original dossier'),linked:T('ثبت‌های مرتبط','اړوند ثبتونه','Linked records'),
+ saved:T('با موفقیت ثبت شد.','په بریالیتوب ثبت شو.','Saved.'),mapped:T('دارای موقعیت','له موقعیت سره','Mapped'),verify:T('بررسی ارتباطات','د اړیکو کتنه','Link review'),returnList:T('بازگشت به فهرست','بېرته نوملړ ته','Back to list'),
+ unit:T('واحد مسئول','مسوول واحد','Responsible unit'),kpi:T('شاخص مرتبط','اړوند شاخص','Linked indicator'),file:T('ضمیمهٔ تازه، پی‌دی‌اف یا تصویر تا ۳ مگابایت','نوی PDF یا انځور تر ۳ مېګابایټو پورې','New PDF, JPEG or PNG up to 3 MB'),download:T('دریافت سند','سند ترلاسه کول','Download evidence'),
+ unresolved:T('ارتباط تأیید نشده','اړیکه تایید شوې نه ده','Unconfirmed link'),count:T('وضعیت ثبت‌ها','د ثبتونو حالت','Register activity'),state:T('وضعیت اصلی','اصلي حالت','Source status'),decision:T('مرحلهٔ اجرایی','اجرایي پړاو','Workflow stage'),warning:T('تنها یک‌بار ارسال کنید. نتیجه در تاریخچه ثبت می‌شود.','یوازې یو ځل یې واستوئ. پایله په مخینه کې ثبتېږي.','Each decision is recorded in the audit history.'),save:T('ثبت تصمیم','پرېکړه ثبتول','Save decision')
+}
+const errorsLive={
+ NETWORK:T('ارتباط قطع است. این صفحه را باز نگه دارید و دوباره کوشش کنید.','اړیکه پرې شوې. پاڼه پرانیستې پرېږدئ او بیا هڅه وکړئ.','Connection interrupted. Keep this page open and retry.'),
+ BUSY:T('سیستم مصروف است. دوباره کوشش کنید.','سیسټم بوخت دی. بیا هڅه وکړئ.','Another operation is in progress. Retry shortly.'),
+ ACCESS:T('دسترسی ندارید یا نشست پایان یافته است. دوباره وارد شوید.','اجازه نشته یا ناسته پای ته رسېدلې. بیا ننوځئ.','Access denied or session expired. Sign in again.'),
+ CONFLICT:T('ثبت تغییر کرده است. فهرست را تازه و سند را دوباره بررسی کنید.','ثبت بدل شوی دی. نوملړ تازه او سند بیا وګورئ.','The record has changed. Refresh and review it again.'),
+ AUDIT:T('تسلسل دفتر ثبت تأیید نشد. با مدیر سیستم تماس بگیرید.','د ثبت لړۍ تایید نه شوه. د سیسټم مدیر ته خبر ورکړئ.','Audit integrity check failed. Contact the administrator.'),
+ SCHEMA:T('ساختار دفتر مطابقت ندارد. به مدیر سیستم اطلاع دهید.','د دفتر جوړښت سمون نه لري. مدیر خبر کړئ.','Register structure has changed. Contact the administrator.'),
+ SERVICE:T('ارتباط با سیستم اصلی ممکن نشد. دوباره کوشش کنید.','اصلي سیسټم ته لاسرسی نشته. بیا هڅه وکړئ.','The municipal service is unavailable. Try again.'),
+ INVALID:T('معلومات واردشده را بررسی کنید.','ورکړل شوي معلومات وګورئ.','Check the information entered.'),
+ EVIDENCE:T('سند معتبر و مرتبط، با نوع و حجم مجاز، لازم است.','اړوند معتبر سند په منل شوي ډول او کچه پکار دی.','Choose valid evidence for this record. Check its type and size.'),
+ FOLDER:T('محل امن برای اسناد در دسترس نیست.','د اسنادو خوندي ځای نشته.','The private evidence folder is unavailable.'),
+ NOTE:T('توضیح تصمیم لازم است.','د پرېکړې دلیل اړین دی.','Enter the reason for this decision.'),
+ ASSIGNEE:T('دو کارشناس متفاوت با دسترسی به سند انتخاب کنید.','دوه بېلابېل کارپوهان وټاکئ چې سند ته لاسرسی لري.','Choose two different specialists with access to this record.'),
+ DATE:T('مهلت امروز یا بعد از امروز را انتخاب کنید.','نن یا راتلونکې نېټه وټاکئ.','Choose today or a later date.'),
+ LINK:T('واحد و شاخص مربوط را بررسی کنید.','اړوند واحد او شاخص وګورئ.','Check the responsible unit and indicator.'),
+ UNCERTAIN:T('نتیجه هنوز تأیید نشده است. همان درخواست را دوباره بفرستید.','پایله لا نه ده تایید شوې. هماغه غوښتنه بیا واستوئ.','Confirmation pending. Retry the same request safely.'),
+ SIZE:T('حجم معلومات زیاد است. با مدیر سیستم تماس بگیرید.','د معلوماتو کچه زیاته ده. له مدیر سره اړیکه ونیسئ.','The result is too large. Contact the administrator.')
+}
+const errText=c=>errorsLive[c]||errorsLive.SERVICE
+const zCode=n=>'N'+String(n).padStart(2,'0')
+const nDate=s=>s&&/^\d{4}-\d\d-\d\d/.test(s)?date(Date.parse(s.slice(0,10)+'T00:00:00Z')):'—'
+const stampLive=s=>date(new Date(s))+' · '+new Date(s).toLocaleTimeString(locale,{timeZone:'Asia/Kabul',hour:'2-digit',minute:'2-digit'})
+const nonceLive=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')
+function rpcLive(q){
+ const seq=++rpcNumber
+ if(!channel||navigator.onLine===false)return Promise.reject('NETWORK')
+ return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{pendingRpc.delete(seq);reject('NETWORK')},45000)
+   pendingRpc.set(seq,{resolve,reject,timer});post('rpc',{seq,q})
+ })
+}
+function rpcResult(m){const p=pendingRpc.get(m.seq);if(!p)return;clearTimeout(p.timer);pendingRpc.delete(m.seq);const r=m.result;r?.ok?p.resolve(r.value):p.reject(r?.code||'SERVICE')}
+function useProfile(d){
+ Object.assign(session,d.account,{unit:d.operational.find(u=>u.id===d.account.unit)?.fa||d.account.unit,roles:d.roles||{},unitTypes:{}})
+ for(const x of d.offices)session.unitTypes[x.type]=(session.unitTypes[x.type]||0)+1
+}
+if(data)useProfile(data)
+function setFault(c){
+ fault=c
+ if(c==='ACCESS'||c==='AUDIT'){data=null;retryWrite=null;selected=null;session={readOnly:true};modal.close();render()}
+ let el=$('syncLine');if(el)el.outerHTML=syncLine()
+}
+async function loadLive(){
+ if(loadingData||busy||!embedded)return
+ loadingData=true;setFault(fault)
+ try{
+  const d=await rpcLive({op:'load'})
+  if(!modal.open&&!busy){data=d;useProfile(d);fault='';render()}
+ }catch(e){setFault(e)}
+ finally{loadingData=false;setFault(fault)}
+}
+function startLive(){
+ window.addEventListener('offline',()=>setFault('NETWORK'),{signal:scope.signal})
+ window.addEventListener('online',()=>{if(!modal.open&&!retryWrite)loadLive();else if(fault==='NETWORK')setFault('')},{signal:scope.signal})
+ const timer=setInterval(()=>{if(!ASI.inModule()&&!document.hidden&&!modal.open&&!retryWrite&&!busy&&navigator.onLine&&!document.querySelector('input:focus,select:focus,textarea:focus'))loadLive()},120000);scope.signal.addEventListener("abort",()=>clearInterval(timer))
+}
+function syncLine(){return `<div class="syncRow ${fault?'caution':''}" role="status" id="syncLine"><span>${fault?errText(fault):data?L.loaded+' · '+stampLive(data.at):L.wait}</span>${busy||loadingData?L.wait:btn('refresh',retryWrite?L.retry:L.refresh,retryWrite?'retryPending()':'loadLive()','link')}</div>`}
+async function persist(q,after){
+ if(busy||loadingData||retryWrite)return
+ busy=true
+ const call={...q,request:nonceLive()}
+ try{
+  const reply=await rpcLive(call)
+  busy=false;retryWrite=null;fault='';await after(reply)
+ }catch(e){
+  busy=false
+  if(['NETWORK','BUSY','UNCERTAIN','SERVICE'].includes(e))retryWrite={call,after}
+  setFault(e);writeError(e)
+ }
+}
+function writeError(e){
+ const el=$('saveProblem')
+ if(el)el.innerHTML=errText(e)+(retryWrite?' '+btn('refresh',L.retry,'retryPending()'):'')
+ else notify(errText(e))
+}
+async function retryPending(){
+ if(busy||!retryWrite)return
+ const {call,after}=retryWrite;busy=true
+ try{const reply=await rpcLive(call);busy=false;retryWrite=null;fault='';await after(reply)}
+ catch(e){busy=false;if(!['NETWORK','BUSY','UNCERTAIN','SERVICE'].includes(e))retryWrite=null;setFault(e);writeError(e)}
+}
+function saveLivePrefs(values,state){
+ if(!data||busy||retryWrite||loadingData){render();return notify(errText('BUSY'))}
+ const next={lang:values.lang,density:values.density,start:values.start}
+ persist({op:'preferences',prefs:next,prefRev:data.prefRev},async()=>{
+   prefs=next;document.documentElement.dataset.density=prefs.density;post('preferences',prefs)
+   if(lang!==prefs.lang){post('language',prefs.lang,state);return}
+   await loadLive();notify(L.saved)
+ })
+}
+function liveName(x){
+ if(x.org&&!x.z){const mapped=data.offices.find(y=>y.id===x.org);if(mapped&&lang!=='fa')return liveName(mapped)}
+ const local=org.find(r=>r[0]===x.id)||base.find(r=>r[0]===x.id)
+ return x.z?dn(+x.z.slice(1)):lang==='fa'?x.fa:lang==='en'&&x.en?x.en:local?.[3]||x.fa||x.id
+}
+function iName(x){const r=indicators.find(a=>a[0]===x.id);return lang==='fa'?x.fa:lang==='en'&&x.en?x.en:r?.[2]||x.fa}
+function statusName(k){return L[k]||states[k]?.[0]||({review:T('تحت بررسی','تر کتنې لاندې','Under review'),done:L.closed,followup:T('پیگیری','تعقیب','Follow-up'),cancelled:T('لغو','لغوه','Cancelled')})[k]||k}
+const eligible=(o,f)=> (!f.k||o.k===f.k)&&(!f.unit||o.units.includes(f.unit)||o.titleLink===f.unit)&&(!f.z||o.districts.includes(f.z))&&(!f.key||o.keys.includes(f.key))&&(!f.ev||o.evaluations.includes(f.ev))&&
+ (!f.sla||o.sla===f.sla)&&(!f.todo||o.allowed.length)&&(!f.mapped||o.layers.length)&&(!f.phase||f.phase===o.phase)&&(!f.related||f.related.includes(o.k+'|'+o.id))
+function recordMatch(o,q){return norm([o.title,o.serial,o.id,o.due,entryNames[o.k],statusName(o.state),L[o.phase],...o.keys,...o.districts,...o.units.map(id=>data.offices.find(u=>u.id===id)?.fa||data.operational.find(u=>u.id===id)?.fa||id)].join(' ')).includes(norm(q))}
+function badge(o){return `<span class="deadline d-${o.sla}">${L[o.sla]}${o.due?' · '+nDate(o.due):''}</span>`}
+function recordButton(o,i){
+ return `<button class="caseLine" onclick="caseOpen(${i})"><span><b dir="auto">${esc(o.title)}</b><small>${esc(entryNames[o.k])} · <bdi>${esc(o.serial)}</bdi> · ${esc(o.districts.join(' · '))}</small></span><span>${badge(o)}<small>${esc(o.phase==='unassigned'?statusName(o.state):L[o.phase])}</small></span>${I('chevron-left',16)}</button>`
+}
+function recordList(filter,q=''){
+ const list=data.records.map((o,i)=>eligible(o,filter)&&recordMatch(o,q)?(filter.unit&&o.titleLink===filter.unit?'<small>'+L.unresolved+'</small>':'')+recordButton(o,i):'').filter(Boolean)
+ return list.length?`<small class="matchNum">${L.all} · ${num(list.length)}</small>`+list.join(''):noData(L.none)
+}
+function openRows(f={}){
+ if(!data)return
+ listScope=f
+ const label=f.unit?liveName(data.offices.find(x=>x.id===f.unit)||data.operational.find(x=>x.id===f.unit)||{id:f.unit}):
+ f.key?iName(data.indicators.find(x=>x.id===f.key)||{id:f.key}):f.z?dn(+f.z.slice(1)):entryNames[f.k]||L[f.sla]||L.work
+ let related=''
+ if(f.key||f.unit){
+  let ev=data.evaluations.filter(e=>f.key?e.keys.includes(f.key):e.org===f.unit)
+  related=ev.map(e=>btn('clipboard-check',esc(e.title||e.id),'showEvaluation('+data.evaluations.indexOf(e)+')','link')).join('')
+ }
+ show(esc(label),`<div class="flex wrap">${related}</div><input class="liveQuery" type="search" placeholder="${L.search}" aria-label="${L.search}" oninput="document.getElementById('caseResults').innerHTML=filterCases(this.value)"><div id="caseResults">${recordList(f)}</div>`,true)
+}
+function drill(type,i){
+ if(type==='district')return ASI.district(i,data)
+ let x=data[type][i]
+ if(type==='indicators')openRows({key:x.id})
+ else openRows({unit:x.id})
+}
+function liveSearch(){
+ let q=$('query').value
+ let links=[...pages.filter(([id,t])=>(id!=='admin'||isAdmin())&&norm(t).includes(norm(q))).map(([id,t])=>btn('arrow-left',esc(t),"go('"+id+"')",'unitlink'))]
+ for(const group of ['offices','operational','indicators']){
+  data[group].forEach((x,i)=>{
+    const n=group==='indicators'?iName(x):liveName(x)
+    if(norm([x.id,n,x.fa,x.en,x.z].join(' ')).includes(norm(q)))links.push(btn('search',esc(n),`drill('${group}',${i})`,'unitlink'))
+  })
+ }
+ $('results').innerHTML=`<div class="flex wrap">${links.slice(0,6).join('')}</div>${recordList({},q)}${links.slice(6).join('')}`
+}
+
+
+function liveSide(){
+ return data.offices.map((x,i)=>!!x.z===(page==='districts')?btn('',esc(liveName(x)),`drill('offices',${i})`,'nestedLink'):'').join('')
+}
+function liveTotals(){
+ const spec=[[L.all,'files',{}],[L.pending,'list-check',{todo:true}],[L.overdue,'clock-exclamation',{sla:'overdue'}],[L.mapped,'map-pin',{mapped:true}]]
+ return `<div class="grid kpis">${spec.map(([n,ic,f],i)=>`<button class="card count" onclick="openRows(${esc(JSON.stringify(f))})"><div class="spread"><span class="muted">${n}</span>${tile(ic,[themes[1],themes[0],'#d05339',themes[2]][i])}</div><div class="big">${num(data.records.filter(o=>eligible(o,f)).length)}</div></button>`).join('')}</div>`
+}
+function liveBars(){
+ const counts=regIds.map(k=>data.records.filter(o=>o.k===k&&(chartMode==='all'||o.sla===chartMode||chartMode==='pending'&&o.allowed.length)).length)
+ const peak=Math.max(...counts,1)
+ const filters=['all','pending','overdue','today','undated','closed'].map(k=>`<button aria-pressed="${chartMode===k}" onclick="setChart('${k}');document.getElementById('liveBars').outerHTML=liveBars()">${L[k]}</button>`).join('')
+ const bars=regIds.map((k,i)=>`<button class="reg" onclick="openRows({k:'${k}'${chartMode==='all'?'':chartMode==='pending'?',todo:true':",sla:'"+chartMode+"'"}})"><span>${entryNames[k]}</span><span class="stackbar"><i style="width:${100*counts[i]/peak}%;background:${chartMode==='overdue'?'#d05339':themes[i]}"></i></span><strong>${num(counts[i])}</strong>${I('chevron-left',16)}</button>`).join('')
+ return `<div id="liveBars">${card(L.count,`<div class="flex wrap regfilters">${filters}</div>${bars}`,btn('search',L.search,'openRows()','link'))}</div>`
+}
+function liveDirectory(){
+ const office=(x,i)=>`<button class="unitlink" onclick="drill('offices',${i})"><span>${esc(liveName(x))}</span><small>${esc(types[x.type]||x.type)} · ${num(data.records.filter(o=>(o.units.includes(x.id)||o.titleLink===x.id)).length)}</small></button>`
+ let tree=''
+ if(page==='tree'){
+  const visited=new Set()
+  function branch(x){
+    if(visited.has(x.id))return ''
+    visited.add(x.id)
+    const children=data.offices.filter(a=>a.parent===x.id).map(branch).join('')
+    return `<div class="node">${office(x,data.offices.indexOf(x))}${children?'<div class="children">'+children+'</div>':''}</div>`
+  }
+  tree=data.offices.filter(x=>!data.offices.some(a=>a.id===x.parent)).map(branch).join('')+data.offices.map(branch).join('')
+ }
+ const cards=tree||data.offices.map(office).join('')
+ return `<div class="grid twins">${card(title(page)+' · '+num(data.offices.length),cards)}${card(L.other,data.operational.map((x,i)=>`<button class="unitlink" onclick="drill('operational',${i})"><span dir="auto">${esc(liveName(x))}</span><small>${x.org?esc(x.org):L.unresolved} · ${num(data.records.filter(o=>(o.units.includes(x.id)||o.titleLink===x.id)).length)}</small></button>`).join(''))}</div>`
+}
+function liveWeights(){
+ const items=data.indicators.filter(x=>x.type===target)
+ return card(title('kpi'),`<div class="weights">${items.map((x,i)=>`<button class="deptbar" onclick="drill('indicators',${data.indicators.indexOf(x)})"><span>${esc(iName(x))}<small> · ${esc(statusName(x.status))}</small></span><div class="track"><div style="width:${Math.min(100,Math.max(0,x.weight||0)*2)}%;--c:${themes[i%7]}"></div></div><b>${x.weight===null?'—':num(x.weight)+percent}</b></button>`).join('')||noData(L.none)}</div><small>${T('وزن شاخص نمایش داده می‌شود. نمرهٔ عملکرد به ارزیابی تأییدشده نیاز دارد.','د شاخص وزن ښودل شوی. د کړنو نمره تایید شوې ارزونې ته اړتیا لري.','These are indicator weights. Performance scores require an approved evaluation.')}</small>`,menuTabs())
+}
+function liveEvaluations(){
+ return card(title('performance'),data.evaluations.map((e,i)=>`<button class="unitlink" onclick="showEvaluation(${i})"><span dir="auto">${esc(e.title||e.id)}</span><small>${esc(statusName(e.state))}</small></button>`).join('')||noData(L.none))
+}
+function showEvaluation(i){
+ const e=data.evaluations[i]
+ show(esc(e.title||e.id),`<div class="flex wrap">${e.keys.map(id=>btn('chart-histogram',esc(id),`drill('indicators',${data.indicators.findIndex(k=>k.id===id)})`)).join('')}</div>${recordList({ev:e.id})}`,true)
+}
+function mapQueue(){
+ const items=data.records.map((o,i)=>!zone||o.districts.includes(zCode(zone))?[o,i]:null).filter(Boolean)
+ return card(dn(zone),`<div class="mapQueue">${items.map(([o,i])=>recordButton(o,i)).join('')||noData(L.none)}</div>`,btn('map-pin',L.mapped+' · '+num(items.filter(([o])=>o.layers.length).length),'layer=!layer;render()',layer?'primary':''))
+}
+function paintLayers(){
+ const s=$('mapSvg')
+ if(!s||!layer||!camera)return
+ const point=p=>xy(p).map(v=>Math.round(v*100)/100)
+ const markup=[]
+ data.records.forEach((o,i)=>{
+  if(zone&&!o.districts.includes(zCode(zone)))return
+  o.layers.forEach(g=>{
+   const a=`data-layer="${i}" role="button" tabindex="0" aria-label="${esc(o.title)}" stroke-width="2.5" vector-effect="non-scaling-stroke" style="cursor:pointer"`
+   const c=o.sla==='overdue'?'#c3402b':'#142b57'
+   let shape=''
+   if(g.type==='Point'){let [x,y]=point(g.coordinates);if(!Number.isFinite(x+y))return;shape=`<circle ${a} cx="${x}" cy="${y}" r="${6/camera[2]}" stroke="white" fill="${c}"/>`}
+   else{const shapeList=g.type==='Polygon'?g.coordinates:[g.coordinates]
+    let path=shapeList.map(arr=>'M'+arr.map(point).join(' L')+(g.type==='Polygon'?' Z':'')).join(' ')
+    if(!/NaN|Infinity/.test(path))shape=`<path ${a} d="${path}" fill-rule="evenodd" fill="${g.type==='Polygon'?c+'44':'none'}" stroke="${c}"/>`}
+   markup.push(shape)
+  })
+ })
+ s.insertAdjacentHTML('beforeend',markup.join(''))
+ s.querySelectorAll('[data-layer]').forEach(e=>{
+  e.onclick=()=>caseOpen(+e.dataset.layer)
+  e.onkeydown=ev=>{if(['Enter',' '].includes(ev.key)){ev.stopPropagation();ev.preventDefault();e.onclick()}}
+ })
+}
+function liveScreen(){
+ if(!data)return card(L.work,noData(errText(fault||'SERVICE'))+nativeButton('tasks'))
+ const mapped=()=>`<div class="grid middle">${mapPanel()}${mapQueue()}</div>`
+ if(page==='home')return liveTotals()+mapped()+liveBars()+`<div class="grid twins">${liveWeights()}${briefs()}</div>`+routingPanel()
+ if(page==='districts'||page==='map')return mapped()+card(title('districts'),`<div class="grid dlist">${Array.from({length:12},(_,j)=>`<div class="area"><button onclick="selectZone(${j+1})">${dn(j+1)}</button><button onclick="drill('district',${j+1})">${num(data.records.filter(o=>o.districts.includes(zCode(j+1))).length)} ${I('chevron-left',14)}</button></div>`).join('')}</div>`)
+ if(['units','tree','people'].includes(page))return liveDirectory()
+ if(page==='kpi'||page==='performance')return `<div class="grid twins">${liveWeights()}${liveEvaluations()}</div>`+liveBars()
+ if(page==='eval')return liveEvaluations()+evaluation()+routingPanel()
+ if(page==='reports')return liveTotals()+liveBars()+liveEvaluations()
+ if(page==='daily')return dailyStrip()+card(L.pending,recordList({todo:true}))+routingPanel()
+ if(page==='admin'&&isAdmin()){
+  const q=data.quality
+  return accountPanel()+(q?card(L.verify,summaryRow(L.unresolved,num(q.unmapped))+summaryRow(T('شاخص‌های بدون شناسه','بې پېژنده شاخصونه','KPI references without IDs'),num(q.unresolvedKpi))+summaryRow(T('تناقض روابط','د اړیکو ټکر','Conflicting links'),num(q.conflicts))):'')
+ }
+ const group=groups.find(g=>g.id===page)
+ if(group)return card(group.label,group.kinds.map(k=>`<button class="unitlink" onclick="detailKind('${k}')">${entryNames[k]}<span>${regIds.includes(k)?num(data.records.filter(o=>o.k===k).length):''} ${I('chevron-left',16)}</span></button>`).join(''))+(page==='command'?routingPanel():'')+dailyStrip()
+ return ''
+}
+function liveSelect(id,label,options,chosen=''){
+ return `<label class="field">${label}<select id="${id}"><option value="">${L.choose}</option>${options.map(([v,t])=>`<option value="${esc(v)}" ${v===chosen?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`
+}
+let detailToken=0
+async function caseOpen(i){
+ if(!data)return
+ const o=data.records[i],n=++detailToken
+ selected=o
+ const ref=ASI.stages(o.phase,L)+`<p class="muted">${entryNames[o.k]} · <bdi>${esc(o.serial)}</bdi></p>${badge(o)}${summaryRow(L.state,statusName(o.state))}${summaryRow(L.decision,L[o.phase])}`
+ show(esc(o.title),ref+'<p role="status">'+L.wait+'</p>',true)
+ try{
+   const h=await rpcLive({op:'history',kind:o.k,id:o.id})
+   if(n!==detailToken||!modal.open||!data||!modal.querySelector('[role=status]'))return
+   const links=[]
+   if(isAdmin()&&o.mayEdit===true)links.push(btn('',T('ویرایش ثبت','ثبت سمول','Edit record'),"delegate('editRecord',{kind:selected.k,id:selected.id})",'primary'))
+   for(const group of ['offices','operational','indicators']){
+    data[group].forEach((x,j)=>{if((group==='indicators'?o.keys:o.units).includes(x.id))links.push(btn('arrow-left',esc(group==='indicators'?iName(x):liveName(x)),`drill('${group}',${j})`,'link'))})
+   }
+   const form=o.allowed.length?`<div class="decision"><div class="flex wrap">${o.allowed.map(a=>btn('clipboard-check',L[a],`showAction('${a}')`,a==='reject'||a==='return'?'':'primary')).join('')}</div><div id="actionForm"></div></div>`:''
+   selected={...o,candidates:h.candidates}
+   const evidence=o.evidence.map((x,j)=>btn('paperclip',esc(x.name||x.id),'downloadFile('+j+')','link')).join('')
+   show(esc(o.title),ref+`<div class="flex wrap">${links.join('')}</div>${form}<h3>${L.proof}</h3>${evidence||noData(L.none)}<h3>${L.history}</h3>${h.history.slice().reverse().map(a=>`<article class="hist"><strong>${L[a.op]} · ${esc(a.actor)}</strong> <small>${stampLive(a.at)}</small><p dir="auto">${esc(a.note)}</p>${a.proof?'<bdi>'+esc(a.proof)+'</bdi>':''}</article>`).join('')||noData(L.none)}${o.related.length?'<h3>'+L.linked+'</h3>'+recordList({related:o.related}):''}<div class="flex wrap">${btn('arrow-right',L.returnList,'openRows(listScope)')}${btn('external-link',L.source,"delegate('originalRecord',{kind:selected.k,id:selected.id})")}</div>`,true)
+ }catch(e){if(n===detailToken&&modal.open){setFault(e);if(data)show(esc(o.title),noData(errText(e))+btn('refresh',L.retry,'caseOpen('+i+')'))}}
+}
+function showAction(a){
+ if(!selected||!selected.allowed.includes(a)||busy)return
+ if(retryWrite)return writeError('UNCERTAIN')
+ let fields=''
+ const u=selected.candidates.map(x=>[x.id,x.name])
+ if(a==='assign'){
+  fields=liveSelect('owner',L.assignee,u)+liveSelect('reviewer',L.reviewer,u)+liveSelect('org',L.unit,data.offices.map(x=>[x.id,liveName(x)]),selected.units.find(k=>data.offices.some(x=>x.id===k)))+liveSelect('kpi',L.kpi,data.indicators.map(x=>[x.id,iName(x)]))+`<label class="field">${L.deadline}<input type="date" id="due" min="${data.today}" value="${selected.due>=data.today&&/^\d{4}-\d\d-\d\d$/.test(selected.due)?selected.due:''}"></label>`
+ }
+ if(a==='submit'||a==='follow')fields=liveSelect('proof',L.proof,selected.evidence.map(f=>[f.id,f.name]))+`<label class="field">${L.file}<input type="file" id="upload" accept="application/pdf,image/png,image/jpeg"></label>`
+ $('actionForm').innerHTML=`<div class="fieldsLive">${fields}</div><label class="field">${L.notes}<textarea maxlength="1600" id="note" rows="3"></textarea></label><small>${L.warning}</small><p role="alert" id="saveProblem"></p><button id="commitCase" class="primary" onclick="submitCase('${a}')">${L.save} · ${L[a]}</button>`
+}
+async function submitCase(op){
+ if(retryWrite)return writeError('UNCERTAIN')
+ if(busy||loadingData)return writeError('BUSY')
+ const read=id=>$(id)?.value||''
+ const o=selected,button=$('commitCase')
+ if(button.disabled)return
+ const q={kind:o.k,id:o.id,op,version:o.version,rev:o.rev,note:read('note').trim()}
+ if(!q.note)return writeError('NOTE')
+ button.disabled=true
+ try{
+  if(op==='assign')Object.assign(q,{owner:read('owner'),reviewer:read('reviewer'),org:read('org'),kpi:read('kpi'),due:read('due')})
+  if(op==='submit'||op==='follow'){
+   const f=$('upload').files[0];q.file=read('proof')
+   if(!!q.file===!!f||f?.size>3000000)throw 'EVIDENCE'
+   if(f)q.upload={mime:f.type,base64:await new Promise((ok,no)=>{const reader=new FileReader();reader.onerror=()=>no('EVIDENCE');reader.onload=()=>ok(reader.result.split(',')[1]);reader.readAsDataURL(f)})}
+  }
+  if(selected!==o||!button.isConnected||!modal.open)return
+  await persist(q,async()=>{modal.close();selected=null;notify(L.saved);await loadLive()})
+ }catch(e){writeError(e)}
+ finally{button.disabled=false}
+}
+async function downloadFile(i){
+ const o=selected,f=o.evidence[i]
+ try{
+  const r=await rpcLive({op:'file',kind:o.k,id:o.id,file:f.id})
+  const a=document.createElement('a'),blob=new Blob([Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0))],{type:'application/octet-stream'})
+  a.download='evidence.'+({'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'}[r.mime]||'bin');a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ }catch(e){setFault(e);if(data)show(L.download,noData(errText(e)))}
+}
+
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape')mobile(false);if(e.key.toLowerCase()==='k'&&(e.ctrlKey||e.metaKey)){e.preventDefault();searchAll()}},{signal:scope.signal})
+document.querySelector('.offline').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')about()}
+Object.defineProperties(window,Object.fromEntries(Object.entries({zone:()=>zone,selected:()=>selected,listScope:()=>listScope}).map(([key,get])=>[key,{get,configurable:true}])));
+Object.assign(window,{setNews:v=>{kind=v;render()},setCatalog:v=>{catalog=v;render()},notify,show,mobile,fullscreen,go,chooseKpi,menu,render,home,mapPanel,mapSource,setupMap,fit,paint,zoom,selectZone,locationView,publicItems,posted,story,publication,checked,briefs,press,refreshFeed,menuTabs,weightsCard,indicator,kpis,statusCard,metricDetail,structureChart,unitList,unit,directory,relatedRef,baseDetail,filterList,tree,dailyStrip,workflow,evaluation,evalStep,register,detailKind,reports,previewAction,seeExtra,other,searchAll,results,about,headline,originalTitle,localDate,roleName,isAdmin,metricValue,withWeight,languageButton,userButton,setLang,modeLabel,modeDescription,saveOption,preference,summaryRow,profilePanel,appLink,accountPanel,post,delegate,nativeButton,hostActions,applyConnection,afghanDate,weightOrigin,listBusy,gotRecords,listDraw,canDaily,routingPanel,routingStep,rpcLive,rpcResult,useProfile,setFault,loadLive,startLive,syncLine,persist,writeError,retryPending,saveLivePrefs,liveName,iName,statusName,recordMatch,badge,recordButton,recordList,openRows,drill,liveSearch,liveSide,liveTotals,liveBars,liveDirectory,liveWeights,liveEvaluations,showEvaluation,mapQueue,paintLayers,liveScreen,liveSelect,caseOpen,showAction,submitCase,downloadFile, $,openRef,filterCases:v=>recordList(listScope,v),setChart:v=>chartMode=v});
+render()
+if(server){refreshFeed();setInterval(()=>{if(!document.hidden&&!modal.open)refreshFeed()},900000)}
+
+
+if(channel){post('ready');startLive()}
+
+};
+</script>

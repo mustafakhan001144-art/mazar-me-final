@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>چاپ رسمی — نظارت و ارزیابی</title>
+<style>
+@page { size: A4 portrait; margin: 12mm; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'B Zar', Bzar, Tahoma, Arial, sans-serif; color: #111; background: #f2f6f7; font-size: 11pt; line-height: 1.5; }
+.sheet { background: #fff; max-width: 210mm; margin: 16mm auto; padding: 12mm; box-shadow: 0 4px 20px rgba(0,0,0,.1); }
+.header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0b394a; padding-bottom: 6mm; margin-bottom: 5mm; gap: 6mm; }
+.header .logo { width: 22mm; height: 22mm; object-fit: contain; background: #fff; border-radius: 4px; }
+.header .title { text-align: center; flex: 1; }
+.header h1 { font-size: 14pt; margin: 0; }
+.header h2 { font-size: 12pt; margin: 2mm 0 0; color: #333; }
+.header h3 { font-size: 10pt; margin: 1mm 0 0; color: #666; font-weight: normal; }
+.meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm 5mm; margin-bottom: 5mm; font-size: 10pt; }
+.meta > div { border-bottom: 1px dotted #999; padding: 2mm 0; }
+.meta strong { display: block; color: #666; font-size: 9pt; margin-bottom: 1mm; }
+.meta span { direction: ltr; display: inline-block; font-family: 'Courier New', monospace; }
+table.data { width: 100%; border-collapse: collapse; margin: 4mm 0; font-size: 9.5pt; }
+table.data th, table.data td { border: 1px solid #666; padding: 2mm 3mm; text-align: right; vertical-align: top; }
+table.data th { background: #e9f2f4; font-weight: bold; }
+table.data td.num { direction: ltr; text-align: center; font-family: 'Courier New', monospace; }
+.signatures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; margin-top: 10mm; }
+.signatures > div { border-top: 1px solid #333; padding-top: 2mm; text-align: center; font-size: 9pt; min-height: 18mm; }
+.receipt { margin-top: 12mm; padding-top: 6mm; border-top: 2px dashed #333; page-break-inside: avoid; }
+.receipt-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; }
+.receipt-title { font-size: 12pt; font-weight: bold; margin-bottom: 3mm; color: #0b394a; }
+.receipt-body { flex: 1; font-size: 9.5pt; }
+.receipt-body p { margin: 1mm 0; }
+.receipt-body strong { color: #333; min-width: 40mm; display: inline-block; }
+.receipt-qr { width: 30mm; height: 30mm; background: #fff; border: 1px solid #ddd; padding: 2mm; }
+.receipt-qr img { width: 100%; height: 100%; display: block; }
+.receipt-note { font-size: 8.5pt; color: #666; margin-top: 3mm; font-style: italic; }
+.toolbar { position: fixed; top: 10mm; left: 10mm; z-index: 100; }
+.toolbar button { padding: 10px 20px; background: #0b394a; color: #fff; border: 0; border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; }
+.toolbar button:hover { background: #164f64; }
+.toolbar button + button { margin-right: 8px; background: #999; }
+.loading { text-align: center; padding: 40mm; color: #666; font-size: 14pt; }
+.error { color: #a12e34; padding: 20mm; text-align: center; font-size: 13pt; }
+@media print { body { background: #fff; } .sheet { margin: 0; box-shadow: none; padding: 0; max-width: none; } .toolbar { display: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button onclick="window.print()">🖨 چاپ / ذخیره PDF</button>
+  <button onclick="window.close()">بستن</button>
+</div>
+
+<div id="content"><div class="loading">در حال بارگذاری…</div></div>
+
+<script>
+'use strict';
+const params = new URLSearchParams(location.search);
+const kind = params.get('kind') || 'inspections';
+const id = params.get('id') || '';
+const content = document.getElementById('content');
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function showDate(s) { return s ? String(s) : '—'; }
+
+function render(data) {
+  if (!data) { content.innerHTML = '<div class="error">رکورد یافت نشد.</div>'; return; }
+  const metrics = (data.snapshot && data.snapshot.metrics) || data.metrics || {};
+  const rowsHtml = Object.keys(metrics).map(function (k) {
+    const v = metrics[k] || {};
+    return '<tr>' +
+      '<td>' + esc(k) + '</td>' +
+      '<td class="num">' + esc(v.reported != null ? v.reported : '—') + '</td>' +
+      '<td class="num">' + esc(v.verified != null ? v.verified : '—') + '</td>' +
+      '<td>' + esc(v.evidence || v.note || '') + '</td>' +
+      '</tr>';
+  }).join('');
+
+  content.innerHTML =
+    '<div class="sheet">' +
+      '<div class="header">' +
+        '<img class="logo" src="__EMBLEM_MUNICIPALITY__" alt="شاروالی">' +
+        '<div class="title">' +
+          '<h1>امارت اسلامی افغانستان</h1>' +
+          '<h2>شاروالی شهر مزارشریف</h2>' +
+          '<h3>آمریت نظارت و ارزیابی</h3>' +
+        '</div>' +
+        '<img class="logo" src="__EMBLEM_EMIRATE__" alt="امارت">' +
+      '</div>' +
+      '<div class="meta">' +
+        '<div><strong>شماره فرم</strong><span>' + esc(data.serial || data.id) + '</span></div>' +
+        '<div><strong>تاریخ ارزیابی</strong><span>' + esc(showDate(data.date)) + '</span></div>' +
+        '<div><strong>مرجع تحت نظارت</strong>' + esc(data.unit || '—') + '</div>' +
+        '<div><strong>موضوع</strong>' + esc(data.name || '—') + '</div>' +
+        '<div><strong>موقعیت</strong>' + esc(data.location || '—') + '</div>' +
+        '<div><strong>هدف</strong>' + esc(data.purpose || '—') + '</div>' +
+      '</div>' +
+      '<table class="data"><thead><tr><th>شاخص</th><th>ثبت‌شده</th><th>تأییدشده</th><th>شاهد</th></tr></thead>' +
+        '<tbody>' + (rowsHtml || '<tr><td colspan="4" style="text-align:center;color:#999">شاخصی ثبت نشده</td></tr>') + '</tbody>' +
+      '</table>' +
+      '<div class="signatures">' +
+        '<div>کارشناس اول نظارت و ارزیابی</div>' +
+        '<div>کارشناس دوم نظارت و ارزیابی</div>' +
+        '<div>مسئول مرجع تحت نظارت</div>' +
+        '<div>آمر نظارت و ارزیابی شاروالی</div>' +
+      '</div>' +
+      '<div class="receipt">' +
+        '<div class="receipt-header">' +
+          '<div class="receipt-body">' +
+            '<div class="receipt-title">رسید نظارت و ارزیابی</div>' +
+            '<p><strong>شماره فرم:</strong> <span dir="ltr">' + esc(data.serial || data.id) + '</span></p>' +
+            '<p><strong>تاریخ ارزیابی:</strong> ' + esc(showDate(data.date)) + '</p>' +
+            '<p><strong>مرجع تحت نظارت:</strong> ' + esc(data.unit || '—') + '</p>' +
+            '<p><strong>موضوع:</strong> ' + esc(data.name || '—') + '</p>' +
+            '<p><strong>شماره تماس رسمی:</strong> <span dir="ltr">' + esc(data.officialPhone || '—') + '</span></p>' +
+            '<p class="receipt-note">این رسید فقط تأیید بازدید است، نه تأیید انطباق یا پاکی.</p>' +
+          '</div>' +
+          '<div class="receipt-qr" id="qrBox"></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  // Load dual QR
+  google.script.run
+    .withSuccessHandler(function (qrResult) {
+      if (qrResult.ok && qrResult.data && qrResult.data.external) {
+        const qrBox = document.getElementById('qrBox');
+        const img = document.createElement('img');
+        img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(qrResult.data.external);
+        qrBox.appendChild(img);
+      }
+    })
+    .rpc({ action: 'dualqr', recordId: id, kind: kind });
+}
+
+if (!id) { content.innerHTML = '<div class="error">شناسه رکورد در URL نیست.</div>'; }
+else {
+  google.script.run
+    .withSuccessHandler(function (result) {
+      if (!result.ok) { content.innerHTML = '<div class="error">خطا: ' + esc(result.message || '') + '</div>'; return; }
+      render(result.data);
+    })
+    .withFailureHandler(function (err) { content.innerHTML = '<div class="error">خطای اتصال: ' + esc(err.message || String(err)) + '</div>'; })
+    .rpc({ action: 'detail', kind: kind, id: id });
+}
+</script>
+</body>
+</html>

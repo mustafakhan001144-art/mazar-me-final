@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+  </head>
+  <body>
+    <!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mazar-e-Sharif Municipality Monitoring and Evaluation</title>
+<style>
+:root{color-scheme:light;--navy:#13364a;--ink:#182f3d;--muted:#516470;--teal:#0e695f;--page:#f2f6f7;--line:#d6e1e5;--white:#fff;--red:#912c2c;--amber:#8a510f}
+@font-face{font-family:MunicipalZar;src:local('B Zar'),local('BZar');font-style:normal;font-weight:400;unicode-range:U+0600-065F,U+066A-06EF,U+06FA-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:MunicipalZar;src:local('B Zar Bold'),local('BZar Bold'),local('BZarBold');font-style:normal;font-weight:700;unicode-range:U+0600-065F,U+066A-06EF,U+06FA-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:18px/1.55 MunicipalZar,Tahoma,Arial,sans-serif}
+dialog{font:inherit}input[dir=ltr],.numeric{font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.65}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #ca821d;outline-offset:2px}
+.mast{background:var(--navy);color:var(--white);padding:1rem max(1rem,calc((100vw - 1160px)/2))}
+.mast>div{display:flex;justify-content:space-between;gap:.8rem;align-items:center;flex-wrap:wrap}
+.brand-line{display:flex;align-items:center;gap:clamp(.45rem,2vw,.9rem);max-width:100%}
+.brand-line img{flex:none;width:clamp(40px,11vw,64px);aspect-ratio:1;object-fit:contain;background:white;border-radius:7px;padding:2px}
+.brand-line .brand-text{min-width:0}
+.modal-title .brand-line img{width:40px}.modal-title h2{margin:0}
+.modal-title .btn{flex:none}.modal-title{margin-bottom:.75rem}
+.report-brand{justify-content:center;text-align:center;break-inside:avoid;margin-bottom:.8rem;border-bottom:1px solid var(--line);padding-bottom:.6rem}
+.report-brand img{width:60px}
+@media print{.report-brand img{width:16mm}.report-brand{margin-bottom:4mm}}
+.mast strong{font-size:1.25rem;display:block}.mast small{color:#c6dde2}.mast-tools{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem}
+.languages{display:inline-flex;gap:.15rem;padding:.15rem;background:#254c5e;border:0;border-radius:6px}
+.languages a{color:white;padding:.24rem .6rem;border-radius:4px;text-decoration:none;font-size:.88rem}
+.languages a[aria-current]{background:white;color:var(--navy);font-weight:bold}
+.languages a[aria-disabled=true]{opacity:.55;pointer-events:none}
+.languages a:focus-visible{outline-color:white}
+.mode{background:#d9f0e7;color:#16493e;padding:.2rem .6rem;border-radius:5px;font-weight:bold}.mode.demo{background:#ffdf9a;color:#5d3505}
+nav{display:flex;gap:.4rem;overflow:auto;background:white;border-bottom:1px solid var(--line);padding:.5rem max(1rem,calc((100vw - 1160px)/2))}
+nav button{background:transparent;white-space:nowrap;border:0;border-radius:6px;padding:.65rem .8rem;color:var(--navy)}
+nav button[aria-current=page]{background:#e0efeb;color:#075b51;font-weight:bold}
+main{max-width:1160px;margin:0 auto;padding:1.1rem 1rem 3rem}h1,h2,h3,p{margin:0 0 .7rem}h1{font-size:1.65rem}h2{font-size:1.27rem}h3{font-size:1.06rem}
+.sub{color:var(--muted)}.bar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:.5rem 0 1rem}
+.btn{border:1px solid var(--line);background:white;color:var(--navy);padding:.5rem .85rem;border-radius:7px;min-height:42px}
+.btn.primary{background:var(--teal);color:white;border-color:var(--teal)}.btn.warn{color:var(--red)}
+.panel,.card,details,.formbox{background:white;border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.75rem;margin-bottom:1rem}
+.card{margin:0}.metric{display:block;font-size:1.65rem;color:var(--teal);font-weight:bold}
+.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.badge{display:inline-block;background:#eaf1f4;color:var(--navy);border-radius:5px;font-size:.83rem;padding:.14rem .4rem;white-space:normal}
+.badge.overdue,.badge.returned{background:#f9e5e5;color:var(--red)}
+.badge.review,.badge.waiting{background:#fff0d6;color:#744408}
+.badge.verified,.badge.archived{background:#dff0e7;color:#195948}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-size:.92rem}
+th,td{padding:.48rem .55rem;border-bottom:1px solid var(--line);vertical-align:top}th{background:#e9f2f4;color:var(--navy)}
+td[dir=ltr]{text-align:start}html[dir=ltr] table{text-align:left}td .btn{min-height:34px;padding:.25rem .45rem;text-align:right}
+details summary{cursor:pointer;font-weight:bold}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+label{font-weight:bold;display:block}.field{min-width:0}.field.wide{grid-column:1/-1}
+input,select,textarea{width:100%;padding:.55rem .6rem;border:1px solid #b9c9cf;border-radius:6px;color:var(--ink);background:#fff}
+textarea{min-height:92px;resize:vertical}input[type=file]{font-size:.9rem}.help{display:block;color:var(--muted);font-size:.86rem}
+.ref-filter{margin:.25rem 0}.pair{display:grid;grid-template-columns:1fr 1.65fr;gap:.2rem .6rem}.pair dt{font-weight:bold}.pair dd{margin:0;overflow-wrap:anywhere}
+.case-option{padding:.35rem 0;border-top:1px solid var(--line)}.case-option label{cursor:pointer;padding:.3rem 0}
+.alert{background:#fff4d8;border:1px solid #e8ca8c;color:#69410e;border-radius:6px;padding:.6rem .8rem;margin:.5rem 0}
+.alert.error{background:#fceaea;border-color:#e8b3b3;color:var(--red)}.alert.good{background:#e6f4ec;border-color:#acd3bb;color:#155542}
+#connection{max-width:1160px;margin:.5rem auto 0;padding-inline:1rem}.step{font-weight:bold;color:var(--teal);margin-bottom:.7rem}
+dialog{width:min(94vw,820px);max-height:90dvh;padding:1.1rem;border:1px solid var(--line);border-radius:10px;color:var(--ink)}
+dialog::backdrop{background:#16334580}.modal-title{display:flex;align-items:start;justify-content:space-between;gap:1rem}
+code{font-family:Arial,Tahoma,sans-serif;direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}.printable{margin-top:1rem}
+@media(max-width:640px){.columns,.fields{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:.75rem}.mast strong{font-size:1.05rem}main{padding-top:.8rem}h1{font-size:1.35rem}.pair{grid-template-columns:1fr 1.45fr}}
+.chart-cell{min-width:90px;display:grid;gap:4px}
+.chart-button{width:100%;border:1px solid transparent;background:none;padding:4px;color:inherit;text-align:start;border-radius:5px}
+.chart-button:hover,.chart-button:focus-visible,.chart-button[aria-pressed=true]{background:#edf6f4;border-color:#9bc2b9}
+.chart-track{height:8px;border-radius:9px;background:#dfe9ed;overflow:hidden}
+.chart-fill{display:block;height:100%;width:var(--fill);background:var(--series,#64748b);border-radius:inherit;transform-origin:left;animation:chart-grow .55s cubic-bezier(.22,.68,.35,1) both}
+[dir=rtl] .chart-fill{transform-origin:right}
+.chart-fill.reported{--series:#155b85}.chart-fill.verified{--series:#16644b}
+.chart-readout{margin:.6rem 0 0;padding:.5rem .65rem;border-inline-start:3px solid #148474;background:#edf6f4}
+@keyframes chart-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.chart-fill{animation:none}}
+.project-map{width:100%;height:auto;min-height:175px;border:1px solid var(--line);border-radius:8px;background:#edf5f6;display:block}
+.project-map circle{fill:#0e695f;stroke:#fff;stroke-width:2;cursor:pointer}.project-map circle:focus{stroke:#ca821d;stroke-width:4}
+.countdown{white-space:nowrap}
+.field-document-meta{display:flex;gap:1rem;align-items:start;justify-content:space-between}
+.field-qr{width:96px;height:96px;flex:none;image-rendering:pixelated}
+.print-only{display:none}
+@media print{.print-only{display:block}.field-qr{width:24mm;height:24mm}.field-document-meta{break-inside:avoid}}
+.paper-inquiry{width:100%;table-layout:fixed}.paper-inquiry td,.paper-inquiry th{border:1px solid #222}.paper-reply{width:50%;height:145mm}.signature-line{margin:2rem 0 1rem}
+@page{size:A4;margin:12mm}
+.inspection-svg{width:100%;background:#f8faf9;border:1px solid #adc1b7;border-radius:7px}
+.inspection-svg text{font-size:12px;pointer-events:none;fill:#172b26}
+.inspection-svg g[role=button]{cursor:pointer}
+.inspection-svg g:focus rect,.inspection-svg g[aria-pressed=true] rect{stroke:#0d6c61;stroke-width:3}
+@media print{body{background:white;color:black}.mast,nav,#connection,.no-print,dialog{display:none!important}main{max-width:none;padding:0}.panel{border:0;padding:0}.printable{display:block}tr{break-inside:avoid}h2{break-after:avoid}.scroll{overflow:visible}thead{display:table-header-group}.printable td{overflow-wrap:anywhere}}
+</style>
+<style>
+.today-hero{border-radius:18px;padding:clamp(18px,4vw,36px);background:#103c35;color:#fff;position:relative;overflow:hidden}
+.today-hero h1,.today-hero p{color:#fff;margin-block:0 8px}.today-hero .today-kicker,.today-hero .today-date{color:#d1ebe0}
+.today-kicker{font-weight:650}.today-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:14px;padding:0;background:transparent;border:0;overflow:visible}
+.today-tab{min-height:65px;font:inherit;text-align:start;background:#fff;color:#142b27;border:1px solid #aec9bf;border-radius:12px;padding:8px 12px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.today-tab strong{display:block;font-size:1.25rem}.today-tab[aria-pressed=true]{background:#dff3e9;border-color:#26735f}
+.today-list{list-style:none;margin:0;padding:0}.today-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:9px 0;border-bottom:1px solid #dbe6e2}
+.today-list small{display:block}.today-record{white-space:normal;text-align:start;overflow-wrap:anywhere}
+.today-reason{font-size:.9rem;border-radius:8px;background:#ecf4f0;color:#164f41;padding:4px 8px;overflow-wrap:anywhere}
+.today-reason[data-reason=review],.today-reason[data-reason=delay]{background:#fff0d8;color:#754510}
+@media(max-width:640px){#navigation{flex-wrap:wrap;gap:4px}#navigation button{min-height:44px;padding:.45rem .6rem}}
+@media(max-width:380px){.today-tab{padding:6px;min-height:60px}}
+</style>
+</head>
+<body>
+<header class="mast"><div><div class="brand-line" id="mastBrand"><div class="brand-text"><strong>Mazar-e-Sharif Municipality Monitoring and Evaluation</strong><small>Monitoring and Evaluation Office · Balkh</small></div></div><div class="mast-tools"><div id="identity"></div>
+<nav class="languages" aria-label="Language">
+<a href="__MAZAR_APP_URL__?lang=fa" target="_top" lang="fa-AF">دری</a>
+<a href="__MAZAR_APP_URL__?lang=en" target="_top" lang="en" aria-current="page">English</a>
+</nav></div></div></header>
+<template id="brandEmblems">
+  <img src="__MAZAR_EMBLEM_EMIRATE__" alt="Islamic Emirate of Afghanistan emblem">
+  <img src="__MAZAR_EMBLEM_MUNICIPALITY__" alt="Mazar-e-Sharif Municipality emblem">
+</template>
+<nav id="navigation" aria-label="Main navigation"></nav>
+<div id="connection" role="status" aria-live="polite"></div>
+<main id="main" aria-live="polite"><p>Checking access…</p></main>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const main = $('main');
+const modal = $('modal');
+const language = document.documentElement.lang === 'en' ? 'en' : 'fa';
+let app, current = '', pageVersion = 0, offline = !navigator.onLine;
+let currentFilter = {}, currentView = {}, attentionId = '';
+const refCache = new Map();
+const offlineRefs = new Map();
+let queue = [], queueDb, syncing = false, queuePersistent = false;
+const MENUS = [['today',"Director’s desk"],['dashboard',"Dashboard"],['follow',"Work and records"],['reports',"Reports"],['settings',"Administration"]];
+const QUICK = ['letters','requests','receipts','tasks','checks','units','projects','contracts','inspections',
+  'findings','meetings','decisions','complaints','violations','plans','activities','reports'];
+const EXPERT_MENUS = [['home',"My work"],['bank',"Search"]];
+const SHORT_FORM = {
+  receipts: { title:"Record received document", main:['unit','name','number','complete','details'],
+    labels:{unit:"Which office sent the document?",name:"Document name",number:"Letter number",complete:"Is the document complete?",details:"What is missing?"} },
+  inspections: { title:"Record inspection", main:['project','unit','location','checklist','observations'],
+    labels:{unit:"Responsible office",location:"Inspection location",checklist:"What did you check?",observations:"What did you observe?"} },
+  findings: { title:"Record finding", main:['inspection','unit','name','observation','standard','recommendation','action','due','priority'],
+    labels:{name:"Short issue title",observation:"What issue did you find?",standard:"Which standard was not met?",
+      recommendation:"Your recommendation",action:"What needs to be corrected?",due:"Correction deadline"} },
+  checks: { title:"Record follow-up", main:['task','method','summary','stage','next','reply'],
+    labels:{method:"How did you follow up?",summary:"What was the result?",stage:"What is the next step?",next:"Next follow-up date"} },
+  letters: { title:"Record letter", main:['direction','unit','number','subject','needsAction','due','details'],
+    labels:{unit:"Responsible office",number:"Letter number",needsAction:"Is follow-up needed?",details:"What action is needed?"} },
+};
+const actionName = { create:"Created", edit:"Edit", submit:"Submit for review", assign:"Assign",
+  reassign:"Reassign", followup:"Follow up", extend:"Extend", approve:"Approve", return:"Return", archive:"Archive",autoDraft:"Automatic draft",recovery:"Recover",fieldProgressApplied:"Apply inspected progress",fieldFormIssued:"Issue field form",fieldFormOutputRequested:"Request form output" };
+const n = value => new Intl.NumberFormat('en-US',{useGrouping:true}).format(value);
+const afn = value => value==null || value==='' ? "Not recorded" : 'AFN '+n(value);
+const fa = value => String(value ?? '').replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)>=1776?1776:1632)));
+const enteredEmail = value => fa(value).replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+document.addEventListener('input', event=>{
+  const field=event.target;
+  if(!(field instanceof HTMLInputElement) || !field.matches('[data-calendar], [data-western-digits], [inputmode=numeric], [inputmode=decimal], [type=tel]'))return;
+  const normalized=field.inputMode==='email'?enteredEmail(field.value):fa(field.value);
+  if(normalized===field.value)return;
+  const start=field.selectionStart, end=field.selectionEnd;
+  field.value=normalized;
+  if(start!=null)field.setSelectionRange(start,end);
+},true);
+function formatFreshness(value){
+  if(!value)return "No information recorded";
+  try {return new Intl.DateTimeFormat(language==='en'?'en-GB-u-ca-persian':'fa-AF-u-ca-persian',{dateStyle:'short',timeStyle:'short',hourCycle:'h23',timeZone:'Asia/Kabul',numberingSystem:'latn'})
+    .format(new Date(value))+" Kabul time";} catch (_) {return "Timestamp unavailable";}
+}
+const shownDate = value => {
+  if (!value) return '—';
+  const iso = String(value).slice(0,10);
+  try {
+    return new Intl.DateTimeFormat('fa-AF-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'UTC',numberingSystem:'latn'})
+      .format(new Date(iso + 'T00:00:00Z'));
+  } catch (_) { return iso; }
+};
+function el(tag, properties = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key,value] of Object.entries(properties)) {
+    if (value == null || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2),value);
+    else if (key === 'class') node.className = value;
+    else if (key === 'value') node.value = tag==='input' || tag==='textarea' ? fa(value) : value;
+    else node.setAttribute(key,value === true ? '' : ['placeholder','title','aria-label'].includes(key) ? fa(value) : String(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child != null && child !== false) node.append(child instanceof Node ? child : document.createTextNode(fa(child)));
+  }
+  return node;
+}
+const b = (label, onclick, style = '') => el('button',{type:'button',class:'btn ' + style,onclick},label);
+const info = (message, style = '') => el('p',{class:'alert ' + style,role:style === 'error' ? 'alert' : 'status'},message);
+const panel = (...children) => el('section',{class:'panel'},children);
+const badge = state => el('span',{class:'badge ' + String(state || '')},app.states[state] || state || '—');
+const register = kind => app.registers.find(item => item.kind === kind);
+const displayName = (kind,row) => (row[register(kind)?.title] || row.name || row.id) +
+  (kind==='letters'&&row.snapshot?.districtDispatch ? ' · '+row.other : '');
+const iid = () => crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(20)),x=>x.toString(16).padStart(2,'0')).join('');
+const writable = kind => !!register(kind)?.create;
+const isExpert = () => app.user.role === 'expert';
+const dateInput = value => /^\d{4}-\d{2}-\d{2}/.test(value || '') ? 'g:' + value.slice(0,10) : (value || '');
+
+function connection() {
+  const notes = [];
+  if(offline)notes.push(info("Offline entry is available while this page is open. Entries are sent when you reconnect.",'error'));
+  if(queue.length)notes.push(el('div',{class:'bar'},info(n(queue.length)+" entries awaiting sync"+
+    (queuePersistent?'':" · stored in this tab only")),
+    b("View offline queue",queuePanel),b("Sync",()=>syncQueue(true))));
+  $('connection').replaceChildren(...notes);
+  for(const link of document.querySelectorAll('.languages a')) {
+    const blocked = offline || !app || queue.length > 0 || syncing;
+    link.setAttribute('aria-disabled',String(blocked));
+    link.tabIndex=blocked?-1:0;
+  }
+}
+function queueRequest(mode, operation) {
+  return new Promise((resolve,reject)=>{
+    const tx=queueDb.transaction('pending',mode);
+    const request=operation(tx.objectStore('pending'));
+    tx.oncomplete=()=>resolve(request.result);
+    tx.onerror=tx.onabort=()=>reject(tx.error || Error('Offline storage unavailable'));
+  });
+}
+async function loadQueue(){
+  try {
+    queueDb=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('mazar-me-offline',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('pending',{keyPath:'key'});
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=request.onblocked=()=>reject(Error('Offline storage unavailable'));
+    });
+    queue=(await queueRequest('readonly',store=>store.getAll())).filter(item=>item.scope===app.queueScope)
+      .sort((a,b)=>a.at.localeCompare(b.at));
+    queuePersistent=true;
+  }catch(_){queuePersistent=false;}
+  connection();
+}
+async function storeQueued(payload){
+  const item={key:app.queueScope+'/'+payload.nonce,scope:app.queueScope,at:new Date().toISOString(),payload,error:''};
+  if(queue.some(row=>row.key===item.key))return;
+  if(queuePersistent){
+    try {await queueRequest('readwrite',store=>store.put(item));}
+    catch(_){queuePersistent=false;}
+  }
+  queue.push(item);
+  connection();
+}
+async function removeQueued(item){
+  if(queueDb)await queueRequest('readwrite',store=>store.delete(item.key)).catch(()=>{queuePersistent=false;});
+  queue=queue.filter(row=>row.key!==item.key);
+  connection();
+}
+function queuePanel(){
+  openModal("Offline queue",
+    table(["Record","Status","Action"],queue.map(item=>[
+      item.payload.data.subject || item.payload.data.name || register(item.payload.kind)?.label,
+      item.error || "Waiting to sync",
+      b("Remove from queue",async()=>{if(window.confirm("Remove this entry from the device queue?")){
+        await removeQueued(item);queuePanel();
+      }}),
+    ])),b("Retry sync",async()=>{await syncQueue(true);queuePanel();},'primary'));
+}
+async function syncQueue(force=false){
+  if(!app||syncing||!queue.some(item=>force||!item.error)||!navigator.onLine)return;
+  syncing=true;
+  try{
+    const session=await rpc({action:'boot'});
+    if(session.queueScope!==app.queueScope)return;
+    for(const item of [...queue]){
+      if(item.error&&!force)continue;
+      try{
+        await rpc(item.payload);
+        await removeQueued(item);
+      }catch(error){
+        if(['offline','transport'].includes(error.code))break;
+        item.error=error.message;
+        if(queuePersistent)await queueRequest('readwrite',store=>store.put(item)).catch(()=>{queuePersistent=false;});
+      }
+    }
+  }catch(_){ /* Keep the queue until the same session reconnects. */ }
+  finally{syncing=false;connection();}
+}
+addEventListener('online',()=>{offline=false;connection();syncQueue();});
+setInterval(()=>syncQueue(),60000);
+addEventListener('offline',()=>{offline=true;connection();});
+function rpc(payload) {
+  if (!navigator.onLine) return Promise.reject(Object.assign(new Error("You are offline."),{code:'offline'}));
+  return new Promise((resolve,reject) => {
+    const fail=()=>{
+      clearTimeout(timeout);
+      offline=!navigator.onLine;
+      connection();
+      reject(Object.assign(new Error("Could not reach the server. Try again."),{code:'transport'}));
+    };
+    const timeout=setTimeout(fail,45000);
+    google.script.run.withSuccessHandler(result => {
+      clearTimeout(timeout);
+      offline=false;connection();
+      if (result.ok) resolve(result.data);
+      else reject(Object.assign(new Error(result.message),{code:result.code}));
+    }).withFailureHandler(fail).rpc({...payload,language});
+  });
+}
+function table(headers, rows) {
+  if (!rows.length) return el('p',{class:'sub'},"No records match this selection.");
+  return el('div',{class:'scroll'},el('table',{},
+    el('thead',{},el('tr',{},headers.map(label=>el('th',{scope:'col'},label)))),
+    el('tbody',{},rows.map(row=>el('tr',{},row.map(value=>el('td',{},value)))))));
+}
+async function lookup(kind, q = '', district = false, allDistricts = false) {
+  const key = [kind,q,district,allDistricts].join('/');
+  if(refCache.has(key))return refCache.get(key);
+  const base=[kind,'',district,allDistricts].join('/');
+  try{
+    const rows=await rpc({action:'lookup',kind,q,district,allDistricts});
+    refCache.set(key,rows);
+    if(!q)offlineRefs.set(base,rows);
+    return rows;
+  }catch(error){
+    if(!['offline','transport'].includes(error.code))throw error;
+    return (offlineRefs.get(base)||[]).filter(row=>!q||fa(row.name+' '+row.id).toLowerCase().includes(fa(q).toLowerCase()));
+  }
+}
+function options(select, rows, value) {
+  select.replaceChildren(el('option',{value:''},"Select an option"), ...rows.map(row =>
+    el('option',{value:row.id},row.name + (row.number && row.number !== row.name ? ' · ' + row.number : ''))));
+  if (value && !rows.some(row=>row.id===value)) select.append(el('option',{value},value));
+  select.value = value || '';
+}
+function selectMap(values, name, selected = '', empty = "All") {
+  const select = el('select',{name},el('option',{value:''},empty),Object.entries(values).map(([key,label])=>el('option',{value:key},label)));
+  select.value=selected || '';
+  return select;
+}
+function named(text, control, help = '') {
+  const id = iid();
+  control.id=id;
+  return el('div',{class:'field'},el('label',{for:id},text),control,help?el('span',{class:'help'},help):null);
+}
+const DATE_CHOICES = {s:"Solar Hijri",q:"Calculated Lunar Hijri",g:"Gregorian"};
+const enteredDate = input => {
+  const value=input.value.trim();
+  return value && input.dataset.calendar && !/^[sqgشقم]/i.test(value)
+    ? input.dataset.calendar+':'+value : value;
+};
+function dateField(label,key,value,onValue) {
+  const raw=String(value||'');
+  const prefix=/^([sqgشقم])\s*:?\s*(?=[۰-۹٠-٩\d])/i.exec(raw);
+  const aliases={'\u0634':'s','\u0642':'q','\u0645':'g'};
+  const selected=prefix ? aliases[prefix[1]]||prefix[1].toLowerCase() : '';
+  const calendar=selectMap(DATE_CHOICES,'calendar',selected,"Automatic · Solar Hijri / Gregorian");
+  calendar.removeAttribute('name');
+  calendar.setAttribute('aria-label',"Calendar "+label);
+  const input=el('input',{name:key,'data-field':key,'data-calendar':selected,dir:'ltr',
+    value:prefix?raw.slice(prefix[0].length):raw,placeholder:"1405/08/16",maxlength:24});
+  const preview=el('small',{class:'help','aria-live':'polite'});
+  let timer, seq=0;
+  const update=()=>{
+    input.dataset.calendar=calendar.value;
+    const date=enteredDate(input);
+    onValue?.(date);
+    clearTimeout(timer);
+    const attempt=++seq;
+    if(!date.trim()){preview.textContent='';return;}
+    timer=setTimeout(async()=>{
+      if(!preview.isConnected)return;
+      try{
+        const result=await rpc({action:'dateConvert',value:date});
+        if(attempt===seq)preview.textContent="Solar Hijri "+fa(result.solar)+" · Calculated Lunar Hijri "+fa(result.lunar)+" · Gregorian "+fa(result.gregorian);
+      }catch(error){
+        if(attempt===seq)preview.textContent=error.code==='date'?fa(error.message):'';
+      }
+    },260);
+  };
+  input.addEventListener('focus',update);
+  input.addEventListener('input',update);
+  calendar.addEventListener('change',update);
+  const field=named(label,input);
+  field.append(calendar,preview);
+  return field;
+}
+function filterBox(saved, submit, { search=false, leadership=false, projectPhases=null } = {}) {
+  const controls = [named("Solar Hijri year",el('input',{name:'year',value:saved.year||'',placeholder:"1405",inputmode:'numeric'}))];
+  if (search) controls.unshift(named("Search",el('input',{name:'q',value:saved.q||'',type:'search',placeholder:"Title, number, or ID"})));
+  if (!leadership) {
+    for (const [name,title,kind,onlyDistrict] of [
+      ['unit',"Office",'units',false],['district',"District",'units',true],['owner',"Employee",'users',false],['project',"Project",'projects',false],
+    ]) {
+      const select=el('select',{name});
+      options(select,[],saved[name]);
+      lookup(kind,'',onlyDistrict).then(rows=>options(select,rows,saved[name])).catch(()=>{});
+      controls.push(named(title,select));
+    }
+    controls.push(named("Status",selectMap(app.states,'state',saved.state)));
+  }
+  if(projectPhases) controls.push(named("Project phase",selectMap(projectPhases,'phase',saved.phase)));
+  controls.push(dateField("From",'from',saved.from),dateField("To",'to',saved.to));
+  return el('details',{open:search},el('summary',{},"Search and filter"),
+    el('form',{onsubmit:event=>{
+      event.preventDefault();
+      const form=event.currentTarget;
+      const values=Object.fromEntries(new FormData(form));
+      for(const input of form.querySelectorAll('[data-calendar]'))values[input.name]=enteredDate(input);
+      submit(Object.fromEntries(Object.entries(values).filter(([,value])=>value)));
+    }},el('div',{class:'fields'},controls),el('div',{class:'bar'},
+      el('button',{type:'submit',class:'btn primary'},"Apply"),b("Clear filters",()=>submit({})))));
+}
+function renderNav() {
+  const menus = isExpert() ? EXPERT_MENUS : app.user.role === 'leadership' ? MENUS.filter(([key])=>key==='reports') : MENUS.filter(([key])=>key!=='today'||app.user.role==='admin');
+  $('navigation').replaceChildren(...menus.map(([key,label])=>
+    el('button',{type:'button','aria-current':(key===current||(!isExpert()&&key==='follow'&&['entry','bank'].includes(current)))?'page':null,onclick:()=>navigate(key)},label)));
+}
+async function navigate(key, saved={}, extra={}) {
+  current=key;
+  currentFilter=saved;
+  currentView=extra;
+  renderNav();
+  const version=++pageVersion;
+  main.replaceChildren(el('p',{class:'sub'},"Loading…"));
+  try {
+    const content = app.user.role==='admin'&&['entry','follow','bank'].includes(key)
+      ? await workWorkspace(key,saved,extra) : await ({home,today,dashboard,entry,follow,bank,reports,settings}[key])(saved,extra);
+    if (version===pageVersion) main.replaceChildren(...content.filter(Boolean));
+  } catch (error) {
+    if(version===pageVersion) main.replaceChildren(info(error.message,'error'),b("Try again",()=>navigate(key,saved,extra)));
+  }
+}
+const refreshCurrent = () => navigate(current,currentFilter,currentView);
+async function home() {
+  const desk = await rpc({action:'expertDesk'});
+  return [
+    el('h1',{},"My work"),
+    el('div',{class:'bar'},
+      b("Record received document",()=>wizard('receipts'),'primary'),
+      b("Record inspection",()=>wizard('inspections')),
+      b("My follow-ups",()=>$('myTasks').scrollIntoView())),
+    desk.returned.length ? panel(el('h2',{},"Documents to complete"),el('div',{class:'bar'},desk.returned.map(row=>
+      b(row.name,()=>detail('receipts',row.id))))) : null,
+    desk.drafts.length ? el('details',{},el('summary',{},"My drafts · "+n(desk.drafts.length)),
+      el('div',{class:'bar'},desk.drafts.map(row=>b(row.name,()=>detail(row.kind,row.id))))) : null,
+    el('section',{class:'panel',id:'myTasks'},el('h2',{},"My follow-ups"),desk.tasks.length
+      ? table(["Task","Deadline","Status","Action"],desk.tasks.map(row=>[
+        b(row.name,()=>detail('tasks',row.id)),shownDate(row.due),badge(row.state),
+        row.state==='review' ? '—' : b("Record follow-up",()=>wizard('checks',null,{task:row.id},{caption:row.name})),
+      ]))
+      : el('p',{class:'sub'},"You have no follow-up assignments.")),
+    el('details',{},el('summary',{},"Other entries"),el('div',{class:'bar'},
+      b("Record a letter or inquiry",()=>letterWizard()),
+      b("All entry forms",()=>navigate('entry')))),
+  ].filter(Boolean);
+}
+const projectProgressStatus={missing:"Verified progress not recorded",done:"Completion verified",overdue:"Overdue",
+  behind:"Behind plan",noPlan:"Planned progress not recorded",tracked:"On or ahead of plan"};
+function chartBar(value,max,label,color,open,description=''){
+  if(value == null)return "Not recorded";
+  const width=Math.min(100,Math.max(0,value*100/Math.max(1,max)));
+  const content=el('span',{class:'chart-cell'},
+    el('span',{dir:'ltr'},label),
+    el('span',{class:'chart-track','aria-hidden':true},
+      el('span',{class:'chart-fill '+color,style:'--fill:'+width+'%'})));
+  return open?el('button',{type:'button',class:'chart-button','aria-label':description+' · '+label,onclick:open},content):content;
+}
+function projectOverview(data,saved){
+  const rows=data.projectProgress;
+  const result=rows.slice(0,12).map(row=>{
+    const open=()=>detail('projects',row.id);
+    return [
+      b(row.name,open),row.district||row.unit,
+      chartBar(row.planned,100,n(row.planned)+'%','planned',open,row.name+' · '+"Planned (%)"),
+      chartBar(row.reported,100,n(row.reported)+'%','reported',open,row.name+' · '+"Department-reported (%)"),
+      row.verification ? el('div',{},
+        chartBar(row.verified,100,n(row.verified)+'%','verified',()=>detail('inspections',row.verification.id),row.name+' · '+"Independently field-verified (%)"),
+        el('small',{},"Approved inspection · "+shownDate(row.verification.date))) : el('div',{},
+          el('span',{class:'badge waiting'},"No approved field evidence"),
+          row.recorded==null?null:el('small',{class:'help'},"Recorded without a field reference · "+n(row.recorded)+'%')),
+      el('span',{class:'badge '+(row.status==='behind'?'waiting':row.status==='overdue'?'overdue':'open')},projectProgressStatus[row.status]),
+    ];
+  });
+  return panel(el('h2',{},"Project progress"),
+    el('p',{class:'sub'},"Department reports and independent field verification are shown separately. The independent figure comes from an approved inspection with evidence. Open the green bar to view that inspection."),
+    table(["Project","District or office","Planned (%)","Department-reported (%)","Independently field-verified (%)","Status"],result),
+    rows.length?el('div',{class:'bar no-print'},
+      b("Print project progress as PDF",()=>{
+        printPage("Project progress",()=>navigate('dashboard',saved),table(
+          ["Project","District","Office","Planned (%)","Department-reported (%)","Independently field-verified (%)","Inspection ID","Deadline (Gregorian)","Status"],
+          rows.map(row=>[row.name,row.district,row.unit,row.planned??'—',row.reported??'—',row.verified??'—',
+            el('code',{},row.verification?.id||'—'),row.due,projectProgressStatus[row.status]])));
+      }),b("Open project register",()=>navigate('bank',saved,{kind:'projects'}))):null);
+}
+function countdownValue(due, now=Date.now()){
+  // Calendar-day deadlines expire at the following midnight in Kabul (UTC+04:30).
+  const cutoff=Date.parse(due+'T00:00:00+04:30')+86400000;
+  if(!Number.isFinite(cutoff))return '—';
+  const minutes=Math.ceil((cutoff-now)/60000);
+  if(minutes<=0)return "Overdue";
+  const days=Math.floor(minutes/1440), hours=Math.floor((minutes%1440)/60);
+  return (days?days+" days, ":'')+hours+" hours, and "+(minutes%60)+" minutes";
+}
+function deadlineBoard(data){
+  return panel(el('h2',{},"Documents and letters awaiting a response"),
+    el('p',{class:'sub'},n(data.deadlineCount)+" items with deadlines · due at the end of the day in Kabul"),
+    table(["Record","Deadline","Time remaining"],data.deadlines.map(row=>[
+      b((row.number?row.number+' · ':'')+row.name,()=>detail(row.kind,row.id)),shownDate(row.due),
+      el('span',{class:'countdown','data-countdown':row.due},countdownValue(row.due)),
+    ])),data.deadlineCount>data.deadlines.length?
+      b("Show all documents",()=>navigate('follow',{},{kind:'requests'})):null);
+}
+setInterval(()=>document.querySelectorAll('[data-countdown]').forEach(node=>{
+  node.textContent=countdownValue(node.dataset.countdown);
+}),30000);
+function financialBoard(rows){
+  const max=Math.max(1,...rows.flatMap(row=>[row.budget??0,row.spent??0]));
+  return panel(el('h2',{},"Project budgets and spending"),
+    el('p',{class:'sub'},"Recorded amounts in AFN, on a common scale starting at zero"),
+    table(["Project","Approved budget","Recorded spending"],rows.slice(0,12).map(row=>{
+      const open=()=>detail('projects',row.id);
+      return [b(row.name,open),chartBar(row.budget,max,afn(row.budget),'planned',open,row.name+' · '+"Approved budget"),
+        chartBar(row.spent,max,afn(row.spent),'verified',open,row.name+' · '+"Recorded spending")];
+    })),rows.length>12?b("Show project register",()=>navigate('bank',{},{kind:'projects'})):null);
+}
+function serviceBoard(rows){
+  const max=Math.max(1,...rows.flatMap(row=>[row.received,row.closed]));
+  const selection=el('p',{class:'chart-readout','aria-live':'polite'},"Select a month to see its totals.");
+  let active=null;
+  const result=rows.map(row=>{
+    const select=event=>{
+      if(active)active.setAttribute('aria-pressed','false');
+      active=event.currentTarget;
+      active.setAttribute('aria-pressed','true');
+      selection.textContent=row.month+' · '+"Received"+': '+n(row.received)+' · '+"Closure verified"+': '+n(row.closed);
+    };
+    const month=b(row.month,select);
+    month.setAttribute('aria-pressed','false');
+    return [month,chartBar(row.received,max,n(row.received),'reported'),chartBar(row.closed,max,n(row.closed),'verified')];
+  });
+  return panel(el('h2',{},"Municipal service complaints"),
+    el('p',{class:'sub'},"Complaints received and resolved in the last six Gregorian months"),
+    table(["Gregorian month","Received","Closure verified"],result),selection);
+}
+function projectMap(rows){
+  if(!rows.length)return panel(el('h2',{},"Project map"),el('p',{class:'sub'},"Enter the project's latitude and longitude to show it here."));
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 520 260');
+  svg.setAttribute('class','project-map');
+  svg.setAttribute('aria-label',"Map of recorded project locations");
+  const lat=rows.map(row=>row.latitude),lon=rows.map(row=>row.longitude);
+  const bounds=(values)=>{
+    const min=Math.min(...values),max=Math.max(...values);
+    const pad=Math.max(.001,(max-min)*.07);
+    return [min-pad,max+pad];
+  };
+  const [south,north]=bounds(lat),[west,east]=bounds(lon);
+  for(const row of rows){
+    const point=document.createElementNS(ns,'circle');
+    point.setAttribute('cx',String(14+492*(row.longitude-west)/(east-west)));
+    point.setAttribute('cy',String(14+232*(north-row.latitude)/(north-south)));
+    point.setAttribute('r','7');
+    point.setAttribute('tabindex','0');
+    point.setAttribute('role','button');
+    point.setAttribute('aria-label',row.name);
+    const title=document.createElementNS(ns,'title');title.textContent=fa(row.name);point.append(title);
+    const open=()=>detail('projects',row.id);
+    point.addEventListener('click',open);
+    point.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
+    svg.append(point);
+  }
+  return panel(el('h2',{},"Project map"),
+    el('p',{class:'sub'},"Locations recorded in WGS 84 · north is up"),svg,
+    el('details',{},el('summary',{},"Coordinates and basemap"),
+      table(["Project","Latitude, longitude","Map"],rows.map(row=>[
+        b(row.name,()=>detail('projects',row.id)),el('span',{dir:'ltr'},row.latitude+', '+row.longitude),
+        el('a',{target:'_blank',rel:'noopener noreferrer',
+          href:'https://www.openstreetmap.org/?mlat='+row.latitude+'&mlon='+row.longitude+'#map=16/'+row.latitude+'/'+row.longitude},'OpenStreetMap'),
+      ]))));
+}
+function growthBoard(growth) {
+  const {current,previous}=growth;
+  const names={inspections:"Verified inspections",receipts:"Complete documents verified",tasks:"Tasks closed with approval",
+    corrective:"Corrective actions closed with approval"};
+  const delta=value=>value>0?'+'+n(value):n(value);
+  const period=window=>shownDate(window.from)+' – '+shownDate(window.to);
+  const rate=window=>window.withDeadline?Math.round(100*window.onTime/window.withDeadline):null;
+  const rateLabel=window=>rate(window)===null?'—':n(rate(window))+'% ('+n(window.onTime)+'/'+n(window.withDeadline)+')';
+  const rateDelta=rate(current)!==null&&rate(previous)!==null?delta(rate(current)-rate(previous))+' '+ "percentage points":'—';
+  const rows=Object.entries(names).map(([key,label])=>[label,n(current[key]),n(previous[key]),delta(current[key]-previous[key])]);
+  rows.push(["On-time closure of tasks with deadlines",rateLabel(current),rateLabel(previous),rateDelta]);
+  const hours=value=>n(Math.round(value*10)/10);
+  const review=period=>period.medianReviewHours===null?'—':hours(period.medianReviewHours)+' ('+n(period.timedInspections)+' '+ "timed inspections"+')';
+  const reviewDelta=current.medianReviewHours!==null&&previous.medianReviewHours!==null?
+    delta(Math.round((current.medianReviewHours-previous.medianReviewHours)*10)/10):'—';
+  rows.push(["Median inspection review time in hours",review(current),review(previous),reviewDelta]);
+  return panel(el('h2',{},"Office progress"),
+    el('p',{class:'sub'},"Compares two 28-day periods by approval date in Kabul time. Records labeled as samples are excluded."),
+    app.mode==='demo'?info("Sample environment · These figures are for testing."):null,
+    table(["Metric","Current period"+' · '+period(current),"Previous period"+' · '+period(previous),"Change"],rows),
+    el('p',{class:'sub'},"Review time runs from the most recent recorded submission to approval."),
+    el('p',{class:'sub'},"Corrective actions are a subset of closed tasks. A dash indicates that no rate can be calculated."));
+}
+
+function officeBrief() {
+  const results=el('div',{'aria-live':'polite'},info("Loading…"));
+  const recommendations=el('div',{'aria-live':'polite'});
+  const aiButton=b("Prioritize actions with ChatGPT",async event=>{
+    const button=event.currentTarget;
+    button.disabled=true;
+    recommendations.replaceChildren(info("Getting suggestions…"));
+    try {
+      const result=await rpc({action:'officePlan'});
+      recommendations.replaceChildren(
+        ...(result.issue?[info(result.issue,'error')]:[]),
+        ...((result.actions||[]).map(row=>panel(
+          b(row.name,()=>detail(row.kind,row.id)),el('p',{},row.action),
+          row.expert?el('p',{class:'sub'},"Suggested expert · "+row.expert.name):null,
+          (row.taskId||row.canDraftTask)?b("Edit suggested assignment",()=>editProposedTask(row)):null))));
+    }catch(error){recommendations.replaceChildren(info(error.message,'error'));}
+    finally{button.disabled=false;}
+  });
+  aiButton.disabled=true;
+  openModal("Manager’s daily brief",
+    el('p',{class:'sub'},"Open overdue items, upcoming deadlines, and items awaiting approval from this list."),
+    results,app.ai?el('div',{class:'bar'},aiButton,b("Review a document with ChatGPT",documentReview)):null,recommendations);
+  const reasons={review:"Awaiting approval",overdue:"Overdue follow-ups",followup:"Needs follow-up",soon:"Due soon",plan:'Approved plan',reply:'Waiting for reply or document',task:'Assigned action',delay:'Paused or overdue project',dispatch:'Ready for official dispatch'};
+  rpc({action:'officeBrief'}).then(({items})=>{
+    results.replaceChildren(items.length?table(["Subject","Reason for priority","Deadline"],
+      items.map(row=>[b(row.name,()=>detail(row.kind,row.id)),reasons[row.reason],shownDate(row.due)])):
+      info("No urgent items or items awaiting review were found for today’s brief."));
+    aiButton.disabled=!items.length;
+  }).catch(error=>results.replaceChildren(info(error.message,'error')));
+}
+
+async function editProposedTask(row){
+  try {
+    if(row.taskId){
+      const task=await rpc({action:'detail',kind:'tasks',id:row.taskId});
+      if(!task.mayEdit){await detail('tasks',task.id);return;}
+      wizard('tasks',{...task,owner:row.expert?.id||task.owner,details:(task.details+'\n'+row.action).slice(0,2400)});
+      return;
+    }
+    wizard('tasks',null,{name:row.name.slice(0,180),unit:row.unit,owner:row.expert?.id||row.owner,
+      due:dateInput(row.suggestedDate||row.due),details:row.action,sourceKind:row.kind,sourceId:row.id});
+  }catch(error){modal.prepend(info(error.message,'error'));}
+}
+function documentReview() {
+  const file=el('input',{type:'file',accept:'.pdf,.docx,.xlsx,.txt,.csv'});
+  const text=el('textarea',{maxlength:20000,rows:5});
+  const consent=el('input',{type:'checkbox'});
+  const output=el('div',{'aria-live':'polite'});
+  const list=(heading,items,experts=null)=>items.length?panel(el('h3',{},heading),el('ul',{},items.map((item,index)=>
+    el('li',{},item,experts?el('div',{},experts[index]?el('p',{class:'sub'},"Suggested expert · "+experts[index].name):null,
+      b("Open task form",()=>wizard('tasks',null,{name:item.slice(0,180),details:item,owner:experts[index]?.id||''}))):null)))):null;
+  openModal("Review a document with ChatGPT",
+    el('p',{class:'sub'},"Choose one PDF, DOCX, XLSX, TXT, or CSV up to 2 MB, or paste up to 20,000 characters."),
+    named("File to review",file),named("Or paste the document text",text),
+    el('label',{},consent," I am authorized to send this content to OpenAI and have removed unnecessary confidential or personal information."),
+    b("Send to OpenAI for review",async event=>{
+      const button=event.currentTarget;
+      const selected=file.files[0];
+      const pasted=text.value.trim();
+      if(!consent.checked || (!!selected===!!pasted)){
+        output.replaceChildren(info("Choose one file or paste text, then confirm you are authorized to send it.",'error'));return;
+      }
+      button.disabled=true;
+      output.replaceChildren(info("Reviewing document…"));
+      try {
+        const payload={action:'documentReview',confirm:true};
+        if(selected){
+          if(selected.size>2*1024*1024)throw Error("The file exceeds 2 MB.");
+          const ext=selected.name.split('.').pop().toLowerCase();
+          if(['txt','csv'].includes(ext))payload.text=(await selected.text()).trim();
+          else payload.file={ext,data:await new Promise((resolve,reject)=>{
+            const reader=new FileReader();
+            reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');
+            reader.onerror=()=>reject(Error("The file could not be read."));
+            reader.readAsDataURL(selected);
+          })};
+        }else payload.text=pasted;
+        const result=await rpc(payload);
+        if(result.issue){output.replaceChildren(info(result.issue,'error'));return;}
+        const report=panel(
+          el('h3',{},"Draft summary"),el('p',{},result.summary),
+          el('p',{class:'sub'},"Check proposed quotations and references against the original document."),
+          result.observations.length?table(["Observation","Suggested reference","Suggested quotation"],
+            result.observations.map(item=>[item.finding,item.reference||'—',item.quote||'—'])):null,
+          list("Missing or unclear evidence",result.gaps),list("Proposed actions",result.actions,result.experts||[]));
+        output.replaceChildren(report);
+      }catch(error){output.replaceChildren(info(error.message,'error'));}
+      finally{button.disabled=false;}
+    },'primary'),output);
+}
+
+const kabulStates={draft:"Awaiting manager activation",pending:"In progress",review:"Awaiting closure approval",overdue:"Overdue",done:"Completed with approval"};
+function kabulSummary(counts){
+  const remaining=counts.pending+counts.review+counts.overdue;
+  return panel(el('h2',{},"Kabul directives"),
+    table(["Completed with approval","Remaining","Overdue","Awaiting manager activation"],[[n(counts.done),n(remaining),n(counts.overdue),n(counts.draft)]]),
+    el('div',{class:'bar'},b("Open Kabul directives",kabulRegister,'primary'),
+      b("Register Kabul directive",()=>wizard('decisions',null,{}, {directive:true}))));
+}
+async function kabulRegister(){
+  const host=el('div',{'aria-live':'polite'},info("Loading…"));
+  openModal("Kabul directives",host);
+  try{
+    const {counts,rows}=await rpc({action:'kabulList'});
+    const status=selectMap(kabulStates,'kabul-status','');
+    const list=el('div');
+    const render=()=>list.replaceChildren(table(["Reference number","Title","Deadline","Status","Follow up"],
+      rows.filter(row=>!status.value||row.status===status.value).map(row=>[
+        el('code',{},row.ref),b(row.name,()=>detail('decisions',row.id)),shownDate(row.due),kabulStates[row.status],
+        row.task?b("Open task",()=>detail('tasks',row.task)):'—',
+      ])));
+    status.addEventListener('change',render);render();
+    host.replaceChildren(kabulSummary(counts),named("Status",status),list);
+  }catch(error){host.replaceChildren(info(error.message,'error'));}
+}
+async function teamAttendance(row){
+  const host=el('div',{'aria-live':'polite'},info("Loading…"));
+  openModal("Record team inspection attendance",host);
+  try{
+    const {experts}=await rpc({action:'activeExperts'});
+    const selected=row.snapshot?.teamVisit?.members||[];
+    const choices=experts.map(person=>[person,el('input',{type:'checkbox',checked:selected.includes(person.id)})]);
+    const present=el('input',{type:'checkbox',checked:!!row.snapshot?.teamVisit});
+    const errors=el('div',{'aria-live':'polite'});
+    host.replaceChildren(el('label',{class:'case-option'},present," Manager attended the inspection"),
+      ...choices.map(([person,control])=>el('label',{class:'case-option'},control,' '+person.name)),errors,
+      b("Save team attendance",async event=>{
+        const button=event.currentTarget;button.disabled=true;
+        try{
+          await rpc({action:'teamAttendance',id:row.id,rev:row.rev,managerPresent:present.checked,
+            members:choices.filter(([,control])=>control.checked).map(([person])=>person.id)});
+          await detail('inspections',row.id);
+        }catch(error){errors.replaceChildren(info(error.message,'error'));}
+        finally{button.disabled=false;}
+      },'primary'));
+  }catch(error){host.replaceChildren(info(error.message,'error'));}
+}
+function printPage(title,back,...content){
+  modal.close();
+  main.replaceChildren(el('div',{class:'bar no-print'},
+    b("Back",back),b("Print or save PDF",()=>window.print(),'primary')),
+    el('article',{class:'panel printable'},printBrand(),el('h1',{},title),...content));
+}
+async function printRecord(kind,row,items){
+  const fields=items.flat(Infinity).filter(item=>item instanceof Element).map(item=>{
+    const copy=item.cloneNode(true);
+    if(copy.matches('button'))return null;
+    if(copy.matches('details'))copy.open=true;
+    for(const disclosure of copy.querySelectorAll('details'))disclosure.open=true;
+    for(const control of copy.querySelectorAll('button'))control.replaceWith(document.createTextNode(control.textContent+' · '));
+    return copy;
+  }).filter(Boolean);
+  try {
+    const related=await rpc({action:'recordPrintContext',kind,id:row.id});
+    printPage(displayName(kind,row),()=>{refreshCurrent();detail(kind,row.id);},
+      el('p',{class:'sub'},register(kind).label+' · '+(app.mode==='demo'?"Sample environment":"Live environment")),
+      el('p',{class:'sub'},"Prepared by "+app.user.name+' · '+fa(app.today)),...fields,
+      kind==='inspections'&&related.project?el('p',{},"Related project",' · ',related.project.name,' · ',el('code',{},related.project.id)):null,
+      kind==='projects'&&related.inspections.length?el('section',{},el('h2',{},"Related inspections"),
+        table(["ID","Title","Date","Status"],related.inspections.map(visit=>[
+          el('code',{},visit.id),visit.name,shownDate(visit.date),badge(visit.state)]))):null,
+      related.findings.length?el('section',{},el('h2',{},"Related findings"),
+        table(["ID","Title","Observation","Corrective action","Status"],related.findings.map(finding=>[
+          el('code',{},finding.id),finding.name,finding.observation,finding.action,badge(finding.state)]))):null,
+      related.contracts.length?el('section',{},el('h2',{},"Related contracts"),
+        table(["ID","Contract number","Contractor"],related.contracts.map(contract=>[
+          el('code',{},contract.id),contract.number,contract.contractor]))):null);
+  } catch(error){modal.prepend(info(error.message,'error'));}
+}
+async function auditPrint(){
+  const dates={from:'',to:''};
+  const host=el('div',{'aria-live':'polite'});
+  openModal("Print audit history",dateField("From",'audit-from','',value=>dates.from=value),
+    dateField("To",'audit-to','',value=>dates.to=value),host,b("Prepare PDF",async event=>{
+      const button=event.currentTarget;button.disabled=true;
+      try{
+        const result=await rpc({action:'auditPrint',...dates});
+        printPage("Audit history",()=>navigate('settings'),
+          el('p',{class:'sub'},"Prepared by "+app.user.name+' · '+fa(app.today)),
+          result.total>result.rows.length?info("Choose a shorter date range to include all events."):null,
+          table(["Date","Employee","Operation","Section","ID","Details"],result.rows.map(row=>[
+            formatFreshness(row.at),row.by,actionName[row.action]||row.action,
+            register(row.kind)?.label||row.kind,el('code',{},row.record),row.details,
+          ])));
+      }catch(error){host.replaceChildren(info(error.message,'error'));}
+      finally{button.disabled=false;}
+    },'primary'));
+}
+
+function workWizard(){
+  const groups=[
+    ["Correspondence and documents",[
+      ['letters',"Letter, request, or reply",()=>letterWizard()],
+      ['receipts',"Received document",()=>wizard('receipts')],
+      ['checks',"Follow-up result",()=>wizard('checks')],
+    ]],
+    ["Projects and fieldwork",[
+      ['inspections',"Field inspection",()=>app.visual?selectVisualProject():wizard('inspections')],
+      ['findings',"Finding and corrective action",()=>wizard('findings')],
+      ['projects',"New project",()=>wizard('projects')],
+    ]],
+    ["Tasks and reports",[
+      ['tasks',"New task",()=>wizard('tasks')],
+      ['decisions',"Kabul directive",()=>wizard('decisions',null,{}, {directive:true})],
+      ['reports',"Prepare a report",()=>navigate('reports')],
+    ]],
+  ];
+  groups[2][1].push(['decisions',"Other decision",()=>wizard('decisions')]);
+  const used=new Set(groups.flatMap(([,items])=>items.map(([kind])=>kind)));
+  const other=QUICK.filter(kind=>writable(kind)&&!used.has(kind));
+  openModal("New record or action",
+    ...groups.map(([title,items])=>{
+      const available=items.filter(([kind])=>writable(kind));
+      return available.length?el('section',{class:'panel'},el('h3',{},title),
+        el('div',{class:'bar'},available.map(([,label,action])=>b(label,action)))):null;
+    }),
+    other.length?el('details',{},el('summary',{},"Other record types"),el('div',{class:'bar'},
+      other.map(kind=>b(register(kind).label,()=>wizard(kind))))):null);
+}
+async function workWorkspace(key,saved,extra){
+  const tabs=[['follow',"Open work and reviews"],['bank',"Search records"]];
+  const top=[el('h1',{},"Work and records"),el('div',{class:'bar'},
+    b("New record or action",workWizard,'primary'),...tabs.map(([tab,label])=>b(label,()=>navigate(tab),tab===key?'primary':'')))];
+  if(key==='entry') return [...top,...(await entry()).slice(2)];
+  const content=await (key==='follow'?follow(saved,extra):bank(saved,extra));
+  return [...top,...content.slice(1)];
+}
+async function showDispatchQueue(){
+  const host=el('div',{'aria-live':'polite'});
+  openModal("Ready to send",host);
+  try{
+    const data=await rpc({action:'dispatchQueue'});
+    host.replaceChildren(el('p',{class:'sub'},n(data.total)+' '+"Ready to send"),
+      table(["Number","Subject","Date"],data.rows.map(row=>[
+        row.number,b(row.subject,()=>detail('letters',row.id)),shownDate(row.issue)])));
+  }catch(error){host.replaceChildren(info(error.message,'error'));}
+}
+function printInquiry(row){
+  const lunar=row.calendars?.find(item=>item.gregorian===row.issue)?.lunar;
+  const inquiry=el('div',{},el('p',{},row.other),el('p',{},"Subject"+' · '+row.subject),
+    row.details?el('p',{},row.details):null,el('ol',{},(row.requestItems||[]).map(item=>el('li',{},item.name))),
+    el('p',{},"Please return a documented reply within the response period."),
+    el('p',{},"Response deadline"+' · '+(row.snapshot?.dispatchTerm&&!row.snapshot?.dispatch?
+      row.snapshot.dispatchTerm+' '+"calendar days from dispatch":shownDate(row.due))),
+    el('p',{class:'signature-line'},"Signature and stamp of the M&E manager"));
+  printPage("Inquiry",()=>{refreshCurrent();detail('letters',row.id);},
+    el('p',{},"Incoming/outgoing register number"+' · ',el('code',{},row.number),
+      ' · '+"Issue date"+' · '+shownDate(row.issue),lunar?' · Calculated Hijri · '+fa(lunar):null),
+    el('table',{class:'paper-inquiry'},el('thead',{},el('tr',{},
+      el('th',{scope:'col'},"Inquiry"),el('th',{scope:'col'},"Reply"))),
+      el('tbody',{},el('tr',{},el('td',{},inquiry),el('td',{class:'paper-reply'})))));
+}
+function dispatchWizard(row){
+  const values={date:app.today,due:row.snapshot?.dispatchTerm?'':dateInput(row.due)};
+  const method=selectMap({paper:"Paper delivery",electronic:"Electronic delivery",other:"Other method"},'method','paper');
+  const reference=el('input',{maxlength:120});
+  const host=el('div',{'aria-live':'polite'});
+  openModal("Record official dispatch",el('p',{},row.number+' · '+row.subject),el('p',{class:'sub'},"Record the actual dispatch to start the response deadline."),
+    dateField("Actual dispatch date",'send-date',values.date,value=>values.date=value),
+    dateField("Response deadline",'send-due',values.due,value=>values.due=value),
+    row.snapshot?.dispatchTerm?el('small',{class:'help'},"If blank, calculate the deadline from the actual send date. Days: "+row.snapshot.dispatchTerm):null,named("Delivery method",method),
+    named("Delivery or dispatch reference (optional)",reference),host,b("Confirm dispatch",async event=>{
+      const button=event.currentTarget;
+      button.disabled=true;
+      try{
+        await rpc({action:'recordDispatch',id:row.id,rev:row.rev,...values,method:method.value,reference:reference.value});
+        refreshCurrent();
+        await detail('letters',row.id);
+      }catch(error){host.replaceChildren(info(error.message,'error'));}
+      finally{button.disabled=false;}
+    },'primary'));
+}
+
+async function today(saved, {group='now'}={}) {
+  const data=await rpc({action:'todayWork'});
+  const tabs={now:"Now",week:"Next 7 days",later:"Later"};
+  const reasons={review:"Awaiting your approval",plan:"Approved plan",reply:"Waiting for reply or document",task:"Assigned action",delay:"Paused or overdue project",dispatch:"Ready for official dispatch"};
+  const selected=data.groups[group] ? group : 'now';
+  const shown=data.groups[selected];
+  const status=(row)=>{
+    if(row.reason==='review'||row.reason==='dispatch')return reasons[row.reason];
+    return !row.due?reasons[row.reason]+' · '+"Action date to confirm":
+      reasons[row.reason]+' · '+(row.due<data.today?"Overdue"+' · ':'')+shownDate(row.due);
+  };
+  return [
+    el('div',{class:'today-hero'},
+      el('p',{class:'today-kicker'},"Monitoring and Evaluation · Work priorities"),el('h1',{},"Director’s desk"),
+      el('p',{},"Open planned work, approvals, and follow-ups from one list."),el('p',{class:'today-date'},shownDate(data.today))),
+    el('div',{class:'bar'},
+      b("New record or action",workWizard,'primary'),app.ai?b("Ask ChatGPT for priorities",officeBrief):null,
+      b("Dashboard and indicators",()=>navigate('dashboard'))),
+    !data.planCount?panel(el('h2',{},"Records to collect"),
+      el('p',{class:'sub'},"Enter the approved current-year plan with its paper reference and dated activities. Year"+' '+data.year),
+      b("Open plans",()=>navigate('bank',{},{kind:'plans'}))):null,
+    el('nav',{class:'today-tabs','aria-label':"Action windows"},Object.entries(tabs).map(([key,title])=>
+      el('button',{type:'button',class:'today-tab','aria-pressed':key===selected,
+        onclick:()=>navigate('today',{},{group:key})},title,el('strong',{},n(data.groups[key].total))))),
+    panel(el('h2',{},tabs[selected]),
+      selected==='week'?el('p',{class:'sub'},"Actions through"+' '+shownDate(data.through)):null,
+      !shown.items.length?el('p',{class:'sub'},"There are no recorded actions in this group."):null,
+      el('ul',{class:'today-list'},shown.items.map(row=>el('li',{},
+        el('div',{},b(row.name,()=>detail(row.kind,row.id),'today-record'),
+          el('small',{},[row.owner||"Owner to confirm",row.unit].filter(Boolean).join(' · '))),
+        el('span',{class:'today-reason','data-reason':row.reason},status(row))))),
+      shown.total>shown.items.length?el('p',{class:'sub'},"Showing priority items"+' '+n(shown.items.length)+' / '+n(shown.total)):null,
+      b("Open work and reviews",()=>navigate('follow'))),
+  ];
+}
+
+async function dashboard(saved) {
+  const data=await rpc({action:'dashboard',filter:saved});
+  const admin = app.user.role==='admin';
+  const metrics = el('div',{class:'grid'},data.stats.map(([title,count])=>
+    el('div',{class:'card'},title,el('strong',{class:'metric'},n(count)))));
+  return [
+    el('h1',{},"Dashboard"), el('p',{class:'sub'},"Today's priorities, owners, and decisions"),
+    el('p',{class:'sub'},"Last recorded change in this scope · "+formatFreshness(data.newest)),
+    el('div',{class:'bar'},
+      admin?b("New record or action",workWizard,'primary'):null,
+      admin?b("Ready to send",showDispatchQueue):null,
+      admin?b("Manager’s daily brief",officeBrief,'primary'):null,
+      b(app.user.role==='admin'?"My review queue":"My follow-ups",()=>navigate('follow',
+        app.user.role==='admin'?{}:{owner:app.user.id},app.user.role==='admin'?{kind:'queue'}:{}))),
+    admin?el('details',{},el('summary',{},"Quick actions"),el('div',{class:'bar'},
+app.team&&admin?b("Team entries",()=>navigate('bank',{state:'draft'},{kind:'letters'}),'primary'):null,
+      writable('letters')?b("Record a letter or inquiry",()=>letterWizard(),app.team?'':'primary'):null,
+      writable('receipts')?b("Record received document",()=>wizard('receipts')):null,
+      admin?b("Follow-up agenda",()=>textDraft('meetings')):null,
+      admin?b("Manager’s daily brief",officeBrief,'primary'):null)):null,
+    filterBox(saved,filter=>navigate('dashboard',filter)),
+    admin?attentionBoard(data.attention):metrics,
+    admin&&data.kabul?kabulSummary(data.kabul):null,
+    admin?deadlineBoard(data):null,
+    admin?visualRiskBoard(data.visualRisk):null,
+    admin&&(data.staffPending||data.staffOverdue||data.staffCorrectiveOverdue)?panel(el('h2',{},"Confidential evaluations awaiting review"),
+      b(n(data.staffPending)+" responses to review"+' · '+n(data.staffOverdue)+" overdue"+' · '+n(data.staffCorrectiveOverdue)+" overdue corrective actions",staffReviews)):null,
+    panel(el('h2',{},admin?"Upcoming deadlines":"Deadlines and review queue"),table(["Subject","Status","Deadline"],data.actions
+      .filter(row=>!admin||!['review','overdue'].includes(row.state)).map(row=>[
+      b(row.name,()=>detail(row.kind,row.id)),badge(row.state),shownDate(row.due),
+    ]))),
+    el('div',{class:'columns'},
+      panel(el('h2',{},"Open tasks by owner"),table(["Employee","Tasks"],data.workload.map(([name,count])=>[name,n(count)]))),
+      panel(el('h2',{},"Office performance"),table(["Office","Recorded target","Verified"],data.performance.map(([name,total,done])=>[name,n(total),n(done)])))),
+    admin?el('details',{},el('summary',{},"All dashboard metrics"),metrics):null,
+    admin?el('details',{},el('summary',{},"Detailed indicators and analysis"),
+    admin&&data.growth?growthBoard(data.growth):null,
+    admin?projectOverview(data,saved):null,
+    admin?el('div',{class:'columns'},financialBoard(data.financial),serviceBoard(data.service)):null,
+    admin?projectMap(data.locations):null):null,
+  ];
+}
+function attentionBoard(groups) {
+  const host=panel(el('h2',{},"Needs attention today"));
+  function render() {
+    const group=groups.find(item=>item.id===attentionId)||groups.find(item=>item.count)||groups[0];
+    attentionId=group.id;
+    const tabs=el('div',{class:'bar'},groups.map(item=>b(item.label+' · '+n(item.count),()=>{
+      attentionId=item.id;
+      render();
+    },item===group?'primary':'')));
+    const rows=table(["Subject","Status","Deadline"],group.rows.map(row=>[
+      b(row.name,()=>detail(row.kind,row.id)),badge(row.state),shownDate(row.due),
+    ]));
+    host.replaceChildren(el('h2',{},"Needs attention today"),tabs,rows,group.count>group.rows.length
+      ? b("Show more",()=>navigate('follow',group.id==='overdue'?{state:'overdue'}:group.id==='letters'?{followUp:'due'}:{},
+        {kind:group.id==='review'?'queue':group.id==='requests'?'requests':group.id==='letters'?'letters':'tasks'})) : '');
+  }
+  render();
+  return host;
+}
+async function entry() {
+  return [el('h1',{},"Data entry"),isExpert()?b("Back to my work",()=>navigate('home')):null,
+    el('p',{class:'sub'},"Select a record type and complete the form."),
+    app.visual?panel(el('h2',{},"Visual inspection"),b("Print field inspection form",selectVisualProject,'primary')):null,
+    app.user.role==='admin'?panel(el('h2',{},"Kabul directives"),b("Register Kabul directive",()=>wizard('decisions',null,{}, {directive:true}))):null,
+    app.user.role==='admin'?panel(el('h2',{},"Staff evaluation"),b("Confidential staff evaluations",staffReviews)):null,
+    el('div',{class:'grid'},QUICK.filter(writable).map(kind=>el('div',{class:'card'},el('h2',{},register(kind).label),
+      b("New record",()=>kind==='letters'?letterWizard():wizard(kind),'primary'))))];
+}
+async function listPanel(kind,saved,page,reload) {
+  const data=await rpc({action:'list',kind,filter:saved,page});
+  const phases=kind==='projects' ? register(kind).fields.find(field=>field.key==='phase').options : null;
+  const letters=kind==='letters';
+  const rows=data.rows.map(row=>[
+    b(displayName(kind,row),()=>detail(kind,row.id)),
+    ...(phases
+      ? [phases[row.phase]||'—',shownDate(row.phase==='procurement'?row.procurementDue:row.extended||row.due)]
+      : letters ? [row.followUp?.label||badge(row.viewState||row.state),
+        row.followUp?.timing||'—',shownDate(row.followUp?.due),row.followUp?.latestReply?.number||'—']
+      : [badge(row.viewState||row.state),shownDate(row.extended||row.due),shownDate(row.lastCheck),shownDate(row.next)]),
+  ]);
+  return panel(el('h2',{},register(kind)?.label || "List"),el('p',{class:'sub'},n(data.total)+" records"),
+    table(phases?["Project","Project phase","Deadline"]:letters?["Letter","Result","Follow up","Deadline","Latest response"]:
+      ["Record","Status","Deadline","Latest follow-up","Next follow-up"],rows),
+    el('div',{class:'bar'},page>0?b("Previous page",()=>reload(page-1)):null,
+      (page+1)*30<data.total?b("Next page",()=>reload(page+1)):null));
+}
+async function follow(saved,{kind='tasks',page=0}={}) {
+  const tabs=['tasks','letters','requests','checks'].filter(k=>register(k));
+  const reload=(f=saved,k=kind,p=0)=>navigate('follow',f,{kind:k,page:p});
+  const queue=kind==='queue'&&app.user.role==='admin';
+  const reviews=queue?await rpc({action:'reviewQueue',filter:saved,page}):undefined;
+  return [el('h1',{},"Follow-up"),el('p',{class:'sub'},"Received replies stay in the follow-up queue until the manager reviews and approves them."),
+    el('div',{class:'bar'},tabs.map(k=>b(register(k).label,()=>reload(saved,k),k===kind?'primary':'')),
+      app.user.role==='admin'?b("Review queue",()=>reload({},'queue'),queue?'primary':''):null),
+    el('div',{class:'bar'},b("All items",()=>reload({...saved,state:'',followUp:''})),
+      b("Overdue only",()=>reload({...saved,state:'overdue'},'tasks')),
+      b("Awaiting response",()=>reload({...saved,state:'waiting'},'requests')),
+      b("Letters needing follow-up",()=>reload({...saved,state:'',followUp:'due'},'letters')),
+      writable('tasks')?b("New task",()=>wizard('tasks'),'primary'):null),
+    filterBox(saved,filter=>reload(filter)),
+    queue?panel(el('h2',{},"Review queue"),table(["Record","Status"],reviews.rows.map(row=>[
+      b(row.name,()=>detail(row.kind,row.id)),badge(row.state),
+    ])),el('div',{class:'bar'},page>0?b("Previous page",()=>reload(saved,kind,page-1)):null,
+      (page+1)*30<reviews.total?b("Next page",()=>reload(saved,kind,page+1)):null))
+      :await listPanel(kind,saved,page,p=>reload(saved,kind,p))];
+}
+async function bank(saved,{kind='letters',page=0}={}) {
+  const reload=(f=saved,k=kind,p=0)=>navigate('bank',f,{kind:k,page:p});
+  const select=selectMap(Object.fromEntries(app.registers.map(item=>[item.kind,item.label])),'kind',kind,"Select a register");
+  const phases=kind==='projects' ? register(kind).fields.find(field=>field.key==='phase').options : null;
+  select.addEventListener('change',()=>{if(select.value)reload({...saved,phase:''},select.value);});
+  let results;
+  if (!phases && (saved.q || '').trim().length>=2) {
+    const data=await rpc({action:'search',filter:saved});
+    results=panel(el('h2',{},"Search results across all registers"),table(["Record","Section","Status"],data.map(row=>[
+      b(row.name,()=>detail(row.kind,row.id)),register(row.kind)?.label||row.kind,badge(row.state),
+    ])));
+  } else results=await listPanel(kind,saved,page,p=>reload(saved,kind,p));
+  const search = isExpert() ? el('form',{class:'panel',onsubmit:event=>{
+    event.preventDefault();
+    reload({q:new FormData(event.currentTarget).get('q')});
+  }},named("Name, letter number, or ID",el('input',{name:'q',type:'search',value:saved.q||'',minlength:2})),
+  el('div',{class:'bar'},el('button',{type:'submit',class:'btn primary'},"Search"),saved.q?b("Clear",()=>reload({})):null))
+    : filterBox(saved,filter=>reload(filter),{search:true,projectPhases:phases});
+  return [el('h1',{},"Registers"),search,panel(named("Section",select),
+    writable(kind)?el('div',{class:'bar'},b("New record",()=>kind==='letters'?letterWizard():wizard(kind),'primary')):null),results];
+}
+async function reports(saved,{page=0}={}) {
+  const output=[el('h1',{},"Reports")];
+  if (writable('reports')) {
+    const map=register('reports').fields.find(field=>field.key==='period').options;
+    output.push(panel(el('h2',{},"Create a new report"),el('div',{class:'bar'},Object.entries(map).map(([key,label])=>b(label,async()=>{
+      try{
+        const period=await rpc({action:'reportPeriod',period:key});
+        wizard('reports',null,{name:"Report "+label,period:key,...period});
+      }catch(error){main.prepend(info(error.message,'error'));}
+    })))));
+  }
+  output.push(filterBox(saved,filter=>navigate('reports',filter),{search:true,leadership:app.user.role==='leadership'}),
+    await listPanel('reports',saved,page,p=>navigate('reports',saved,{page:p})));
+  return output;
+}
+async function settings() {
+  const output=[el('h1',{},"Settings"),panel(el('h2',{},"Work account"),app.user.name+' · '+app.roles[app.user.role],
+    el('p',{class:'sub'},"Today's date: "+fa(app.today)),el('p',{class:'sub'},"Saving and retrieving files requires a server connection."))];
+  if (app.user.role!=='admin') return output;
+  const [health,automation]=await Promise.all([rpc({action:'health'}),rpc({action:'automationStatus'})]);
+  output.push(panel(el('h2',{},"System status"),
+    table(["Section","Status"],[["Database connection","Connected"],["Version",n(health.version)],
+      ["Email alerts",health.mail?"Active":"Preview · set MZ_MAIL_ENABLED=yes in live mode"],
+      ['WhatsApp',health.whatsapp.enabled&&health.whatsapp.configured?"Active for authorized recipients":
+        "Inactive · see the guide for Meta and recipient setup"],
+      ["Deadline alerts",health.deadlineAlerts?"Checked hourly":!health.deadlineTriggerInstalled?"The scheduled trigger is missing.":
+        health.mode==='demo'?"Trigger installed · Delivery is in preview in the sample environment.":"Trigger installed · Email delivery is disabled."],["App release",health.release||'—'],
+      ["Latest backup",shownDate(health.lastBackup)],
+      ["Last automation run",shownDate(health.lastAutomation)],["Automation error",health.automationError||'—']]),
+    el('div',{class:'bar'},['users','units','catalog'].filter(k=>register(k)).map(k=>b(register(k).label,()=>navigate('bank',{},{kind:k}))))));
+  if(health.mode==='demo')output.push(panel(el('h2',{},"Switch to live mode"),
+    el('p',{class:'sub'},"The system backs up this spreadsheet and switches it to live mode with its current data. Training records remain labeled as samples."),
+    b("Switch this database to live mode",async event=>{
+      if(queue.length){event.currentTarget.parentElement.append(info("Sync this device's offline queue first.",'error'));return;}
+      if(!window.confirm("Back up this database and switch it to live mode?"))return;
+      const button=event.currentTarget;
+      button.disabled=true;
+      try{await rpc({action:'promoteWorking',confirm:true});await start();}
+      catch(error){button.parentElement?.append(info(error.message,'error'));}
+      finally{button.disabled=false;}
+    },'primary')));
+  const ai = health.aiSetup;
+  const readiness = automation.readiness;
+  output.push(panel(el('h2',{},"ChatGPT suggestions for the manager"),
+    table(["Check","Result"],[
+      ["API key in project settings",ai.keySaved?"Saved":"MZ_AI_KEY was not found"],
+      ["Suggestions enabled",ai.enabled?"Active":"Set MZ_AI_ENABLED to yes"],
+      ["Model",ai.validModel?ai.model:"Invalid MZ_AI_MODEL"],
+    ]),
+    health.ai ? b("Test OpenAI connection",()=>managerAdvice('connection')) :
+      el('p',{class:'sub'},"In Apps Script, open Project Settings, then Script properties.")),
+    panel(el('h2',{},"Set up staff access"),
+      el('div',{class:'bar'},b("Add staff member",()=>wizard('users',null,{role:'expert',active:'yes'}),'primary'),
+        readiness.editor?el('a',{href:readiness.editor,target:'_blank',rel:'noopener noreferrer'},"Configure form access"):null,
+        readiness.published?el('a',{href:readiness.link,target:'_blank',rel:'noopener noreferrer'},"Open correspondence form"):null),
+      readiness.available?table(["Check form","Status"],[["Published and accepting responses",readiness.published?"Ready":"Closed"],
+        ["Collect email",readiness.collectsEmail?"On · verify that the form uses Verified emails":"Off"],
+        ["Response processing",readiness.trigger?"Active":"Run activateTeamIntake"]]):
+        el('p',{class:'sub'},"Could not check the correspondence form status."),
+      table(["Active staff","Email","Correspondence form access"],readiness.members.map(member=>[
+        member.name,member.email,member.responder===null?"Unable to check":member.responder?"Added as a responder":"Add this person to the form",
+      ]))));
+  const refresh = (action,payload={}) => async event => {
+    const button=event.currentTarget;
+    button.disabled=true;
+    try{await rpc({action,...payload});await navigate('settings');}
+    catch(error){button.parentElement?.append(info(error.message,'error'));}
+    finally{button.disabled=false;}
+  };
+  const external=(label,url)=>url ? el('a',{href:url,target:'_blank',rel:'noopener noreferrer'},label) : '—';
+  output.push(panel(el('h2',{},"Backup"),b("Create private backup",refresh('backupDatabase'))),
+    panel(el('h2',{},"Team submissions and recovery"),
+    table(["Section","Status"],[
+      ["Correspondence form",automation.teamActive?"Active":"Inactive"],
+      ["Fieldwork form",automation.fieldActive?"Active":"Inactive"],
+      ["Tracking sheet",automation.tracker||shownDate(automation.trackerUpdated)],
+      ["Private summaries",automation.projections||"No errors recorded"],
+    ]),
+    el('div',{class:'bar'},external("Tracking sheet",automation.trackerLink),
+      external("Configure fieldwork form",automation.fieldEditor)),
+    automation.intake.length?table(["Type","Date","Error","Action"],automation.intake.map(row=>[
+      row.source==='field'?"Fieldwork":"Correspondence",shownDate(row.updated),row.message,
+      el('div',{class:'bar'},b("Retry",refresh('intakeRetry',{id:row.id})),
+        b("Dismiss",event=>{if(window.confirm("Remove this item from the error list?")) refresh('intakeDismiss',{id:row.id})(event);})),
+    ])):el('p',{class:'sub'},"No unresolved errors."),
+    automation.teamDrafts.length?table(["Received draft","Date"],automation.teamDrafts.map(row=>[
+      b(row.name,()=>detail(row.kind,row.record)),shownDate(row.updated),
+    ])):null),
+    panel(el('h2',{},"Private summaries"),
+      el('p',{class:'sub'},"After creating the sheet, grant Viewer access only to the designated account."),
+      automation.members.length?table(["Account","Role","Sheet"],automation.members.map(row=>[
+        row.name+' · '+row.email,row.role==='leadership'?"Leadership":"Staff member",
+        row.link?external("Open",row.link):b("Create private sheet",refresh('prepareProjection',{id:row.id})),
+      ])):el('p',{class:'sub'},"Add a staff or leadership account under Users first."),
+      b("Refresh summaries",refresh('refreshProjections'))),
+    automation.failures.length?panel(el('h2',{},"Alerts requiring review"),
+      table(["Recipient","Subject","Action"],automation.failures.map(row=>[row.to,row.subject,
+        row.id.startsWith('whatsappExpiry/')?"Check in Meta":b("Return to queue",event=>{
+          if(window.confirm("Have you checked the delivery history and confirmed this message was never sent?"))
+            refresh('retryNotices',{id:row.id,confirm:true})(event);
+        }),
+      ]))):null);
+  const [notices,audit]=await Promise.all([rpc({action:'notices'}),rpc({action:'audit'})]);
+  output.push(panel(el('h2',{},"Notification history"),table(["Date","Subject","Status"],notices.map(row=>[shownDate(row.at),row.subject,noticeStatus(row.status)]))),
+    panel(el('h2',{},"Audit history"),b("Print audit history",auditPrint),table(["Date","Operation","Record"],audit.map(row=>[
+      shownDate(row.at),actionName[row.action]||row.action,el('code',{},row.record),
+    ]))));
+  return output;
+}
+function noticeStatus(status){return {preview:"Test",queued:"Queued",sending:"Sending",sent:"Sent",accepted:"Accepted by Meta",failed:"Failed",skipped:"Rejected"}[status]||status;}
+
+function addBrandEmblems(container) {
+  const [emirate, municipality] = $('brandEmblems').content.cloneNode(true).querySelectorAll('img');
+  container.prepend(emirate);
+  container.append(municipality);
+  return container;
+}
+function printBrand() {
+  return addBrandEmblems(el('div',{class:'brand-line report-brand'},
+    el('div',{class:'brand-text'},el('strong',{},"Mazar-e-Sharif Municipality"),el('div',{},"Monitoring and Evaluation Office"))));
+}
+addBrandEmblems($('mastBrand'));
+
+function openModal(title,...items) {
+  const heading = addBrandEmblems(el('div',{class:'brand-line'},el('h2',{id:'modalTitle',class:'brand-text'},title)));
+  modal.replaceChildren(el('div',{class:'modal-title'},heading,b("Close",()=>modal.close())),
+    ...items.flat(Infinity).filter(item=>item != null && item !== false));
+  if (!modal.open) modal.showModal();
+  modal.scrollTop=0;
+}
+function eligible(field,value,values,refs,kind) {
+  if(field.manager && app.user.role!=='admin') return false;
+  if((field.onlyPhase && field.onlyPhase!==values.phase) || field.hiddenPhases?.includes(values.phase)) return false;
+  if(kind==='letters' && ['owner','due','priority','details'].includes(field.key) && values.needsAction==='no') return false;
+  if(kind==='receipts' && field.key==='details' && values.complete==='partial') return true;
+  if(field.type==='source' && !values.sourceKind) return false;
+  if(field.key==='reason' && kind==='checks' && !values.extension) return false;
+  if(['reply','visualVerifier'].includes(field.key) && kind==='checks' && values.stage!=='review') return false;
+  return true;
+}
+function loadBase64(file) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error("Could not read the file."));
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.readAsDataURL(file);
+  });
+}
+function letterWizard() {
+  wizard('letters',null,{direction:'outgoing',needsAction:'no'},{chooseLetterType:true});
+}
+
+function wizard(kind,row=null,prefill={}, {caption='',workflow=null,requestChoices=null,chooseLetterType=false,directive=false} = {}) {
+  const cfg=register(kind);
+  if (!cfg || (!row&&!cfg.create)) return;
+  const values={...prefill};
+  if (!row) {
+    if (cfg.fields.some(field=>field.key==='owner') && (isExpert()||!values.owner)) values.owner=app.user.id;
+    if (['letters','receipts','checks','inspections','meetings','complaints','violations'].includes(kind) && !values.date) values.date=fa(app.today);
+    if (kind==='letters' && !values.issue) values.issue=fa(app.today);
+  }
+  for(const field of cfg.fields) if(row) values[field.key]=field.type==='date'?dateInput(row[field.key]):row[field.key];
+  const existingFlow = workflow || row?.snapshot?.letterFlow;
+  let flow = existingFlow && {...existingFlow,items:existingFlow.items.map(item=>({...item}))};
+  let customDocuments = '';
+  if(flow?.type==='dispatch'){
+    customDocuments=flow.items.filter(item=>item.name).map(item=>item.name).join('\n');
+    flow.items=flow.items.filter(item=>item.id);
+  }
+  let letterType='outgoing';
+  let deadlineDays=row?.state==='draft'?row.snapshot?.dispatchTerm||'':'';
+  if(deadlineDays)values.due='';
+  const compact=chooseLetterType ? {...SHORT_FORM.letters,title:"Record a letter or inquiry",
+    main:['unit','number','subject','issue','date','needsAction','due']} : flow ? {...SHORT_FORM.letters,
+    title:flow.type==='dispatch'?"Record inquiry":"Record response and documents",
+    main:flow.type==='dispatch'?['unit','number','subject','due']:['number','subject'],
+  } : isExpert()?SHORT_FORM[kind]:null;
+  if(compact&&kind==='receipts'&&!values.complete) values.complete='full';
+  if(compact&&kind==='checks'&&!values.stage) values.stage='followup';
+  if(compact&&kind==='inspections'&&!values.purpose) values.purpose="Field monitoring";
+  const files=[];
+  let noAttachment=!!row?.snapshot?.noAttachment;
+  const candidates={};
+  let step=0,busy=false,attempt=null,showExtra=false,projectLocation='';
+  const chunks=[];
+  const fields=cfg.fields.filter(field=>(!field.manager||app.user.role==='admin') &&
+    (field.key!=='owner'||app.user.role==='admin') && (!field.key.startsWith('kabul') || directive || !!row?.snapshot?.kabul));
+  function setProjectSteps() {
+    const basic=['name','unit','district','location','phase'];
+    const steps=values.phase==='procurement'
+      ? [basic,['budget','spent','procurementStage','procurementRef','procurementDue','procurementNotes'],['latitude','longitude']]
+      : [basic,['budget','spent','date','due','contractTerm','variationAmount','extended','extensionReason'],
+        ['municipalSupervisor','supervisorPhone','planned','reported','verified','latitude','longitude']];
+    chunks.splice(0,chunks.length,...steps.map(keys=>keys.map(key=>fields.find(field=>field.key===key)).filter(Boolean)));
+  }
+  if(kind==='projects') setProjectSteps();
+  else if(compact) chunks.push(fields);
+  else {
+    for(let index=0;index<fields.length;index+=5) chunks.push(fields.slice(index,index+5));
+    if(cfg.attach) chunks.push([]);
+  }
+  const active=()=>chunks[step].filter(field=>eligible(field,values[field.key],values,candidates,kind));
+  const required=field=>field.required&&!field.optionalPhases?.includes(values.phase);
+  function read() {
+    for(const control of modal.querySelectorAll('[data-field]')) values[control.dataset.field]=control.hasAttribute('data-calendar')
+      ? enteredDate(control) : control.value;
+  }
+  function letterTypePicker() {
+    const select=selectMap({outgoing:"Outgoing letter",incoming:"Incoming letter",
+      dispatch:"Outgoing inquiry",reply:"Response to a letter or inquiry"},'letterType',letterType);
+    select.options[0].remove();
+    select.addEventListener('change',()=>{
+      read();
+      letterType=select.value;
+      values.direction=['incoming','reply'].includes(letterType)?'incoming':'outgoing';
+      if(values.direction==='incoming'&&values.unit==='ALL-DISTRICTS'){
+        values.unit='';
+        values.other='';
+      }
+      values.needsAction=letterType==='dispatch'?'yes':'no';
+      if(values.needsAction==='no')deadlineDays='';
+      values.thread='';
+      if(letterType!=='dispatch')customDocuments='';
+      flow=letterType==='dispatch'?{type:'dispatch',items:[]}:letterType==='reply'?{type:'reply',replyTo:'',items:[]}:null;
+      render();
+    });
+    return named("Record type",select);
+  }
+  function replySourcePicker() {
+    const select=el('select',{name:'replySource'});
+    const search=el('input',{type:'search',placeholder:"Search by subject or letter number",'aria-label':"Search outgoing letters"});
+    const current=flow;
+    let records=[],timer,seq=0;
+    const load=async()=>{
+      const attempt=++seq;
+      try{
+        const found=await rpc({action:'lookup',kind:'letters',q:search.value,outgoing:true}).catch(error=>{
+          if(!['offline','transport'].includes(error.code))throw error;
+          return lookup('letters',search.value).then(rows=>rows.filter(row=>row.direction==='outgoing'));
+        });
+        if(attempt!==seq || !select.isConnected || flow!==current)return;
+        records=found;
+        options(select,records,current.replyTo);
+      }catch(error){if(select.isConnected)message(error.message);}
+    };
+    options(select,[],current.replyTo);
+    search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(load,260);});
+    select.addEventListener('change',()=>{
+      read();
+      const source=records.find(item=>item.id===select.value);
+      current.replyTo=source?.id||'';
+      current.items=[];
+      values.thread='';
+      values.unit=source?.unit||'';
+      values.other=source?.other||'';
+      render();
+    });
+    const wrapper=named("Related outgoing letter",select);
+    wrapper.insertBefore(search,select);
+    load();
+    return wrapper;
+  }
+  function message(msg,style='error'){const host=$('wizardMessage');if(host)host.replaceChildren(info(msg,style));}
+  function inputFor(field) {
+    const val=values[field.key]??'';
+    if(kind==='letters'&&field.key==='due'){
+      const days=selectMap({2:"2 days",3:"3 days",5:"5 days",7:"7 days"},'deadlineDays',deadlineDays,"Enter the exact date");
+      days.addEventListener('change',()=>{
+        read();
+        deadlineDays=days.value;
+        if(deadlineDays)values.due='';
+        render();
+      });
+      return el('div',{},
+        named("Response or action deadline",days,"Calendar days are counted from the date sent or received."),
+        deadlineDays?null:dateField("Exact deadline",'due',val,value=>{values.due=value;}));
+    }
+    if(field.type==='date')return dateField(field.label+(required(field)?' *':''),field.key,val,value=>{values[field.key]=value;});
+    let control;
+    const changed=event=>{
+      const previous = values[field.key];
+      values[field.key]=event.target.value;
+      if(kind==='letters'&&field.key==='direction'&&previous!==values.direction){
+        if(values.unit==='ALL-DISTRICTS'){
+          values.unit='';
+          values.other='';
+        }
+        render();
+        return;
+      }
+      if(['sourceKind','unit','needsAction','complete','extension','docType','stage','phase'].includes(field.key) ||
+        (compact&&kind==='inspections'&&field.key==='project')){
+        if(kind==='projects'&&field.key==='phase')setProjectSteps();
+        if(field.key==='sourceKind')values.sourceId='';
+        if(field.key==='unit'){
+          values.docType='';
+          if(kind==='letters'&&(!values.other||values.other===candidates.unit?.find(unit=>unit.id===previous)?.name))
+            values.other=candidates.unit?.find(unit=>unit.id===values.unit)?.name||'';
+          if(flow?.type==='dispatch'&&previous!==values.unit)flow.items=[];
+        }
+        if(field.key==='docType'&&!values.name)values.name=candidates.docType?.find(item=>item.id===values.docType)?.name||'';
+        if(field.key==='stage'&&values.stage!=='review')values.reply='';
+        if(compact&&kind==='inspections'&&field.key==='project'){
+          const project=candidates.project?.find(item=>item.id===values.project);
+          if(project) {
+            values.unit=project.unit;
+            values.district=project.district;
+          }
+          if(!values.location||values.location===projectLocation) values.location=project?.location||'';
+          projectLocation=project?.location||'';
+        }
+        render();
+      }
+    };
+    const base={'data-field':field.key,name:field.key,onchange:changed};
+    if(field.type==='select'){
+      const choices=kind==='users'&&!row&&field.key==='role'
+        ?Object.fromEntries(Object.entries(field.options).filter(([key])=>key!=='admin')):field.options;
+      control=selectMap(choices,field.key,val,"Select an option");
+      control.dataset.field=field.key;
+      control.addEventListener('change',changed);
+    }else if(['ref','source'].includes(field.type)){
+      const target=field.type==='source'?values.sourceKind:field.ref;
+      const select=el('select',base);
+      const filter=el('input',{type:'search',class:'ref-filter',placeholder:"Search options",'aria-label':"Search "+field.label});
+      let timer;
+      const load=async(q='')=>{
+        try{
+          const allDistricts=kind==='letters'&&field.key==='unit'&&values.direction==='outgoing'&&(!row||row.state==='draft');
+          const rows=await lookup(target,q,!!field.district,allDistricts);
+          const group=field.key==='docType'&&values.unit
+            ?(await lookup('units')).find(unit=>unit.id===values.unit)?.group:null;
+          const list=group?rows.filter(item=>item.group===group):rows;
+          candidates[field.key]=list;
+          if(select.isConnected)options(select,list,values[field.key]);
+        }catch(error){if(select.isConnected)message(error.message);}
+      };
+      options(select,[],val);
+      filter.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>load(filter.value),250);});
+      const wrapper=named(field.label+(required(field)?' *':''),select);
+      if(!compact||!['units','tasks'].includes(target))wrapper.insertBefore(filter,select);
+      load();
+      return wrapper;
+    }else if(field.type==='long'){
+      control=el('textarea',{...base,maxlength:2400,oninput:event=>{values[field.key]=event.target.value;}});
+      control.value=fa(val);
+    }else{
+      if(field.type==='email')values[field.key]=enteredEmail(val);
+      control=el('input',{...base,value:field.type==='email'?values[field.key]:val,maxlength:220,
+        'data-western-digits':['date','tel','number','year','decimal','email'].includes(field.type)||['number','permitNumber','tenderRef'].includes(field.key)?true:null,
+        dir:['date','tel','number','year','decimal','email'].includes(field.type)?'ltr':null,
+        type:field.type==='tel'?'tel':null,
+        inputmode:field.type==='email'?'email':['year','percent','number','coordinate'].includes(field.type)?'decimal':null,
+        autocomplete:field.type==='email'?'email':null,
+        spellcheck:field.type==='email'?'false':null, autocapitalize:field.type==='email'?'none':null,
+        placeholder:field.type==='date'?"1405/08/16":field.placeholder||null,oninput:event=>{values[field.key]=event.target.value;}});
+    }
+    return named(field.label+(required(field)?' *':''),control);
+  }
+  function bundledDocuments() {
+    const dispatch = flow.type === 'dispatch';
+    const host = el('div',{class:'panel'});
+    const title = dispatch?"Requested documents":"Which documents arrived with this letter?";
+    const choices = el('div',{},el('p',{class:'sub'},"Loading…"));
+    host.append(el('h3',{},title),choices);
+    if(dispatch){
+      const custom=el('textarea',{name:'customDocuments',rows:3,maxlength:4420,
+        placeholder:"Example: first-quarter progress report",oninput:event=>{customDocuments=event.target.value;}});
+      custom.value=customDocuments;
+      host.append(b("Use district inquiry template",()=>{
+        read();
+        const questions=["How many shops were active in quarters 1 and 2, and how many received a business licence?", "How many homes are in the area, and how many are registered for municipal sanitation fees?", "How many multi-storey buildings are in the area, and for how many were tax and visa recorded?", "How many building violations were recorded, and what action was taken to prevent them?"];
+        const entered=customDocuments.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+        customDocuments=[...new Set([...entered,...questions])].join('\n');
+        if(!values.subject)values.subject="Information on district activities and operations";
+        if(!deadlineDays&&!values.due)deadlineDays='3';
+        render();
+      }));
+      host.append(named("Other requested documents",custom,
+        "Select items, enter names, or do both. Enter one document name per line."));
+    }
+    const load = async () => {
+      if (dispatch&&!values.unit) return [];
+      if (!dispatch) return !flow.replyTo ? [] : requestChoices ??
+        (await rpc({action:'detail',kind:'letters',id:flow.replyTo})).requestItems;
+      const [units,catalog] = await Promise.all([lookup('units','',false,true),lookup('catalog')]);
+      const group = units.find(unit=>unit.id===values.unit)?.group;
+      return catalog.filter(doc=>group&&doc.group===group);
+    };
+    load().then(rows=>{
+      if(!host.isConnected)return;
+      const available = dispatch ? rows : rows.filter(item=>item.canReceive ?? item.state==='waiting');
+      if(!available.length) {
+        choices.replaceChildren(el('p',{class:'sub'},dispatch
+          ? values.unit?"No document list is defined for this office.":"Select an office first."
+          : flow.replyTo?"This letter has no documents awaiting receipt or completion.":"Select the related outgoing letter first."));
+        return;
+      }
+      choices.replaceChildren(...available.map(item=>{
+        const detailHost=el('div',{class:'fields'});
+        const currentItem=()=>flow.items.find(record=>record.id===item.id);
+        function paintDetail(){
+          const record=currentItem();
+          if(dispatch||!record){detailHost.replaceChildren();return;}
+          const completeness=selectMap({full:"Complete",partial:"Incomplete"},'complete',record.complete,"Select an option");
+          completeness.addEventListener('change',()=>{record.complete=completeness.value;paintDetail();});
+          detailHost.replaceChildren(named("Receipt status",completeness),record.complete==='partial'
+            ? named("What is missing?",el('textarea',{maxlength:2400,oninput:event=>{record.details=event.target.value;}})) : '');
+          const note=detailHost.querySelector('textarea');
+          if(note)note.value=record.details||'';
+        }
+        const checkbox=el('input',{type:'checkbox',style:'width:auto',checked:!!currentItem(),onchange:event=>{
+          if(event.target.checked)flow.items.push(dispatch?{id:item.id}:{id:item.id,complete:'full',details:''});
+          else flow.items=flow.items.filter(record=>record.id!==item.id);
+          paintDetail();
+        }});
+        paintDetail();
+        return el('div',{class:'case-option'},el('label',{},checkbox,' ',item.name),detailHost);
+      }));
+    }).catch(error=>{if(host.isConnected)choices.replaceChildren(info(error.message,'error'));});
+    return host;
+  }
+  async function save(intent) {
+    if(busy)return;
+    read();
+    if(chooseLetterType&&flow?.type==='reply'&&!flow.replyTo) {
+      message("Select the related outgoing letter.");
+      return;
+    }
+    if(compact&&kind==='inspections'&&!values.name) {
+      const place=candidates.project?.find(item=>item.id===values.project)?.name || values.location?.trim();
+      if(place) values.name="Inspection of "+place.slice(0,180);
+    }
+    if(intent!=='draft'){
+      if(kind==='letters'&&values.needsAction==='yes'&&!deadlineDays&&!values.due){
+        message("Select a deadline in days or enter the exact date.");
+        return;
+      }
+      const missing=fields.find(field=>eligible(field,values[field.key],values,candidates,kind)&&required(field)&&String(values[field.key]??'').trim()==='');
+      if(missing){
+        step=chunks.findIndex(chunk=>chunk.includes(missing));
+        if(compact&&!compact.main.includes(missing.key))showExtra=true;
+        render();
+        message('«'+(compact?.labels[missing.key]||missing.label)+"”.");
+        return;
+      }
+    }
+    busy=true;
+    modal.querySelectorAll('button,input,select,textarea').forEach(node=>{node.disabled=true;});
+    message("Saving…",'');
+    let queuedPayload;
+    try{
+      const uploads=await Promise.all(files.map(async file=>({name:file.name,base64:await loadBase64(file)})));
+      const workflow=flow?.type==='dispatch' ? {...flow,items:[...flow.items,
+        ...customDocuments.split(/\r?\n/).map(name=>name.trim()).filter(Boolean).map(name=>({name}))]} : flow;
+      const payload={action:'save',kind,id:row?.id||'',rev:row?.rev||0,intent,data:{...values},files:uploads,
+        ...(workflow?{workflow}:{}),
+        ...(kind==='letters'&&values.direction==='outgoing'?{noAttachment}:{}),
+        ...(kind==='letters'&&values.needsAction==='yes'&&deadlineDays?{deadlineDays}:{})};
+      const key=JSON.stringify(payload);
+      if(!attempt||attempt.key!==key)attempt={key,nonce:iid()};
+      queuedPayload={...payload,nonce:attempt.nonce};
+      const result=await rpc(queuedPayload);
+      refCache.clear();
+      const outcome = values.unit==='ALL-DISTRICTS'&&intent!=='draft'&&result.row.districtDispatch?.length
+        ? "One letter number was recorded for "+n(result.row.districtDispatch.length)+" districts. Each district's reply is tracked separately."
+        : flow&&intent!=='draft' ? flow.type==='dispatch'
+        ? "Letter, "+n(result.row.requestItems.length)+" document requests, and one follow-up saved. Deadline: "+shownDate(result.row.due)
+        : "Response letter and "+n(result.row.receivedItems.length)+" receipts submitted for review."
+        : result.row.followUp?"Letter and follow-up saved. Deadline: "+shownDate(result.row.followUp.due):"Record saved.";
+      openModal("Saved successfully",info(outcome,'good'),el('p',{},el('code',{},result.row.id)),el('div',{class:'bar'},
+        b("Open record",()=>detail(kind,result.row.id),'primary'),
+        result.row.replyCase ? b("Letter outcome "+result.row.replyCase.number,()=>detail('letters',result.row.replyCase.id)):null,
+        kind==='inspections'&&intent!=='draft'&&writable('findings')?b("Record a finding for this inspection",()=>wizard('findings',null,
+          {inspection:result.row.id,unit:result.row.unit,owner:result.row.owner},{caption:displayName(kind,result.row)})):null,
+        kind==='requests'&&intent!=='draft'?b("Add another document to this letter",()=>wizard(kind,null,
+          {letter:values.letter,unit:values.unit,owner:values.owner,due:values.due})):null,
+        b("Back",()=>{modal.close();refreshCurrent();})));
+    }catch(error){
+      if(queuedPayload && app.queueScope && ['offline','transport'].includes(error.code)){
+        await storeQueued(queuedPayload);
+        openModal("Queued for sync",info(queuePersistent?
+          "Saved in this browser and will be sent when you reconnect.":
+          "Saved in this tab's memory. Keep the tab open until it reconnects and syncs.",'good'));
+      }else{render();message(error.message);}
+    }finally{busy=false;}
+  }
+  function render() {
+    const final=step===chunks.length-1;
+    const visible=active();
+    const linkedField = field => (kind==='checks'&&field.key==='task'&&prefill.task) ||
+      (chooseLetterType&&['direction','thread'].includes(field.key)) ||
+      (flow?.type==='reply'&&field.key==='unit') ||
+      (flow&&field.key==='needsAction') ||
+      (kind==='findings'&&prefill.inspection&&['inspection','unit'].includes(field.key));
+    const primary=compact ? compact.main.map(key=>visible.find(field=>field.key===key)).filter(Boolean)
+      .filter(field=>!(kind==='receipts'&&field.key==='details'&&values.complete!=='partial') &&
+        !linkedField(field)) : visible;
+    const more=compact ? visible.filter(field=>!primary.includes(field) &&
+      !(flow&&['direction','needsAction','thread'].includes(field.key)) &&
+      !(flow?.type==='reply'&&field.key==='unit') &&
+      !linkedField(field) &&
+      !(kind==='receipts'&&field.key==='details'&&values.complete!=='partial')) : [];
+    const controls = list=>el('div',{class:'fields'},list.map(field=>
+      inputFor({...field,label:compact?.labels[field.key]||field.label})));
+    const optional=el('div',{},showExtra?controls(more):null);
+    const attachments=cfg.attach&&final?el('div',{},
+      named(compact&&kind==='inspections'?"Inspection photo or evidence":"Document file or photo",el('input',{type:'file',multiple:true,accept:'.pdf,.jpg,.jpeg,.png',onchange:event=>{
+        const selected=Array.from(event.target.files);
+        if(selected.length>2||selected.some(file=>file.size>3*1024*1024)){event.target.value='';message("Up to two files, 3 MB each.");return;}
+        files.splice(0,files.length,...selected);
+        if(selected.length)noAttachment=false;
+        render();
+      }}),"Up to two PDF, JPG, or PNG files, 3 MB each."),
+      kind==='letters'&&values.direction==='outgoing'?el('label',{class:'case-option'},
+        el('input',{type:'checkbox',style:'width:auto',checked:noAttachment,onchange:event=>{
+          noAttachment=event.target.checked;
+          if(noAttachment)files.splice(0);
+          render();
+        }})," No attachment"):null,
+      ...files.map((file,index)=>el('p',{},file.name,' ',b("Remove file",()=>{files.splice(index,1);render();})))):null;
+    openModal(compact?.title || (row?"Edit ":"New ") + cfg.label,
+      compact ? el('p',{class:'sub'},caption || (values.date?"Date recorded: "+values.date:''))
+        : el('p',{class:'step'},"Step "+n(step+1)+" of "+n(chunks.length)),
+      el('div',{id:'wizardMessage','aria-live':'polite'}),
+      chooseLetterType?letterTypePicker():null,
+      chooseLetterType&&flow?.type==='reply'?replySourcePicker():null,
+      controls(primary),
+      kind==='letters'&&values.unit==='ALL-DISTRICTS'?el('p',{class:'sub'},
+        "Enter the number and attachment once. A separate record is created for each of the 12 districts."):null,
+      flow?bundledDocuments():null,attachments,
+      more.length ? el('details',{open:showExtra,ontoggle:event=>{
+        if(!event.currentTarget.isConnected)return;
+        showExtra=event.currentTarget.open;
+        if(showExtra&&!optional.childElementCount)optional.append(controls(more));
+      }},el('summary',{},"More details"),optional) : null,
+      el('div',{class:'bar'},
+        step?b("Previous",()=>{read();step--;render();}):null,
+        !final?b("Next",()=>{read();step++;render();},'primary'):b(cfg.review?"Submit for review":"Save",()=>save(cfg.review?'submit':'open'),'primary'),
+        chooseLetterType&&!flow?b("Save and continue",()=>save('open')):null,
+        !compact&&final&&cfg.review&&['letters','findings','inspections','tasks','plans','activities','complaints'].includes(kind)
+          ?b("Save and continue",()=>save('open')):null,
+        ((!row||row.state==='draft')&&!['units','users','catalog','checks'].includes(kind))?b("Save draft",()=>save('draft')):null));
+  }
+  render();
+}
+
+function valueFor(field,value) {
+  if(value===''||value==null)return '—';
+  if(field.type==='date')return shownDate(value);
+  if(field.options)return field.options[value]||value;
+  if(field.currency==='AFN')return afn(value);
+  return typeof value==='number'?n(value):String(value);
+}
+async function downloadFile(file){
+  try{
+    const data=await rpc({action:'file',id:file.id});
+    const blob=new Blob([Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0))],{type:data.mime});
+    downloadBlob(blob,data.name);
+  }catch(error){modal.prepend(info(error.message,'error'));}
+}
+function downloadBlob(blob,name){
+  const url=URL.createObjectURL(blob);
+  const link=el('a',{href:url,download:name});
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function textDraft(kind,id,follow=false){
+  try {
+    const text=await rpc({action:'draftText',kind,id,follow});
+    const draft=el('textarea',{rows:12,'aria-label':"Draft text"});
+    draft.value=text;
+    openModal("Draft for manager review",draft,
+      el('div',{class:'bar'},b("Select text",()=>{draft.focus();draft.select();}),
+        b("Download text",()=>downloadBlob(new Blob([draft.value],{type:'text/plain;charset=utf-8'}),'ME-draft.txt'),'primary')));
+  } catch(error){openModal("Draft",info(error.message,'error'));}
+}
+function projectHistory(detail,cfg){
+  if(!detail?.project)return detail?.reason||detail?.note||'—';
+  return Object.entries(detail.project).map(([key,values])=>{
+    const field=cfg.fields.find(field=>field.key===key);
+    return (field?.label||key)+' '+values.map(value=>value===''?'—':valueFor(field,value)).join(' ← ');
+  }).join(' · ') || '—';
+}
+function paintAdvice(host,result){
+  host.replaceChildren(panel(el('h3',{},result.source==='ai'?"Suggestion for manager review":"System guidance"),
+    result.issue?el('p',{class:'sub'},result.issue):null,
+    el('ol',{},result.steps.map(step=>el('li',{},step)))));
+}
+async function managerAdvice(scope='dashboard'){
+  const host=el('div',{'aria-live':'polite'},info(scope==='connection'?"Testing connection…":"Getting suggestions…"));
+  openModal(scope==='connection'?"Test OpenAI connection":"ChatGPT suggestions for the manager",host);
+  try { paintAdvice(host,await rpc({action:'advice',scope})); }
+  catch(error) { host.replaceChildren(info(error.message,'error')); }
+}
+async function detail(kind,id){
+  openModal("Record details",el('p',{},"Loading…"));
+  try{
+    const row=await rpc({action:'detail',kind,id});
+    const cfg=register(kind);
+    const items=[el('p',{},badge(row.viewState||row.state),' ',el('code',{},row.id))];
+    const progress=row.followUp||row.replyCase;
+    if(progress?.label)items.push(panel(el('h3',{},"Letter outcome and follow-up"),info(progress.label),
+      progress.timing?el('p',{},progress.timing):null,
+      progress.due?el('p',{},"Response deadline · "+shownDate(progress.due)):null,
+      progress.next?el('p',{},"Next follow-up · "+shownDate(progress.next)):null,
+      progress.total?el('p',{},"Verified "+n(progress.confirmed)+" · awaiting review "+n(progress.review)+" · remaining "+n(progress.missing)):null,
+      progress.latestReply?b("Latest reply "+progress.latestReply.number,()=>detail('letters',progress.latestReply.id)):null,
+      row.replyCase?b("Open outgoing letter "+row.replyCase.number,()=>detail('letters',row.replyCase.id)):null));
+    if(row.districtDispatch?.length)items.push(el('details',{},
+      el('summary',{},"Same letter number across all 12 districts"),
+      table(["District","Status"],row.districtDispatch.map(recipient=>[
+        recipient.id===id ? recipient.unit : b(recipient.unit,()=>detail('letters',recipient.id)),recipient.status,
+      ]))));
+    if(row.calendars?.length)items.push(el('details',{},el('summary',{},"Dates in three calendars"),
+      table(["Date","Solar Hijri","Calculated Lunar Hijri","Gregorian"],row.calendars.map(date=>
+        [date.label,fa(date.solar),fa(date.lunar),fa(date.gregorian)]))));
+    if(row.nextAction)items.push(info(row.nextAction));
+    if(kind==='letters'&&row.snapshot?.noAttachment)items.push(el('p',{class:'sub'},"The letter was saved without an attachment."));
+    if(app.user.role!=='leadership'){
+      const list=el('dl',{class:'pair'});
+      for(const field of cfg?.fields||[]){
+        if(field.hiddenPhases?.includes(row.phase)) continue;
+        const value=row[field.key];if(value===''||value==null)continue;
+        const valueNode=el('dd',{},valueFor(field,value));
+        if(field.type==='ref')lookup(field.ref,'',false,kind==='letters'&&field.key==='unit'&&value==='ALL-DISTRICTS').then(rows=>{
+          const found=rows.find(item=>item.id===value);if(found)valueNode.textContent=fa(found.name);
+        }).catch(()=>{});
+        list.append(el('dt',{},field.label),valueNode);
+      }
+      if(row.originalDue)list.append(el('dt',{},"Original deadline"),el('dd',{},shownDate(row.originalDue)));
+      if(row.lastCheck)list.append(el('dt',{},"Latest follow-up"),el('dd',{},shownDate(row.lastCheck)));
+      if(row.closed)list.append(el('dt',{},"Approved and closed on"),el('dd',{},shownDate(row.closed)));
+      items.push(list);
+      if(row.reviewNote)items.push(info("Manager's note | "+row.reviewNote));
+      if(row.related?.length)items.push(el('h3',{},"Related letters"),el('div',{class:'bar'},row.related.map(link=>
+        b(link.number+' · '+shownDate(link.date),()=>detail('letters',link.id)))));
+      if(row.requestItems?.length)items.push(el('h3',{},"Requested documents"),table(["Document","Status"],row.requestItems.map(link=>[
+        b(link.name,()=>detail('requests',link.id)),badge(link.state),
+      ])));
+      if(row.receivedItems?.length)items.push(el('h3',{},"Documents received with this reply"),table(["Document","Status"],row.receivedItems.map(link=>[
+        b(link.name,()=>detail('receipts',link.id)),badge(link.state),
+      ])));
+      if(row.receipts?.length)items.push(el('h3',{},"Receipts"),table(["Document","Status"],row.receipts.map(link=>[
+        b(link.name,()=>detail('receipts',link.id)),badge(link.state),
+      ])));
+      if(row.checks?.length)items.push(el('h3',{},"Follow-ups and evidence"),table(["Date","Result","Status"],row.checks.map(link=>[
+        shownDate(link.date),b(link.summary,()=>detail('checks',link.id)),badge(link.stage),
+      ])));
+      if(row.supplementsFor?.length)items.push(el('h3',{},"Completion recorded"),el('div',{class:'bar'},row.supplementsFor.map(link=>
+        b(link.number+' · '+shownDate(link.date),()=>detail('receipts',link.id)))));
+      if(row.files?.length)items.push(el('h3',{},"Attachments"),el('div',{class:'bar'},row.files.map(file=>b(file.name,()=>downloadFile(file)))));
+      if(row.state!=='draft')items.push(b("Audit history",async event=>{
+        try{
+          const log=await rpc({action:'history',kind,id});
+          event.target.replaceWith(table(["Date","Employee","Operation","Details"],log.map(item=>[
+            shownDate(item.at),item.by,actionName[item.action]||item.action,projectHistory(item.detail,cfg),
+          ])));
+        }catch(error){modal.prepend(info(error.message,'error'));}
+      }));
+    }
+    const buttons=[];
+    if(kind==='letters'&&app.user.role==='admin'&&row.direction==='outgoing'&&row.snapshot?.documentCase&&['verified','archived'].includes(row.state))
+      buttons.push(b("Print inquiry for signature",()=>printInquiry(row)));
+    if(row.mayConfirmDispatch)buttons.push(b("Record official dispatch",()=>dispatchWizard(row),'primary'));
+    if(['projects','inspections'].includes(kind)&&app.user.role==='admin'){
+      if(kind==='inspections'&&row.snapshot?.teamVisit){
+        const team=row.snapshot.teamVisit;
+        items.push(el('p',{},"The manager recorded team attendance.",' ',[team.managerName,...(team.memberNames||[])].filter(Boolean).join(' · ')));
+      }
+      buttons.push(b("Print record details as PDF",()=>printRecord(kind,row,items)));
+    }
+    if(kind==='inspections'&&row.state!=='draft'&&app.user.role==='admin')
+      buttons.push(b("Record team inspection attendance",()=>teamAttendance(row)));
+    if(progress?.needsFollowUp&&progress.taskId&&writable('checks'))
+      buttons.push(b("Record follow-up",()=>wizard('checks',null,{task:progress.taskId,date:fa(app.today),stage:'followup'})));
+    if(row.mayEdit)buttons.push(b("Edit",()=>kind==='inspections'&&row.snapshot?.visual?
+      visualOpen(row.project,row):wizard(kind,row),'primary'));
+    if(app.visual&&kind==='projects'&&row.state!=='draft'){
+      buttons.push(b("Diagram and visual inspection",()=>visualOpen(row.id),'primary'));
+      const building=row.snapshot?.building;
+      if(building)items.push(panel(el('h3',{},"Building record"),
+        el('p',{},(buildingUses[building.use]||building.use)+' · '+permitLabels[building.permitStatus]),
+        table(["Item","Value"],[["Permit number",building.permit||'—'],["Approved plan",building.plan||'—'],
+          ["Plot area (m²)",building.plot??'—'],["Building footprint (m²)",building.footprint??'—'],
+          ["Footprint ratio",building.coverage==null?'—':n(building.coverage)+"%"],
+          ["Total floor area (m²)",building.gross??'—'],["Floors",building.floors??'—'],
+          ["Basements",building.basements??'—'],["Height (m)",building.height??'—']])));
+    }
+    const visual=row.snapshot?.visual||row.visual;
+    if(app.visual&&visual){
+      items.push(panel(el('h3',{},"Component inspection · "+visual.component),
+        el('p',{},[visual.section,sideLabels[visual.side],visual.chainage,visual.floor,visual.area].filter(Boolean).join(' · ')),
+        table(["Item","Value"],[["Specification",visual.specification||'—'],["Required value",visual.required||'—'],
+          ["Measured value",visual.measured||'—'],["Evidence",app.visual.evidence[visual.evidence]+' · '+(visual.source||'—')],
+          ["Result",app.visual.results[visual.result]]])));
+      if(kind==='inspections')buttons.push(b("A4 print form",async()=>{
+        try{const context=await rpc({action:'visualHistory',id:row.project});await visualPrint(row,context.project,context.contracts);}
+        catch(error){modal.prepend(info(error.message,'error'));}
+      }));
+      if(kind==='findings'&&row.visualTask){
+        buttons.push(b("Defect follow-up",()=>detail('tasks',row.visualTask.id)));
+        if(['verified','archived'].includes(row.visualTask.state))buttons.push(b("Reopen defect",()=>reopenVisualDefect(row)));
+      }
+    }
+    if(kind==='tasks'&&row.snapshot?.visualClosure){
+      const closure=row.snapshot.visualClosure;
+      items.push(panel(el('h3',{},"Independent correction verification"),
+        el('p',{},"Assigned staff member · "+closure.verifier),
+        closure.inspection?b("Independent verification inspection",()=>detail('inspections',closure.inspection)):
+          el('p',{class:'sub'},"The assigned staff member opens the inspection form from their My Work sheet.")));
+    }
+    if(kind==='inspections'&&row.snapshot?.verification){
+      items.push(panel(el('h3',{},"Independent verification evidence"),el('p',{},app.visual?.evidence[row.snapshot.verification.evidence]+' · '+row.snapshot.verification.source)));
+    }
+    if(row.mayReview)buttons.push(b("Approve",()=>decision(kind,row,'approve'),'primary'),b("Return for completion",()=>decision(kind,row,'return'),'warn'));
+    if(row.mayArchive)buttons.push(b("Archive",()=>decision(kind,row,'archive')));
+    if(kind==='letters'&&row.direction==='outgoing'&&app.user.role==='admin'){
+      buttons.push(b("Official draft",()=>textDraft('letters',id)));
+      if(progress?.needsFollowUp)buttons.push(b("Follow-up draft",()=>textDraft('letters',id,true)));
+    }
+    if(['projects','violations'].includes(kind)&&row.state!=='draft'&&writable('tasks')){
+      buttons.push(b("Assign field task",()=>wizard('tasks',null,{
+        name:kind==='projects'?"Inspection: "+row.name:"Follow-up: "+row.name,unit:row.unit,district:row.district,
+        sourceKind:kind,sourceId:id,due:dateInput(row.procurementDue||row.due),
+        details:kind==='projects'?"Inspect the site and record evidence":row.action,
+      })));
+    }
+    if(kind==='inspections'&&row.snapshot?.fieldTask&&writable('checks')){
+      buttons.push(b("Related task",()=>detail('tasks',row.snapshot.fieldTask)));
+      if(row.state==='verified')buttons.push(b("Record follow-up from result",()=>wizard('checks',null,{
+        task:row.snapshot.fieldTask,method:'visit',summary:row.observations,stage:'followup',
+        next:dateInput(row.snapshot.fieldNext),
+      })));
+    }
+    if(kind==='letters'&&row.state!=='draft'){
+      if(row.direction==='outgoing'&&writable('requests'))buttons.push(b("Add document request",()=>wizard('requests',null,
+        {letter:id,unit:row.unit,owner:row.owner,due:dateInput(row.due)})));
+      if(writable('letters'))buttons.push(b("Record related response",()=>wizard('letters',null,
+        {direction:'incoming',thread:row.thread||id,unit:row.unit,other:row.other,needsAction:'no'},
+        row.direction==='outgoing'?{caption:displayName(kind,row),requestChoices:row.requestItems,
+          workflow:{type:'reply',replyTo:id,items:[]}}:{})));
+    }
+    if(kind==='requests'&&row.state!=='draft'&&writable('receipts'))buttons.push(b("Record receipt",()=>wizard('receipts',null,
+      {request:id,name:row.name,unit:row.unit,date:fa(app.today)})));
+    if(kind==='receipts'&&row.state==='returned'&&!row.supplementsFor?.length&&writable('receipts'))
+      buttons.push(b("Record document completion",()=>wizard('receipts',null,{supplements:id,request:row.request,name:row.name,
+        unit:row.unit,number:row.number,letter:row.letter,date:dateInput(row.date),complete:'full'}),'primary'));
+    if(kind==='tasks'&&writable('checks')&&!['draft','review','verified','archived'].includes(row.state))
+      buttons.push(b("Record follow-up",()=>wizard('checks',null,{task:id,date:fa(app.today),stage:'followup'}),'primary'));
+    if(kind==='inspections'&&row.snapshot?.progress&&app.user.role==='admin'){
+      items.push(info("Progress observed by staff · "+n(row.snapshot.progress.percent)+"%"+
+        (row.fieldProgressApplied?" · applied to project":'')));
+      if(row.state==='verified'&&!row.fieldProgressApplied)buttons.push(b("Apply verified progress to project",async event=>{
+        const button=event.currentTarget;
+        button.disabled=true;
+        try {await rpc({action:'applyFieldProgress',id:row.id});refreshCurrent();await detail(kind,id);}
+        catch(error){modal.prepend(info(error.message,'error'));}
+        finally{button.disabled=false;}
+      }));
+    }
+    if(kind==='inspections'&&row.state!=='draft'&&writable('findings'))buttons.push(b("Record finding",()=>wizard('findings',null,
+      {inspection:id,unit:row.unit,owner:row.owner,standard:visual?.specification,observation:visual?row.observations:''})));
+    if(kind==='inspections'&&row.state==='verified'&&visual?.component==='building.permit'&&visual.result==='conforms'){
+      buttons.push(b("Apply permit verification to building record",async event=>{
+        event.currentTarget.disabled=true;
+        try{const project=await rpc({action:'detail',kind:'projects',id:row.project});
+          await rpc({action:'visualPermit',id:project.id,rev:project.rev,inspection:row.id});await detail('projects',project.id);
+        }catch(error){modal.prepend(info(error.message,'error'));}
+        finally{event.currentTarget.disabled=false;}
+      }));
+    }
+    if(kind==='meetings'&&row.state!=='draft'&&writable('decisions'))buttons.push(b("Record decision",()=>wizard('decisions',null,{meeting:id,unit:row.unit})));
+    if(kind==='reports'&&row.from&&row.to)buttons.push(b("View and print report",()=>reportView(row),'primary'));
+    if(app.ai&&['letters','requests','receipts','tasks','inspections','findings'].includes(kind)) {
+      const advice=el('div',{'aria-live':'polite'});
+      buttons.push(b("ChatGPT suggestions",async event=>{
+        const button=event.currentTarget;button.disabled=true;
+        advice.replaceChildren(info("Getting suggestions…"));
+        try{
+          const result=await rpc({action:'advice',kind,id});
+          paintAdvice(advice,result);
+        }catch(error){advice.replaceChildren(info(error.message,'error'));}finally{button.disabled=false;}
+      }));
+      items.push(advice);
+    }
+    openModal(displayName(kind,row),...items,el('div',{class:'bar'},buttons));
+  }catch(error){openModal("Record is unavailable",info(error.message,'error'));}
+}
+function decision(kind,row,action){
+  const note=el('textarea',{maxlength:1800});
+  let nonce=iid(),last='';
+  openModal(actionName[action],el('p',{},displayName(kind,row)),
+    action==='archive'?null:named(action==='return'?"Reason for return *":"Approval note",note),
+    el('div',{id:'decisionMessage'}),
+    el('div',{class:'bar'},b("Save decision",async event=>{
+      const text=note.value.trim();
+      if(text!==last){nonce=iid();last=text;}
+      event.currentTarget.disabled=true;
+      try{
+        await rpc({action,kind,id:row.id,rev:row.rev,note:text,nonce});
+        refreshCurrent();
+        detail(kind,row.id);
+      }catch(error){
+        $('decisionMessage')?.replaceChildren(info(error.message,'error'));
+        event.target.disabled=false;
+      }
+    },'primary'),b("Return",()=>detail(kind,row.id))));
+}
+async function reportView(row){
+  try{
+    const report=await rpc({action:'reportPreview',kind:'reports',id:row.id});
+    modal.close();
+    const draft=!['verified','archived'].includes(row.state);
+    const title=(app.mode==='demo'?"Sample | ":'')+(draft?"Draft | ":'')+row.name;
+    const progressHeaders=["Project",report.progressBasis==='approvedFieldInspection'?"Independently field-verified (%)":"Previously recorded progress (no field reference)",
+      ...(report.progressBasis==='approvedFieldInspection'?["Department-reported (%)"]:[])];
+    const staffSummary=report.staffReviewSummary;
+    const staffMetrics=staffSummary?[["Evaluation requests",staffSummary.total],["Evaluations reviewed",staffSummary.reviewed],
+      ["Referred for authorized review",staffSummary.authorizedReview]]:[];
+    const rows=[["Metric","Current period","Previous period"],...report.stats,
+      ["Open tasks",report.pending,''],["Overdue tasks",report.overdue,''],
+      ["Overdue letters",report.overdueLetters,''],["Open findings",report.unresolvedFindings,''],
+      ["Projects in procurement",report.procurement??'—','']];
+    main.replaceChildren(el('div',{class:'bar no-print'},
+      b("Back to reports",()=>navigate('reports')),
+      b("Print or save PDF",()=>window.print(),'primary')),
+      el('article',{class:'panel printable'},printBrand(),
+        el('h1',{},title),el('p',{},shownDate(row.from)+" to "+shownDate(row.to)),
+        el('p',{class:'sub'},"Comparison period: "+shownDate(report.previousStart)+" to "+shownDate(report.previousEnd)),
+        el('h2',{},"Executive summary"),el('p',{},report.summary),
+        table(rows[0],rows.slice(1)),
+        el('h2',{},"Office performance"),table(["Office","Recorded target","Verified"],report.performance),
+        el('h2',{},"Project progress"),table(progressHeaders,report.projects),
+        staffSummary?panel(el('h2',{},"Staff evaluation summary without personal details"),table(["Metric","Value"],staffMetrics)):null,
+        report.details.length?el('section',{},el('h2',{},"Open items"),table(["ID","Subject","Office","Deadline"],
+          report.details.map(([id,subject,unit,due])=>[el('code',{},id),subject,unit,shownDate(due)]))):null,
+        el('h2',{},"Risks and recommendations"),el('p',{},report.risks||'—'),
+        report.references.length?el('p',{},"Evidence references: ",el('code',{},report.references.join(' · '))):null));
+  }catch(error){if(modal.open)modal.prepend(info(error.message,'error'));else main.prepend(info(error.message,'error'));}
+}
+const visualCache=new Map();
+const sideLabels={left:"Left",right:"Right",center:"Center"};
+const buildingUses={residential:"Residential",commercial:"Commercial",mixed:"Mixed use",highrise:"High-rise",other:"Other"};
+const permitLabels={unverified:"Not checked",missing:"No permit presented",mismatch:"Discrepancy to review",verified:"Permit checked"};
+const canalLongitudinal={
+  'canal.inlet':[10,85,92,38],'canal.outlet':[440,145,90,38],'canal.bed':[105,132,332,31],
+  'canal.left-wall':[105,47,332,28],'canal.right-wall':[105,77,332,28],'canal.lining':[105,106,332,24],
+  'canal.excavation':[105,186,332,28],'canal.reinforcement':[105,164,332,20],
+  'canal.joints':[215,16,110,24],'canal.grate':[330,16,106,24],
+};
+function visualDiagram(type,items,chosen,onSelect,view='section'){
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 540 230');
+  svg.setAttribute('class','inspection-svg');
+  svg.setAttribute('aria-label',"Diagram: "+app.visual.types[type]);
+  if(type==='building'){
+    const plot=document.createElementNS(ns,'rect');
+    for(const [key,value] of Object.entries({x:342,y:26,width:195,height:194,fill:'none',stroke:'#69887b','stroke-dasharray':'4 3'}))plot.setAttribute(key,value);
+    svg.append(plot);
+  }
+  for(const [index,item] of items.entries()){
+    const [x,y,width,height]=view==='longitudinal'?(canalLongitudinal[item.id]||item.shape):item.shape;
+    const g=document.createElementNS(ns,'g');
+    if(onSelect){
+      g.setAttribute('role','button');g.setAttribute('tabindex','0');
+      g.setAttribute('aria-label',item.name);g.setAttribute('aria-pressed',String(item.id===chosen));
+      g.dataset.component=item.id;
+      g.addEventListener('click',()=>onSelect(item.id));
+      g.addEventListener('keydown',event=>{
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelect(item.id);}
+      });
+    }
+    const rect=document.createElementNS(ns,'rect');
+    for(const [key,value] of Object.entries({x,y,width,height,rx:4,fill:['#e1eee9','#dbe9f3','#eadfc7','#e9e8de'][index%4]}))rect.setAttribute(key,value);
+    const text=document.createElementNS(ns,'text');
+    text.setAttribute('x',x+width/2);text.setAttribute('y',y+height/2+4);text.setAttribute('text-anchor','middle');
+    text.textContent=fa(onSelect?item.name:item.id);
+    g.append(rect,text);svg.append(g);
+  }
+  return svg;
+}
+function visualRiskBoard(data){
+  if(!data)return null;
+  const groups=[['critical',"Critical unresolved defects"],['repeat',"Recurring defects at the same location"],['overdue',"Overdue corrections"],
+    ['concealment',"About to be concealed"],['missing',"Quality test incomplete"],['permits',"Building permit needs verification"]];
+  return panel(el('h2',{},"Visual inspection risks and coverage"),
+    el('p',{class:'sub'},[
+      ["Project",data.coverage.projects],["Building",data.coverage.buildings],["Project component",data.coverage.components],
+      ["District",data.coverage.districts],
+    ].map(([label,value])=>label+' '+n(value)).join(' · ')+" · entire database"),
+    el('div',{class:'grid'},groups.map(([key,label])=>el('details',{},
+      el('summary',{},label+' · '+n(data[key].length)),
+      ...data[key].slice(0,12).map(row=>b(row.name,()=>detail(row.kind,row.id)))))));
+}
+async function selectVisualProject(){
+  openModal("Visual inspection",el('p',{},"Loading…"));
+  try{
+    const rows=await lookup('projects');
+    const select=el('select');
+    options(select,rows,'');
+    openModal("Visual inspection",named("Registered project or building",select),
+      el('div',{class:'bar'},b("Open diagram",()=>{if(select.value)visualOpen(select.value);},'primary'),
+        b("Inspect new building",()=>visualOpen(''))));
+  }catch(error){openModal("Visual inspection",info(error.message,'error'));}
+}
+async function visualOpen(id,existing){
+  openModal("Visual inspection",el('p',{},"Loading…"));
+  try{
+    let context={records:[],findings:[],contracts:[]};
+    if(id){
+      try{context=await rpc({action:'visualHistory',id});visualCache.set(id,context);}
+      catch(error){
+        if(!['offline','transport'].includes(error.code))throw error;
+        context=visualCache.get(id)||{...context,project:(await lookup('projects')).find(row=>row.id===id)};
+      }
+      if(!context.project)throw Error("This project has yet to load on this device.");
+    }
+    const units=await lookup('units');
+    const districts=await lookup('units','',true);
+    visualEditor(context,units,districts,existing);
+  }catch(error){openModal("Visual inspection",info(error.message,'error'));}
+}
+function visualEditor(context,units,districts,existing){
+  const project=context.project;
+  const types=app.visual.types, stages=app.visual.stages;
+  const v={type:!project||project.snapshot?.building?'building':'road',stage:'structure',component:'',
+    side:'center',evidence:'visual',result:'pending',...existing?.snapshot?.visual};
+  const building={unit:'U05',district:'',use:'residential',permitStatus:'unverified'};
+  let canalView={value:'section'};
+  let observations=existing?.observations||'', date=existing?dateInput(existing.date):fa(app.today), files=[], busy=false, nonce, last='';
+  const message=el('div',{'aria-live':'polite'});
+  const title=()=>project?.name||building.name||"New building";
+  function text(label,key,target,long=false){
+    const control=el(long?'textarea':'input',{name:key,value:target[key]||'',maxlength:long?2400:220,
+      'data-western-digits':['chainage','permitNumber','required','measured'].includes(key)?true:null,
+      oninput:event=>{target[key]=event.target.value;}});
+    if(long)control.value=fa(target[key]);
+    return named(label,control);
+  }
+  function choose(label,key,choices,target,changed){
+    const select=selectMap(choices,key,target[key],"Select an option");
+    select.addEventListener('change',()=>{target[key]=select.value;changed?.();});
+    return named(label,select);
+  }
+  async function save(intent,print){
+    if(busy)return;
+    if(!v.component){message.replaceChildren(info("Select a component on the diagram.",'error'));return;}
+    if(!project&&(!building.name||!building.address||!building.district)){
+      message.replaceChildren(info("Enter the building name, district, and address.",'error'));return;
+    }
+    busy=true;
+    modal.querySelectorAll('button,input,select,textarea').forEach(node=>{node.disabled=true;});
+    message.replaceChildren(info("Saving…"));
+    let payload;
+    try{
+      const encoded=await Promise.all(files.map(async file=>({name:file.name,base64:await loadBase64(file)})));
+      const component=app.visual.catalog[v.type].find(item=>item.id===v.component);
+      payload={action:'save',kind:'inspections',intent,id:existing?.id||'',rev:existing?.rev||0,visual:{...v},
+        ...(!project?{newBuilding:{...building}}:{}),files:encoded,data:{name:title()+' · '+component.name,
+          unit:project?.unit||building.unit,project:project?.id||'',district:project?.district||building.district,
+          owner:existing?.owner||app.user.id,purpose:"Visual inspection",date,location:project?.location||building.address,
+          checklist:component.check,observations}};
+      const key=JSON.stringify(payload);
+      if(key!==last){nonce=iid();last=key;}
+      payload.nonce=nonce;
+      const response=await rpc(payload);
+      visualCache.delete(response.row.project);
+      if(print){
+        try{await visualPrint(response.row,context.project||{name:title(),location:building.address},context.contracts);}
+        catch(error){openModal("Saved successfully",info(error.message,'error'),b("Open inspection",()=>detail('inspections',response.row.id)));}
+      }else{
+        openModal("Saved successfully",info("Inspection: "+response.row.id+" saved.",'good'),
+          el('div',{class:'bar'},b("Open inspection",()=>detail('inspections',response.row.id),'primary'),
+            intent==='draft'?null:b("Record defect and corrective action",()=>wizard('findings',null,
+              {inspection:response.row.id,unit:response.row.unit,owner:response.row.owner,standard:v.specification,
+                observation:observations,name:component.name}))));
+      }
+    }catch(error){
+      if(payload&&['offline','transport'].includes(error.code)){
+        await storeQueued(payload);
+        openModal("Queued for sync",info("The inspection is in this device's queue. Its ID and print form will appear in the inspection register after sync.",'good'));
+      }else{
+        modal.querySelectorAll('button,input,select,textarea').forEach(node=>{node.disabled=false;});
+        message.replaceChildren(info(error.message,'error'));
+      }
+    }finally{busy=false;}
+  }
+  function render(){
+    const items=(app.visual.catalog[v.type]||[]).filter(item=>item.stages.includes(v.stage));
+    const component=items.find(item=>item.id===v.component);
+    const prior=context.records.filter(row=>row.visual.component===v.component&&row.id!==existing?.id);
+    const reference=prior.find(row=>row.state==='verified'&&row.visual.specification)?.visual.specification;
+    const defects=context.findings.filter(row=>row.visual.component===v.component);
+    const key=()=> (v.type==='building'?[v.floor,v.area]:[v.section,v.side,v.chainage]).map(value=>
+      fa(value).trim().toLowerCase().replace(/\s+/g,' ')).join('|');
+    const history=el('div');
+    const showHistory=()=>{
+      const location=key();
+      history.replaceChildren(
+        table(["Previous defect location","Status","Deadline"],defects.slice().sort((a,b)=>
+          Number(b.visual.locationKey===location)-Number(a.visual.locationKey===location)||Number(a.closed)-Number(b.closed))
+          .slice(0,12).map(row=>[b(row.name,()=>detail('findings',row.id)),
+            (row.visual.locationKey===location?"Same location · ":'')+(row.closed?"Closed":row.due&&shownDate(row.due)&&row.due<new Date().toISOString().slice(0,10)?"Open · overdue":"Open"),shownDate(row.due)])));
+    };
+    const loc=el('div',{class:'fields'},v.type==='building'?
+      [text("Floor or site area",'floor',v),text("Room or location",'area',v)]:
+      [text("Section or route name",'section',v),text("Chainage, e.g. 0+120",'chainage',v),
+        choose("Side",'side',sideLabels,v,showHistory)]);
+    loc.addEventListener('input',showHistory);
+    showHistory();
+    const selection=el('div',{class:'fields'},
+      project&&!project.snapshot?.building&&!existing?choose("Diagram type",'type',types,v,()=>{v.component='';render();}):null,
+      choose("Work stage",'stage',stages,v,()=>{if(!app.visual.catalog[v.type]?.find(item=>item.id===v.component)?.stages.includes(v.stage))v.component='';render();}),
+      v.type==='canal'?choose("Canal view",'value',{section:"Cross-section",longitudinal:"Longitudinal section"},canalView,render):null);
+    const picked=id=>{
+      if(v.component!==id){
+        if(v.component&&(v.measured||observations)&&!window.confirm("Discard this component's entries to inspect another component?"))return;
+        v.component=id;v.measured='';v.required='';v.source='';v.specification='';v.evidence='visual';v.result='pending';observations='';files=[];
+        if(id==='canal.left-wall')v.side='left';
+        if(id==='canal.right-wall')v.side='right';
+      }
+      render();
+    };
+    openModal("Visual inspection · "+title(),message,
+      !project?el('details',{open:true},el('summary',{},"New building details"),
+        el('div',{class:'fields'},text("Building name or ID",'name',building),text("Address",'address',building),
+          choose("District",'district',Object.fromEntries(districts.map(row=>[row.id,row.name])),building),
+          choose("Responsible office",'unit',Object.fromEntries(units.map(row=>[row.id,row.name])),building),
+          choose("Use type",'use',buildingUses,building),choose("Permit status",'permitStatus',{
+            unverified:permitLabels.unverified,missing:permitLabels.missing,mismatch:permitLabels.mismatch},building),
+          text("Permit number",'permit',building),text("Approved plan reference",'plan',building)),
+        el('details',{},el('summary',{},"Optional dimensions and GPS"),
+          el('div',{class:'fields'},...Object.entries({plot:"Plot area (m²)",footprint:"Footprint area (m²)",gross:"Total floor area (m²)",
+            floors:"Number of floors",basements:"Number of basements",height:"Height (m)",latitude:"Latitude (WGS 84)",longitude:"Longitude (WGS 84)"})
+            .map(([key,label])=>text(label,key,building))))):null,
+      selection,
+      el('p',{class:'sub'},"Schematic only · use approved drawings and specifications for acceptance."),
+      visualDiagram(v.type,items,v.component,picked,canalView.value),
+      el('div',{class:'bar'},items.map(item=>b(item.name,()=>picked(item.id),item.id===v.component?'primary':''))),
+      context.records.length?el('details',{},el('summary',{},"History across all stages"),
+        table(["Component","Date","Status"],context.records.slice(0,20).map(row=>[
+          b(row.visual.component,()=>detail('inspections',row.id)),shownDate(row.date),badge(row.state)]))):null,
+      component?panel(el('h3',{},component.name+' · '+component.id),
+        el('p',{},component.check+' · '+component.unit),
+        el('p',{class:'sub'},"Evidence needed to verify compliance · "+app.visual.evidence[component.evidence]),
+        context.contracts.length?el('p',{class:'sub'},"Contract · "+context.contracts.map(row=>row.number+' '+row.contractor).join(' · ')):null,
+        reference?el('p',{class:'sub'},"Reference from verified inspection · "+reference):null,
+        loc,history,
+        prior.length?el('p',{class:'sub'},"Latest observation · "+shownDate(prior[0].date)+' · '+prior[0].observations):null,
+        el('div',{class:'fields'},
+          dateField("Inspection date",'visualDate',date,value=>{date=value;}),
+          text("Specification and drawing or BOQ reference",'specification',v),
+          text("Required value and unit",'required',v),text("Measured value and unit",'measured',v),
+          choose("Evidence type",'evidence',app.visual.evidence,v),text("Evidence or test reference",'source',v),
+          choose("Result",'result',app.visual.results,v),
+          named("Observation and exact location",el('textarea',{name:'visualObservations',maxlength:2400,
+            oninput:event=>{observations=event.target.value;}}))),
+        el('label',{},el('input',{type:'checkbox',style:'width:auto',checked:v.concealment,
+          onchange:event=>{v.concealment=event.target.checked;}})," Work will soon be concealed"),
+        named("PDF, JPG, or PNG evidence",el('input',{type:'file',name:'visualFiles',multiple:true,accept:'.pdf,.jpg,.jpeg,.png',
+          onchange:event=>{
+            const selected=Array.from(event.target.files);
+            if(selected.length>2||selected.some(file=>file.size>3*1024*1024)){
+              event.target.value='';message.replaceChildren(info("Up to 2 files, 3 MB each.",'error'));return;
+            }
+            files=selected;
+          }})),
+        el('div',{class:'bar'},b("Submit for review",()=>save('submit',false),'primary'),
+          !existing||existing.state==='draft'?b("Save draft",()=>save('draft',false)):null,
+          !existing||existing.state==='draft'?b("Register ID and print A4",()=>save('draft',true)):null)):null);
+    if(component)modal.querySelector('[name=visualObservations]').value=fa(observations);
+  }
+  render();
+}
+function fieldQr(matrix){
+  const canvas=el('canvas',{'aria-label':"Form ID QR code",role:'img',class:'field-qr'});
+  const scale=6, quiet=4;
+  canvas.width=canvas.height=(matrix.length+quiet*2)*scale;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#111';
+  matrix.forEach((line,y)=>line.forEach((dark,x)=>{
+    if(dark)ctx.fillRect((x+quiet)*scale,(y+quiet)*scale,scale,scale);
+  }));
+  return canvas;
+}
+async function visualPrint(row,project,contracts=[]){
+  const issue=await rpc({action:'fieldForm',id:row.id});
+  const v=row.snapshot.visual;
+  const components=app.visual.catalog[v.type].filter(item=>item.stages.includes(v.stage));
+  const message=el('div',{'aria-live':'polite'});
+  const printed=el('span');
+  const paintRequests=count=>printed.textContent="Output requests: "+n(count);
+  paintRequests(issue.outputRequests);
+  const print=b("Print or save PDF",async()=>{
+    print.disabled=true;
+    const nonce=print.dataset.nonce||iid();
+    print.dataset.nonce=nonce;
+    try {
+      const result=await rpc({action:'fieldFormOutput',id:row.id,nonce});
+      paintRequests(result.outputRequests);
+      delete print.dataset.nonce;
+      message.replaceChildren();
+      window.print();
+    }catch(error){message.replaceChildren(info(error.message,'error'));}
+    finally{print.disabled=false;}
+  },'primary');
+  const openComponent=id=>{
+    const component=components.find(item=>item.id===id);
+    if(component)openModal(component.name+' · '+component.id,
+      el('p',{},component.check+' · '+component.unit),
+      el('p',{},"Evidence needed to verify compliance · "+app.visual.evidence[component.evidence]),
+      b("Diagram and visual inspection",()=>visualOpen(row.project,row.state==='draft'?row:null),'primary'));
+  };
+  modal.close();
+  main.replaceChildren(el('div',{class:'bar no-print'},b("Back",()=>navigate('entry')),print,
+    b("Open inspection",()=>detail('inspections',row.id)),printed,message),
+    el('article',{class:'panel printable'},printBrand(),el('h1',{},"Visual inspection form · "+app.visual.types[v.type]),
+      el('div',{class:'field-document-meta'},el('div',{},
+        el('p',{},"Inspection ID · ",el('code',{},issue.number),' | ',project.name,' | ',project.location||row.location),
+        el('p',{},"Project or building ID · ",el('code',{},row.project),' | ',shownDate(row.date),' | ',app.visual.stages[v.stage]),
+        el('p',{},"Issue date (Solar Hijri) · ",issue.solarDate,' | ',"District",' · ',issue.district||'—'),
+        el('p',{},"Issued by · ",issue.issuer.name,' | ',"Print requester · ",issue.requester.name)),
+      fieldQr(issue.qr)),
+      el('p',{},"Inspection site · "+[v.section,sideLabels[v.side],v.chainage,v.floor,v.area].filter(Boolean).join(' · ')),
+      contracts.length?el('p',{},"Contract · "+contracts.map(item=>item.number).join('، ')):null,
+      el('p',{},"Schematic diagram · standard and drawing · "+(v.specification||'____________________')),
+      el('div',{class:'no-print'},visualDiagram(v.type,components,v.component,openComponent)),
+      el('div',{class:'print-only'},visualDiagram(v.type,components,v.component,null)),
+      table(["Check","Component and checklist","Measurement / unit","Evidence and findings"],components.map(item=>
+        ['☐',item.id+' · '+item.name+' · '+item.check,'____________ '+item.unit,'________________'])),
+      el('p',{},"Inspector signature ________________________   Reviewer signature ________________________")));
+}
+function reopenVisualDefect(row){
+  const reason=el('textarea',{maxlength:600});
+  let due='';
+  const errors=el('div');
+  openModal("Reopen defect",named("Reason and new evidence",reason),dateField("New deadline",'reopenDue','',value=>{due=value;}),errors,
+    b("Reopen and save",async event=>{
+      event.currentTarget.disabled=true;
+      try {const result=await rpc({action:'visualReopen',id:row.id,reason:reason.value,due});await detail('tasks',result.id);}
+      catch(error){errors.replaceChildren(info(error.message,'error'));}
+      finally{event.currentTarget.disabled=false;}
+    },'primary'));
+}
+
+const staffAnswerLabels={duties:"Duties and plan",completed:"Work completed",delayed:"Delays and reasons",records:"Official references",
+  resources:"Spending and assets",procedures:"Procedures and corrections",concerns:"Confidential matter",improvements:"Improvement suggestion",missing:"Reason evidence is unavailable"};
+async function staffReviews(){
+  openModal("Confidential staff evaluations",el('p',{},"Loading…"));
+  try{
+    const [data,units]=await Promise.all([rpc({action:'staffReviewList'}),lookup('units')]);
+    const directory=new Map(units.map(row=>[row.id,row.name]));
+    const employee=el('select'),unit=el('select');
+    options(employee,data.employees,'');options(unit,units,'');
+    employee.addEventListener('change',()=>{if(employee.value)unit.value='';});
+    unit.addEventListener('change',()=>{if(unit.value)employee.value='';});
+    const values={from:'',to:'',due:''};
+    const message=el('div',{'aria-live':'polite'});
+    const status=row=>row.snapshot?.decision ? data.decisions[row.snapshot.decision] :
+      row.state==='review'?"Awaiting review":row.due&&countdownValue(row.due)==="Overdue"?"Unanswered · overdue":"Awaiting response";
+    const invite=row=>{
+      if(!row.link)return '—';
+      const draft=el('span',{'aria-live':'polite'},row.lastReminder?"Last draft · "+shownDate(row.lastReminder):null);
+      return el('div',{class:'bar'},
+        b("Copy secure link",async event=>{
+          try{await navigator.clipboard.writeText(row.link);event.target.textContent="Copied";}
+          catch(error){event.target.textContent="Open or copy the personal link.";}
+        }),
+        el('a',{href:row.link,target:'_blank',rel:'noopener noreferrer'},"Personal link"),
+        row.employeeEmail?b("Prepare reminder draft",async event=>{
+          const button=event.currentTarget;
+          button.disabled=true;
+          const nonce=button.dataset.nonce||iid();
+          button.dataset.nonce=nonce;
+          try{
+            const result=await rpc({action:'staffReviewReminder',id:row.id,nonce});
+            delete button.dataset.nonce;
+            const body="Please respond by "+shownDate(result.due)+" using your work account.\n"+result.link;
+            draft.replaceChildren(el('a',{href:'mailto:'+encodeURIComponent(result.employeeEmail)+
+              '?subject='+encodeURIComponent("Confidential work report request")+'&body='+encodeURIComponent(body)},"Open email draft"));
+          }catch(error){draft.replaceChildren(info(error.message,'error'));}
+          finally{button.disabled=false;}
+        }):null,draft);
+    };
+    const listing=el('div',{},table(["Employee","Office","Deadline","Status","Link"],data.rows.map(row=>[
+      b(row.employeeName,()=>staffReviewDetail(row,data.decisions)),directory.get(row.unit)||'—',shownDate(row.due),status(row),invite(row)])));
+    openModal("Confidential staff evaluations",
+      info("Manager only · links are valid for the designated work account until the deadline."),
+      data.active?panel(el('h3',{},"Prepare invitations"),
+        el('div',{class:'fields'},named("One employee",employee),named("Or all employees in an office",unit),
+          ...Object.entries({from:"Period start",to:"Period end",due:"Response deadline"}).map(([key,label])=>dateField(label,'staff-'+key,'',value=>{values[key]=value;}))),
+        message,b("Prepare links",async event=>{
+          event.currentTarget.disabled=true;
+          try{
+            const result=await rpc({action:'staffReviewIssue',employee:employee.value,unit:unit.value,...values});
+            message.replaceChildren(info(result.rows.length+" links prepared · "+result.skipped+" duplicate accounts or accounts without access"),
+              table(["Employee","Link"],result.rows.map(row=>[row.employeeName,invite(row)])),
+              b("Refresh list",staffReviews));
+          }catch(error){message.replaceChildren(info(error.message,'error'));}
+          finally{event.currentTarget.disabled=false;}
+        },'primary')):data.editor
+        ? info("In the confidential form, restrict access, enable Verified email collection, and add the intended responders. Then run activateEmployeeEvaluation.")
+        : info("To create the confidential form, run setupEmployeeEvaluation in Apps Script."),
+      data.editor?el('a',{href:data.editor,target:'_blank',rel:'noopener noreferrer'},"Configure confidential form"):null,
+      listing,data.rows.length?b("Confidential management report",()=>staffReviewPrint(data,directory)):null);
+  }catch(error){openModal("Confidential staff evaluations",info(error.message,'error'));}
+}
+function extendStaffDeadline(row){
+  const note=el('textarea',{maxlength:1200});
+  let due='';
+  const errors=el('div',{'aria-live':'polite'});
+  openModal("Extend evaluation deadline",dateField("New deadline",'staff-extend','',value=>{due=value;}),
+    named("Reason for extension",note),errors,b("Save",async event=>{
+      event.currentTarget.disabled=true;
+      try{await rpc({action:'staffReviewExtend',id:row.id,rev:row.rev,due,note:note.value});await staffReviews();}
+      catch(error){errors.replaceChildren(info(error.message,'error'));}
+      finally{event.currentTarget.disabled=false;}
+    },'primary'));
+}
+function staffReviewDetail(row,decisions){
+  const answers=row.snapshot?.answers;
+  const status=row.snapshot?.decision?decisions[row.snapshot.decision]:app.states[row.state]||row.state;
+  const select=selectMap(decisions,'staff-decision','',"Select an option");
+  const note=el('textarea',{maxlength:1200});
+  const corrective=el('textarea',{maxlength:800});
+  const closeReference=el('textarea',{maxlength:1200});
+  const action=row.snapshot?.corrective;
+  let due='',correctiveDue='';
+  const errors=el('div');
+  openModal(row.employeeName+' · '+row.name,el('p',{},status),
+    answers?table(["Subject","Employee report"],Object.entries(staffAnswerLabels).map(([key,label])=>[label,answers[key]||'—'])):null,
+    row.comparison?el('p',{class:'sub'},"Records for the period · tasks "+n(row.comparison.tasks)+" · closed "+n(row.comparison.closed)+
+      " · related letters "+n(row.comparison.letters)):null,
+    row.files?.length?el('div',{class:'bar'},row.files.map(file=>b(file.name,()=>downloadFile(file)))):null,
+    row.snapshot?.decisionNote?info(row.snapshot.decisionNote):null,
+    action?panel(el('h3',{},"Confidential corrective action"),el('p',{},action.action),
+      el('p',{},"Deadline · "+shownDate(action.due)),
+      action.closed?el('p',{},"Closure verified · "+shownDate(action.closed)+' · '+action.closureReference):
+        el('div',{},named("Closure reference or evidence",closeReference),errors,
+          b("Record action closure",async event=>{
+            const button=event.currentTarget;
+            button.disabled=true;
+            try{await rpc({action:'staffReviewCloseAction',id:row.id,rev:row.rev,note:closeReference.value});await staffReviews();}
+            catch(error){errors.replaceChildren(info(error.message,'error'));}
+            finally{button.disabled=false;}
+          },'primary'))):null,
+    row.state==='review'?panel(named("Independent review outcome",select),named("Reason, references, or follow-up action",note),
+      dateField("New deadline only for clarification requests",'staff-clarify','',value=>{due=value;}),
+      el('details',{},el('summary',{},"Confidential corrective action"),named("Corrective action details",corrective),
+        dateField("Correction deadline",'staff-action-due','',value=>{correctiveDue=value;})),errors,
+      b("Save decision",async event=>{
+        event.currentTarget.disabled=true;
+        try{await rpc({action:'staffReviewDecision',id:row.id,rev:row.rev,decision:select.value,note:note.value,due,corrective:corrective.value,correctiveDue});await staffReviews();}
+        catch(error){errors.replaceChildren(info(error.message,'error'));}
+        finally{event.currentTarget.disabled=false;}
+      },'primary')):null,
+    ['open','returned'].includes(row.state)?b("Extend evaluation deadline",()=>extendStaffDeadline(row)):null,
+    b("Back to list",staffReviews));
+}
+function staffReviewPrint(data,directory){
+  const groups=new Map();
+  for(const row of data.rows){
+    const key=row.unit||'';
+    if(!groups.has(key))groups.set(key,[0,0,0,0,0]);
+    const counts=groups.get(key);
+    counts[0]++;
+    if(row.snapshot?.decision==='verified')counts[1]++;
+    if(row.snapshot?.decision==='partial')counts[2]++;
+    if(['open','returned'].includes(row.state)&&countdownValue(row.due)==="Overdue")counts[3]++;
+    if(row.snapshot?.decision==='referral')counts[4]++;
+  }
+  modal.close();
+  main.replaceChildren(el('div',{class:'bar no-print'},b("Back",staffReviews),b("Print or save PDF",()=>window.print(),'primary')),
+    el('article',{class:'panel printable'},printBrand(),el('h1',{},"Confidential staff evaluation summary"),
+      el('p',{},"Mazar-e-Sharif Municipality · Monitoring and Evaluation Office · up to 100 most recent requests"),
+      table(["Office","Requests","Approve","Partially approved","Overdue","Requires authorized review"],
+        [...groups.entries()].map(([id,counts])=>[directory.get(id)||"No office",...counts.map(n)]))));
+}
+
+async function warmOfflineReferences(scope){
+  try {
+    const data=await rpc({action:'boot',includeOfflineRefs:true});
+    if(app?.queueScope!==scope||data.queueScope!==scope)return;
+    for(const [key,rows] of Object.entries(data.offlineRefs||{}))offlineRefs.set(key,rows);
+  } catch (_) { /* Individual forms fetch their references on demand. */ }
+}
+async function start(){
+  connection();
+  try{
+    app=await rpc({action:'boot'});
+    offlineRefs.clear();
+    $('identity').replaceChildren(el('span',{class:'mode '+app.mode},app.mode==='demo'?"Sample environment":"Live environment"),
+      el('small',{},' '+app.user.name+' · '+app.roles[app.user.role]));
+    await navigate(isExpert()?'home':app.user.role==='leadership'?'reports':app.user.role==='admin'?'today':'dashboard');
+    if(app.user.role==='admin')void warmOfflineReferences(app.queueScope);
+    await loadQueue();
+    if(navigator.onLine)syncQueue();
+  }catch(error){main.replaceChildren(info(error.message,'error'),b("Try again",start));}
+}
+start();
+</script>
+</body>
+</html>
+
+  </body>
+</html>

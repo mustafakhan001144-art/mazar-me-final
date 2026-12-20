@@ -1,0 +1,48 @@
+<!-- Mazar M&E date-entry validation guard: no changes to the app's existing save handlers. -->
+<style data-mzcal-validity="2">
+.mzcal-widget .mzcal-result {font-weight:500;line-height:1.7;overflow-wrap:anywhere}
+.mzcal-widget .mzcal-error:not(:empty){padding:.3rem .5rem;border-inline-start:3px solid #b3261e}
+@media print {.mzcal-widget .mzcal-result {display:block!important; color:#111!important}}
+</style>
+<script>
+(function(){
+  'use strict';
+  if(window.__MZCAL_VALIDATION_V2__)return;
+  window.__MZCAL_VALIDATION_V2__=true;
+  var commitWords=/ذخیره|ثبت|ارسال|تأیید|تاييد|تایید|ایجاد|ساخت|نهایی|save|submit|create|send|finish|generate/i;
+  var cancelWords=/^(?:لغو|انصراف|بستن|بازگشت|حذف|برگشت|cancel|close|back|delete)$/i;
+  function isCommit(button){
+    var label=String(button.getAttribute('aria-label')||button.textContent||button.value||'').trim();
+    return commitWords.test(label)&&!cancelWords.test(label);
+  }
+  function region(target){
+    // Prefer the user's current form/dialog; do not flag unrelated hidden forms.
+    return target.closest('form,dialog,[role="dialog"],.modal,.modal-layer,.dialog')||document;
+  }
+  function invalidIn(root){
+    var invalid=Array.from(root.querySelectorAll('input[data-mzcal-invalid="yes"]'));
+    if(invalid.length)return invalid[0];
+    return root===document?null:document.querySelector('input[data-mzcal-invalid="yes"]');
+  }
+  function stopInvalid(event,root){
+    var original=invalidIn(root);if(!original)return;
+    event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+    var widget=original.nextElementSibling;
+    var text=widget&&widget.querySelector('.mzcal-error');
+    if(text)text.textContent='تاریخ نامعتبر است. تقویم، سال، ماه و روز را بررسی کنید.';
+    var entry=widget&&widget.querySelector('input[type="text"]');
+    if(entry){entry.scrollIntoView({block:'nearest'});entry.focus();}
+    else original.focus();
+  }
+  document.addEventListener('click',function(event){
+    var target=event.target;
+    if(!target||!target.closest)return;
+    var button=target.closest('button,input[type="submit"],input[type="button"]');
+    if(!button||!isCommit(button))return;
+    stopInvalid(event,region(button));
+  },true);
+  document.addEventListener('submit',function(event){
+    stopInvalid(event,event.target);
+  },true);
+}());
+</script>

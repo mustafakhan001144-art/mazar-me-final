@@ -1,0 +1,163 @@
+<script>
+const ASI=window.ASI=(()=>{
+ 'use strict';
+ const packs={},doc=document.documentElement,by=id=>document.getElementById(id),slot=by('workspace');
+ const cache=new Map(),titles={center:'ثبت و پیگیری',organization:'تشکیلات',tasks:'مرکز وظایف',workflow:'گردش‌کار',section05:'مکاتیب و اسناد'};
+ let scope,profile,localeKey,channel,active=null,generation=0,dirty=false,page='home',zone=0,starting=false,refreshPending=false;
+ const call=(name,...args)=>window.MZStaffSession?MZStaffSession.call(name,args):new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[name](...args));
+ const timeout=p=>new Promise((resolve,reject)=>{
+   const t=setTimeout(()=>reject(Error('مهلت اتصال پایان یافت.')),45000);
+   p.then(resolve,reject).finally(()=>clearTimeout(t));
+ });
+ function theme(value){
+   doc.dataset.mzTheme=value==='dark'?'dark':'light';
+   try{localStorage.setItem('asi.theme',doc.dataset.mzTheme)}catch{}
+   const child=slot.querySelector('iframe')?.contentDocument;
+   if(child)child.documentElement.dataset.mzTheme=doc.dataset.mzTheme;
+   const b=by('asiTheme');
+   if(b){b.textContent=value==='dark'?'☀':'☾';b.setAttribute('aria-pressed',String(value==='dark'))}
+ }
+ try{theme(localStorage.getItem('asi.theme'))}catch{theme('light')}
+ function header(p){
+   page=p;
+   const b=document.createElement('button');b.id='asiTheme';b.className='iconbtn';b.title='حالت تاریک یا روشن';
+   b.ariaLabel=b.title;b.onclick=()=>theme(doc.dataset.mzTheme==='dark'?'light':'dark');
+   by('bar').querySelector('.language')?.before(b);theme(doc.dataset.mzTheme);
+   const menu=by('menu'),task=document.createElement('button');
+   task.textContent=titles.tasks;task.dataset.route='tasks';task.onclick=()=>open('tasks');menu.prepend(task);
+   if(active?.name==='tasks')task.className='current';
+ }
+ function remember(replace=false){
+   try{google.script.history[replace?'replace':'push']({page,zone,active},{},page)}catch{}
+ }
+ function leave(p=page,z=zone,record=true){
+   if(dirty&&!confirm('تغییرات ثبت نشده است. از این بخش خارج می‌شوید؟'))return false;
+   dirty=false;generation++;active=null;slot.replaceChildren();slot.hidden=true;by('view').hidden=false;
+   document.body.classList.remove('in-module','show');page=p;zone=z;
+   if(record)remember();
+   if(refreshPending)queueMicrotask(()=>{if(!active&&refreshPending)window.loadLive?.()});
+   return true
+ }
+ function failure(el,err,retry){
+   const note=document.createElement('p');note.role='alert';note.textContent=err?.message||'اتصال برقرار نشد.';
+   const b=document.createElement('button');b.textContent='کوشش دوباره';b.onclick=retry;
+   el.replaceChildren(note,b)
+ }
+ async function open(name,params={},record=true){
+   if(!Object.hasOwn(titles,name)||!leave(page,zone,false))return;
+   active={name,params};if(record)remember();
+   const ticket=generation;by('modal').close();window.scrollTo(0,0);
+   by('view').hidden=true;slot.hidden=false;document.body.classList.add('in-module');
+   const bar=document.createElement('div');bar.className='spread moduleTitle';
+   const label=document.createElement('strong');label.textContent=titles[name];
+   const back=document.createElement('button');back.textContent='بازگشت';back.onclick=()=>{if(leave()){render();loadLive()}};
+   bar.append(label,back);const status=document.createElement('div');status.role='status';status.textContent='در حال دریافت معلومات…';
+   slot.append(bar,status);
+   try{
+     if(!cache.has(name))cache.set(name,timeout(call('asiModule',name)));
+     const result=await cache.get(name);
+     if(ticket!==generation)return;
+     if(!result?.html||result.account!==profile.live.account.id)throw Error('نشست معتبر نیست.');
+     const frame=document.createElement('iframe');frame.title=label.textContent;frame.referrerPolicy='no-referrer';
+     frame.allow='camera; geolocation';frame.dataset.module=name;
+     frame.onload=()=>{if(ticket===generation){status.remove();frame.contentWindow.UnityLegacy?.(localeKey);if(name==='organization'&&params.tab==='people')frame.contentDocument.querySelector('[data-tab=people]')?.click()}};
+     frame.srcdoc=result.html;slot.append(frame)
+   }catch(e){cache.delete(name);if(ticket===generation)failure(status,e,()=>open(name,params,false))}
+ }
+ function link(url){
+   const q=new URL(url,location.href).searchParams;
+   route(Object.fromEntries(q))
+ }
+ function route(q){
+   if(q.organization==='1'||q.view==='organization')return open('organization',q);
+   if(q.taskCenter==='1'||q.view==='tasks')return open('tasks',q);
+   if(q.section05==='1')return open('section05',q);
+   if(q.workflow==='1'||q.view==='workflow'||q.checklist)return open('workflow',q);
+   if(q.open||q.kind||q.staffForm)return open('center',q);
+   go('home')
+ }
+ function controls(p,u){
+   let html='';
+   const link=(text,name,params={})=>{html+='<button type="button" onclick="ASI.open(\''+name+'\','+JSON.stringify(params).replaceAll('"','&quot;')+')">'+text+'</button>'};
+   if(['tree','units','people','performance'].includes(p))link(titles.organization,'organization',{tab:p});
+   if(p==='districts'&&['admin','expert'].includes(u.role))link('منابع و جواب نواحی','center',{tool:'sources'});
+   if(p==='map'||p==='districts')link('لایه‌ها و ثبت GIS','center',{tool:'gis'});
+   if(p==='forms'||p==='daily')link('فورم ساحوی','workflow',{tab:'field'});
+   if(p==='reports'){link('پوشش معلومات','center',{tool:'coverage'});link('گزارش‌ها','center',{kind:'reports'})}
+   if(p==='admin'&&u.role==='admin'){link('ویرایش ثبت‌ها','center',{tool:'registers'});link('کاربران و صلاحیت‌ها','center',{tool:'admin'});link('منابع و تطبیق','center',{tool:'sources'});link('مدیریت دفتر','center',{tool:'office'})}
+   if(['home','daily','command'].includes(p))link(titles.tasks,'tasks');
+   if(p==='home')link('ثبت‌ها','center',{tool:'registers'});
+   if(['home','reports','more','letters','documents'].includes(p)&&!window.MZStaffSession)link(titles.section05,'section05');
+   if(u.signOut)html+='<button onclick="delegate(\'signout\')">خروج</button>';
+   return html?'<div class="flex wrap operational">'+html+'</div>':''
+ }
+ function extra(p,d,z){
+   zone=z;
+   if(p==='districts'&&d?.districtBoard)return '<section class="card"><h2>دوسیه‌های نواحی</h2><div class="grid folders">'+d.districtBoard.rows.map((r,i)=>'<button onclick="ASI.district('+(i+1)+')">'+escText(r.name)+' · '+escText(r.quality)+'</button>').join('')+'</div></section>';
+   return ''
+ }
+ function escText(v){const s=document.createElement('span');s.textContent=v??'—';return s.innerHTML}
+ function district(i,d=profile.live){
+   const r=d?.districtBoard?.rows[i-1];
+   if(!r)return openRows({z:'N'+String(i).padStart(2,'0')});
+   let body='<p>'+escText(r.quality)+' · '+escText(r.source||'منبع در دسترس نیست')+' · '+escText(r.responseId)+'</p>';
+   body+=d.districtBoard.statistics.map(m=>'<div class="spread panelrow"><span>'+escText(m.label)+'</span><strong>'+escText(r.values[m.field])+'</strong></div>').join('');
+   body+='<p>'+escText(r.remarks)+'</p><button onclick="openRows({z:\'N'+r.key+'\'})">ثبت‌های مرتبط</button> <button onclick="go(\'map\','+i+')">نقشه</button>';
+   if(r.historical)body+='<details><summary>استعلام ۸۲۴ · گزارش تاریخی، ردیف '+Number(r.historical.row)+'</summary>'+d.districtBoard.statistics.map((m,j)=>'<div class="spread panelrow">'+escText(m.label)+'<strong>'+escText(r.historical.raw[j])+'</strong></div>').join('')+'</details>';
+   show(escText(r.name),body)
+ }
+ async function receive(c,{action:a,value:v,state}){
+   if(c!==channel)return;
+   if(a==='ready'||a==='preferences')return;
+   if(a==='language')return launch(v,state);
+   if(a==='signout')return document.querySelector('.mz-staff-nav button')?.click();
+   if(a==='rpc'){
+     let result;try{result=await timeout(call('unityRpc',v.q))}catch{result={ok:false,code:'NETWORK'}}
+     if(c!==channel)return;
+     if(result.ok&&v.q.op==='load'){
+       if(result.value.account.id!==profile.live.account.id)result={ok:false,code:'ACCESS'};
+       else {profile.live=result.value;refreshPending=false}
+     }
+     if(result.ok&&v.q.op==='preferences')profile.live.prefs=result.value.prefs;
+     if(['ACCESS','AUDIT'].includes(result.code)){dirty=false;leave(page,zone,false);cache.clear();profile.live=null}
+     return c.onmessage({data:{type:'unity',seq:v.seq,result}})
+   }
+   if(a==='more')return open('workflow',{tab:['authority','field','capa','public'][v]||'authority'});
+   if(a==='organization'||a==='tasks')return open(a);
+   if(a==='originalRecord'||a==='editRecord')return open('center',{kind:v.kind,id:v.id,edit:a==='editRecord'&&profile.live.admin===true});
+   if(a==='nativeList'||a==='register')return open('center',{kind:v});
+   if(['scan','admin','daily','evaluation'].includes(a))return open('center',{tool:a,index:v})
+ }
+ function launch(lang,resume={}){
+   if(!Object.hasOwn(packs,lang))lang='fa';
+   scope?.abort();scope=new AbortController();localeKey=lang;
+   const locale={en:'en-GB',fa:'fa-AF',ps:'ps-AF'}[lang];
+   doc.lang=locale;doc.dir=lang==='en'?'ltr':'rtl';
+   channel={postMessage(m){receive(this,m)}};
+   packs[lang]({lang,locale,ref:languageData[lang],channel,prefs:{start:'home',density:'regular',...profile.live.prefs},bootSession:profile,resume,scope});
+   slot.querySelector('iframe')?.contentWindow.UnityLegacy?.(lang)
+ }
+ async function start(){
+   if(starting)return;starting=true;
+   try{
+     const q=await timeout(new Promise(ok=>(window.MZStaffSession?MZStaffSession.location:cb=>google.script.url.getLocation(cb))(r=>ok(r.parameter||{}))));
+     const result=await timeout(call('unityRpc',{op:'load'}));
+     if(!result.ok)throw Error('دریافت معلومات ممکن نشد · '+result.code);
+     const live=result.value,admin=live.admin,readOnly=live.account.role==='leadership';
+     profile={...live.account,admin,live,readOnly,signOut:!!window.MZStaffSession,organization:true,allowedEval:[0,1,2,3,4,5,6,7].filter(i=>admin||(!readOnly&&![4,6].includes(i)))};
+     launch(q.en==='1'?'en':q.lang||live.prefs?.lang||'fa');
+     if(q.taskCenter||q.organization||q.workflow||q.section05||q.open||q.kind||q.staffForm||q.checklist||['tasks','workflow','organization'].includes(q.view))route(q);
+     else remember(true);
+     google.script.history?.setChangeHandler?.(e=>{
+       const s=e.state;if(!s||!leave(s.page,s.zone,false))return;
+       launch(localeKey,{page:s.page,zone:s.zone});if(s.active)open(s.active.name,s.active.params,false)
+     })
+   }catch(e){failure(by('view'),e,start)}finally{starting=false}
+ }
+ function stages(phase,L){const order=["unassigned","assigned","executing","submitted","reviewed","approved","followed","finished"];return '<ol class="asiStages">'+order.map((k,i)=>'<li '+(k===phase?'aria-current="step"':"")+">"+(i+1)+". "+escText(L[k])+"</li>").join("")+"</ol>"}
+ window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=''}});
+ return {stages,start,header,packs,leave,open,link,controls,extra,district,call,inModule:()=>!!active,
+   saved:()=>{dirty=false;refreshPending=true},isDirty:()=>dirty,
+   context:()=>active.params,change:value=>{dirty=value},lang:()=>localeKey}
+})();
+</script>
