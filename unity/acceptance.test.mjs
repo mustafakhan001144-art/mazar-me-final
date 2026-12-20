@@ -254,3 +254,23 @@ test('feed fetch is pinned, deduplicated and leaves the registers unchanged',()=
  ctx.events.push(result());c.unityFetchFeed_(ctx,feed);assert.equal(result().items.length,0);
  assert.equal(JSON.stringify(ctx.db),before);
 });
+
+
+test('supplemental annexes remain unlinked until a signed manager mapping, and duplicate or changed source IDs fail',()=>{
+ const c=runtime(),ctx=c.ctx;
+ ctx.secret=randomUUID();
+ const annex={code:'A33',name:'Supplementary annex',sheetId:'id-example-1234567890-abcdef',verifiedOn:'2026-12-21'};
+ c.props.set('UNITY_SUPPLEMENTAL_SOURCES_V1',JSON.stringify([annex]));
+ const build=(ids=new Set(),codes=new Set())=>{const rows=[];c.unitySupplementalSources_(ctx,rows,ids,codes);return rows;};
+ const initial=build()[0];assert.equal(initial.unit,'');assert.equal(initial.reviewable,true);
+ c.unitySourceManifest_=()=>build();
+ const preview={code:'A33',tab:'Records',unit:'U',header:1,keyColumn:1};
+ assert.equal(c.uiImportMapping_(ctx,preview).linked,false);
+ const result=c.unityReviewSource({code:'A33',unit:'U',revision:initial.revision,request:randomUUID()});assert.ok(result.committed);
+ const next=build()[0];assert.equal(next.unit,'U');assert.notEqual(next.revision,initial.revision);
+ assert.equal(c.uiImportMapping_(ctx,preview).linked,true);
+ assert.throws(()=>build(new Set([annex.sheetId])));
+ c.props.set('UNITY_SUPPLEMENTAL_SOURCES_V1',JSON.stringify([{...annex,sheetId:'different-1234567890-abcdef'}]));assert.throws(()=>build());
+ c.props.set('UNITY_SUPPLEMENTAL_SOURCES_V1',JSON.stringify([annex,annex]));assert.throws(()=>build());
+ c.props.set('UNITY_SUPPLEMENTAL_SOURCES_V1',JSON.stringify([{...annex,verifiedOn:'2026-12-22'}]));assert.throws(()=>build());
+});

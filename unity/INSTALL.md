@@ -21,3 +21,7 @@ Only an owner who is the registered manager may run unityInstallClock_ in the ed
 ## Interpretation
 
 Project risk is a count of five observable flags. These cover an elapsed active deadline, an overdue action, a reported versus verified mismatch, a shortfall against plan and an excess of payment, expenditure or contract value against its corresponding limit. Missing inputs do not establish low risk. Payments are a manager-entered cumulative amount, distinct from expenditure. A BOQ reference links to the supporting documents attached to the record. Statistics compare verified, nonoverlapping receipt periods for a single unit. The Word download is editable HTML in a .doc file. Print history records output requests, including requests followed by a cancelled print dialog.
+
+## Supplemental annexes
+
+Three additional departmental source workbooks were identified as annexes 33, 34 and 35 by their real titles and verified native Sheets metadata. For an owner-attested source, use the private Script Property `UNITY_SUPPLEMENTAL_SOURCES_V1`, a JSON array with `code` (A33/A34/A35), `name`, `sheetId`, and `verifiedOn` (ISO date). Source IDs remain private configuration, not source-code constants. The manager source panel shows each annex as unlinked until the manager records a signed mapping to an existing active canonical unit. The same preview/import restrictions apply as for existing sources. No live setup, unit creation, or synchronization has been performed. Do not use a master database or central registry as a supplementary source.

@@ -11,7 +11,7 @@ function unityReviewSource(input) {
  return locked_(()=>{
   const ctx=uiImportContext_();
   const {code,unit,revision,request}=input||{};
-  check_(/^U[0-9]{2}$/.test(code)&&typeof unit==='string'&&typeof revision==='string'&&
+  check_(/^[UA][0-9]{2}$/.test(code)&&typeof unit==='string'&&typeof revision==='string'&&
     typeof request==='string'&&/^[A-Za-z0-9_-]{20,90}$/.test(request),'input','درخواست نامعتبر است.');
   const source=unitySourceManifest_(ctx).find(s=>s.code===code&&s.sheetId);
   check_(source&&source.reviewable,'access','این مرجع از فهرست رسمی تعیین می‌شود.');

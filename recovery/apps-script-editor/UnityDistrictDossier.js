@@ -117,6 +117,7 @@ function unitySourceManifest_(ctx) {
    else manifest.push({code,name,sheetId,unit,type:'sheet',status:'منبع مرکزی',response:false});
  }
  check_(manifest.every(x=>!x.sheetId||codes.has(x.code)),'conflict','منبع در بانک مرکزی ثبت نیست.');
+ unitySupplementalSources_(ctx,manifest,ids,codes);
  const book1=ctx.props.getProperty('UNITY_BOOK1');
  if(book1){
    const {sheetId,unit}=JSON.parse(book1);
@@ -125,6 +126,28 @@ function unitySourceManifest_(ctx) {
    manifest.push({code:'BOOK1',name:'Book1',sheetId,unit,type:'sheet',status:'Book1',response:false});
  }
  return manifest;
+}
+// Supplemental annexes are owner-attested, read-only sources outside the two original registries.
+// No unit is inferred from a title. A signed manager mapping is required before import.
+function unitySupplementalSources_(ctx,manifest,ids,codes) {
+ const list=JSON.parse(ctx.props.getProperty('UNITY_SUPPLEMENTAL_SOURCES_V1')||'[]');
+ check_(Array.isArray(list)&&list.length<=20,'schema','فهرست ضمایم تکمیلی نامعتبر است.');
+ for(const item of list){
+  const {code,name,sheetId,verifiedOn}=item||{};
+  check_(typeof code==='string'&&/^A[0-9]{2}$/.test(code)&&typeof name==='string'&&name.trim()===name&&name.length>0&&name.length<=220&&
+    typeof sheetId==='string'&&/^[a-zA-Z0-9_-]{20,}$/.test(sheetId)&&!ids.has(sheetId)&&!codes.has(code)&&
+    !manifest.some(x=>x.code===code||x.sheetId===sheetId)&&
+    ![ctx.config.book,'1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI','1-wKC_j54K9QajCRpHxvK69jNSo8FmCuQnqBxU4yZ5Js'].includes(sheetId)&&
+    unDate_(verifiedOn)&&verifiedOn<=ctx.today,'conflict','ضمیمه تکمیلی تکراری یا نامعتبر است.');
+  const sourceHash=unSha_(sheetId);
+  const decision=ctx.byRecord?.get(unKey_('source',code))?.slice(-1)[0];
+  check_(!decision||decision.op==='sourceUnit'&&decision.sourceHash===sourceHash,'conflict','شناسه ضمیمه تکمیلی تغییر کرده است.');
+  const unit=decision?.unit||'';
+  if(unit)check_(ctx.db.units.some(u=>u.id===unit&&u.active!=='no'&&!['draft','archived','deleted'].includes(u.state)),'conflict','اداره ضمیمه تکمیلی فعال نیست.');
+  ids.add(sheetId);codes.add(code);
+  manifest.push({code,name,sheetId,unit,type:'sheet',status:'منبع تکمیلی',response:false,reviewable:true,verifiedOn,
+    revision:unSha_(JSON.stringify([code,name,sourceHash,verifiedOn,unit,decision?.id||'']))});
+ }
 }
 function unitySourceList() {
  const ctx=uiImportContext_(),rows=unitySourceManifest_(ctx);
