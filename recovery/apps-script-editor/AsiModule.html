@@ -1,0 +1,78 @@
+<meta name="referrer" content="no-referrer">
+<script>
+/* Trusted project templates only. No session token is copied into module markup. */
+const ASIContext=window.ASIContext=parent.ASI.context();
+document.documentElement.dataset.mzTheme=parent.document.documentElement.dataset.mzTheme;
+document.documentElement.dataset.asiModule=frameElement.dataset.module;
+const asiLocation=callback=>callback({parameter:ASIContext});
+const asiCall=async(name,args)=>{
+ const result=await parent.ASI.call(name,...args);
+ if(frameElement&&result?.ok!==false&&/(?:Save|Create|Update|Submit|Issue|Prepare|Assign|Add|Follow|Close|Action|Commit|Approve|Archive)/.test(name))parent.ASI.saved();
+ return result
+};
+window.MZStaffSession={location:asiLocation,call:asiCall};
+function asiRunner(success,failure){
+ return new Proxy({}, {get(_,key){
+   if(key==='withSuccessHandler')return cb=>asiRunner(cb,failure);
+   if(key==='withFailureHandler')return cb=>asiRunner(success,cb);
+   return (...args)=>asiCall(key,args).then(success,failure);
+ }})
+}
+window.google={script:{run:asiRunner(()=>{},console.error),url:{getLocation:asiLocation}}};
+document.addEventListener('input',e=>{
+ if(e.isTrusted&&e.target.matches('textarea,input:not([type=search]),select')&&e.target.closest('form,dialog,.modal,.dialog,.mz-staff-dialog'))parent.ASI.change(true)
+});
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a[href]');if(!a)return;
+ if(a.target==='_top'&&a.href.includes('script.google.com/')&&!a.href.includes('card=1')){
+   e.preventDefault();parent.ASI.link(a.href)
+ }
+},true);
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();parent.searchAll()}});
+function asiPanel(){
+ const tool=ASIContext.tool;
+ if(tool==='sources')return unityDistrictWorkroom_();
+ if(tool==='coverage')return unityDashboardPanel();
+ if(tool==='gis'||tool==='office'){
+   const original=dashboard(),panels=Array.from(original.querySelectorAll('details.cmd-panel')).filter(x=>tool==='gis'?x.dataset.mzMapPanel:!x.dataset.mzMapPanel);
+   if(panels.length){panels[0].open=true;return e('div',{class:'asi-stack'},panels)}
+ }
+ return e('section',{class:'panel'},e('div',{class:'module-grid'},S.boot.groups.map(g=>button(g.label,()=>{S.view='group';S.group=g.id;render()}))))
+}
+async function asiCenter(q){
+ if(document.readyState==="loading")await new Promise(resolve=>document.addEventListener("DOMContentLoaded",resolve,{once:true}));
+ const kind=q.kind||q.open,id=q.id||q.record;
+ if(kind&&formOf(kind)){
+   S.group=S.boot.groups.find(g=>g.kinds.includes(kind))?.id;
+   if(id)return openDossier(kind,id,q.edit===true);
+   return loadRecords(kind)
+ }
+ if(q.tool==='admin'&&S.boot.user.role==='ADMIN')S.view='admin';
+ if(['office','coverage','gis'].includes(q.tool)){
+   renderBusy('در حال دریافت معلومات…');
+   S.boot.dashboard=await call('unifiedCenterDashboardFull');
+   S.boot.map=S.boot.dashboard.map||S.boot.map
+ }
+ render();
+ if(q.staffForm)return MZSTAFF.open('entry',q.staffForm);
+ if(q.tool==='scan')return openQrScanner();
+ if(q.tool==='daily')return MZSTAFF.open(['print','entry','follow','settings'][q.index]);
+ if(q.tool==='evaluation')return [evalRequest,()=>loadRecords('receipts'),departmentDirectory,openPrintableFormWizard,municipalSummary,()=>loadRecords('findings'),evaluationSettings,departmentDirectory][q.index]()
+}
+</script>
+<script>
+// Word reads UTF-8 HTML. Copy the existing official form, including both QR matrices.
+function unityWord(form,serial){
+ const copy=form.cloneNode(true),original=form.querySelectorAll('canvas');
+ copy.querySelectorAll('canvas').forEach((c,i)=>{
+   const img=document.createElement('img');img.src=original[i].toDataURL('image/png');
+   img.width=c.width;img.height=c.height;c.replaceWith(img);
+ });
+ copy.querySelectorAll('script,button').forEach(n=>n.remove());
+ const styles=Array.from(document.querySelectorAll('style')).map(s=>s.outerHTML).join('');
+ const html='<html dir="rtl"><head><meta charset="utf-8">'+styles+'<style>#mz-staff-print{display:block!important}body{background:white;color:black}</style></head><body data-mz-staff-print="1">'+copy.outerHTML+'</body></html>';
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob(['\ufeff',html],{type:'application/msword'}));
+ a.download=String(serial).replace(/[^\w-]/g,'_')+'.doc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+</script>

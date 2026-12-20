@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f8;color:#18242e;
+font-family:"B Zar",Tahoma,Arial,sans-serif}
+main{max-width:1300px;margin:auto;padding:20px}
+header{background:#123d39;color:white;padding:24px;
+border-radius:12px}
+h1{font-size:25px;margin:0 0 8px}
+h2{font-size:19px}
+.grid{display:grid;grid-template-columns:
+repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.card,section{background:white;border:1px solid #dce3e8;
+border-radius:10px;padding:18px;margin-top:14px}
+.value{font-size:28px;font-weight:bold;color:#12695c}
+.note{background:#fff5da;padding:12px;
+border-radius:8px;margin:15px 0}
+.tablewrap{overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{padding:12px;border-bottom:1px solid #e4e9ec;
+text-align:right}
+th{background:#edf3f2}
+input{width:100%;padding:10px;margin:5px 0;
+border:1px solid #bdc9ce;border-radius:6px}
+button{background:#12695c;color:white;border:0;
+padding:12px 20px;border-radius:7px;cursor:pointer}
+#error{color:#a32222}
+@media print{
+body{background:white}
+button,input{display:none}
+section,.card{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>مرکز معلومات نفوس و تحلیل شهری</h1>
+<div>شاروالی شهر مزارشریف | آمریت نظارت و ارزیابی</div>
+</header>
+
+<div class="note">
+ارقام ابتدایی و تخمینی بوده و تا تأیید منابع رسمی،
+به‌عنوان احصائیه قطعی استفاده نگردد.
+</div>
+
+<div id="error" role="alert"></div>
+
+<div class="grid">
+<div class="card">نفوس تخمینی
+<div class="value">568,013</div></div>
+<div class="card">تعداد نواحی
+<div class="value">12</div></div>
+<div class="card">مساحت تخمینی
+<div class="value">83 km²</div></div>
+<div class="card">تراکم تخمینی نفوس
+<div class="value">6,844</div></div>
+</div>
+
+<section>
+<h2>معلومات نفوس به تفکیک منابع</h2>
+<div class="tablewrap">
+<table>
+<thead><tr>
+<th>سال</th><th>نفوس</th>
+<th>محدوده</th><th>وضعیت</th>
+</tr></thead>
+<tbody id="baseline"></tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>معلومات دوازده ناحیه</h2>
+<div class="tablewrap">
+<table>
+<thead><tr>
+<th>ناحیه</th><th>نفوس</th>
+<th>مساحت</th><th>خانواده‌ها</th>
+<th>وضعیت معلومات</th>
+</tr></thead>
+<tbody id="districts"></tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>پیش‌بینی نفوس</h2>
+<p>محاسبات فرضی برای پلان‌گذاری، نه پیش‌بینی رسمی.</p>
+<div class="grid">
+<label>نفوس مبنا
+<input id="population" type="number" value="568013"></label>
+<label>رشد فرضی سالانه (%)
+<input id="growth" type="number" value="2" step="0.1"></label>
+<label>تعداد سال
+<input id="years" type="number" value="10" min="1" max="30"></label>
+</div>
+<button id="forecastButton">محاسبه پیش‌بینی</button>
+<table><tbody id="forecast"></tbody></table>
+</section>
+
+<section>
+<h2>شاخص‌های فرضی خدمات شهری</h2>
+<div class="grid">
+<label>مساحت کیلومتر مربع
+<input id="area" type="number" value="83"></label>
+<label>بودجه انکشافی (افغانی)
+<input id="budget" type="number" value="100000000"></label>
+<label>زباله روزانه هر نفر (کیلوگرام)
+<input id="waste" type="number" value="0.5" step="0.1"></label>
+<label>ساحه سبز هر نفر (متر مربع)
+<input id="green" type="number" value="5"></label>
+</div>
+<button id="serviceButton">محاسبه شاخص‌ها</button>
+<div id="services" class="grid"></div>
+</section>
+</main>
+
+<script>
+const byId=id=>document.getElementById(id);
+const fmt=n=>Number(n).toLocaleString('en-US',{
+ maximumFractionDigits:2
+});
+
+function fail(e){
+ byId('error').textContent=e.message||String(e);
+}
+
+function row(parent,values){
+ const tr=document.createElement('tr');
+ values.forEach(v=>{
+  const td=document.createElement('td');
+  td.textContent=v;
+  tr.appendChild(td);
+ });
+ parent.appendChild(tr);
+}
+
+function load(data){
+ const b=byId('baseline');
+ const d=byId('districts');
+ b.replaceChildren();
+ d.replaceChildren();
+
+ const labels={
+  municipal:'محدوده اداری',
+  'city proper':'محدوده شهر',
+  'urban area':'ساحه شهری',
+  agglomeration:'ساحه شهری گسترده',
+  historical:'احصائیه تاریخی'
+ };
+
+ data.baseline.forEach(x=>row(b,[
+  x.year,fmt(x.population),
+  labels[x.coverage]||x.coverage,
+  'نیازمند تأیید'
+ ]));
+
+ data.districts.forEach(x=>row(d,[
+  'ناحیه '+x.number,
+  '—','—','—','معلومات موجود نیست'
+ ]));
+}
+
+byId('forecastButton').onclick=function(){
+ byId('error').textContent='';
+ google.script.run
+ .withFailureHandler(fail)
+ .withSuccessHandler(data=>{
+  const t=byId('forecast');
+  t.replaceChildren();
+  row(t,['سال بعد از مبنا','نفوس تخمینی']);
+  data.forEach(x=>row(t,[
+   x.yearOffset,fmt(x.population)
+  ]));
+ })
+ .mzDemographicForecast({
+  population:Number(byId('population').value),
+  growth:Number(byId('growth').value),
+  years:Number(byId('years').value)
+ });
+};
+
+byId('serviceButton').onclick=function(){
+ byId('error').textContent='';
+ google.script.run
+ .withFailureHandler(fail)
+ .withSuccessHandler(data=>{
+  const s=byId('services');
+  s.replaceChildren();
+
+  [
+   ['تراکم نفوس',data.density],
+   ['بودجه سرانه',data.budgetPerPerson],
+   ['زباله روزانه (تن)',data.wasteTonnesDay],
+   ['ساحه سبز (هکتار)',data.greenHectares]
+  ].forEach(x=>{
+   const c=document.createElement('div');
+   c.className='card';
+   c.textContent=x[0]+': '+fmt(x[1]);
+   s.appendChild(c);
+  });
+ })
+ .mzDemographicServiceIndicators({
+  population:Number(byId('population').value),
+  areaKm2:Number(byId('area').value),
+  budget:Number(byId('budget').value),
+  wasteKgPerson:Number(byId('waste').value),
+  greenM2Person:Number(byId('green').value)
+ });
+};
+
+google.script.run
+.withFailureHandler(fail)
+.withSuccessHandler(load)
+.mzDemographicDashboard();
+</script>
+</body>
+</html>

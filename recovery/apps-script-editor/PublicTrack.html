@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پیگیری بازدید — شاروالی مزارشریف</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: 'B Zar', Bzar, Tahoma, Arial, sans-serif;
+  background: linear-gradient(135deg, #0b394a 0%, #164f64 100%);
+  color: #fff; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+}
+.card {
+  background: #fff; color: #111; border-radius: 18px; padding: 32px 28px;
+  max-width: 480px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.3);
+}
+.header { text-align: center; border-bottom: 2px solid #0b394a; padding-bottom: 18px; margin-bottom: 20px; }
+.header h1 { font-size: 16pt; margin: 0 0 4px; color: #0b394a; }
+.header h2 { font-size: 11pt; margin: 0; color: #666; font-weight: normal; }
+.status {
+  display: inline-block; padding: 6px 14px; border-radius: 100px;
+  background: #e6f4ec; color: #155542; font-size: 10pt; font-weight: bold; margin-bottom: 16px;
+}
+.status.pending { background: #fff4d8; color: #69410e; }
+.row { display: grid; grid-template-columns: 100px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eee; }
+.row:last-child { border: 0; }
+.row strong { color: #666; font-size: 10pt; font-weight: normal; }
+.row span { color: #111; font-size: 11pt; }
+.row span[dir=ltr] { font-family: 'Courier New', monospace; direction: ltr; text-align: left; }
+.error { padding: 32px; text-align: center; color: #a12e34; font-size: 12pt; }
+.note {
+  background: #f5f7f9; border-radius: 10px; padding: 12px; margin-top: 20px;
+  font-size: 9pt; color: #666; line-height: 1.6;
+}
+.loading { text-align: center; padding: 40px; color: #666; font-size: 12pt; }
+</style>
+</head>
+<body>
+
+<div class="card" id="content"><div class="loading">در حال بررسی توکن…</div></div>
+
+<script>
+'use strict';
+const params = new URLSearchParams(location.search);
+const id = params.get('track') || '';
+const token = params.get('t') || '';
+const content = document.getElementById('content');
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+if (!id || !token) {
+  content.innerHTML = '<div class="error">این لینک معتبر نیست. لطفاً QR را دوباره اسکن کنید.</div>';
+} else {
+  google.script.run
+    .withSuccessHandler(function (result) {
+      if (!result.ok || result.data.error) {
+        content.innerHTML = '<div class="error">' +
+          esc((result.data && result.data.error) || result.message || 'توکن نامعتبر') +
+          '</div>';
+        return;
+      }
+      const data = result.data;
+      content.innerHTML =
+        '<div class="header">' +
+          '<h1>شاروالی شهر مزارشریف</h1>' +
+          '<h2>آمریت نظارت و ارزیابی</h2>' +
+        '</div>' +
+        '<div class="status ' + (data.status === 'تأییدشده' ? '' : 'pending') + '">' + esc(data.status) + '</div>' +
+        '<div class="row"><strong>شماره بازدید</strong><span dir="ltr">' + esc(data.id) + '</span></div>' +
+        '<div class="row"><strong>تاریخ</strong><span dir="ltr">' + esc(data.date) + '</span></div>' +
+        '<div class="row"><strong>مرجع تحت نظارت</strong><span>' + esc(data.unit || '—') + '</span></div>' +
+        '<div class="row"><strong>موضوع</strong><span>' + esc(data.subject) + '</span></div>' +
+        '<div class="note">' +
+          'این رسید فقط تأیید بازدید تیم نظارت و ارزیابی است و به معنی تأیید انطباق فنی یا پاکی حقوقی نمی‌باشد. ' +
+          'برای اطلاعات بیشتر، با دفتر نظارت و ارزیابی شاروالی تماس بگیرید.' +
+        '</div>';
+    })
+    .withFailureHandler(function (err) {
+      content.innerHTML = '<div class="error">خطا: ' + esc(err.message || String(err)) + '</div>';
+    })
+    .rpc({ action: 'trackvisit', token: id + ':' + token });
+}
+</script>
+</body>
+</html>

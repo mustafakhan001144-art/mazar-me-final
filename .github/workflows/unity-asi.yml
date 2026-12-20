@@ -1,0 +1,50 @@
+name: UNITY ASI acceptance
+on:
+  push:
+    branches: ['integration/unity-asi-final-*']
+  pull_request:
+    paths: ['recovery/apps-script-editor/**', 'unity/**', '.github/workflows/unity-asi.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          node --test tests/*.mjs
+          python unity/build.py
+      - shell: pwsh
+        run: |
+          Expand-Archive ../UNITY-ASI-FINAL-IMPLEMENTED.zip ../candidate
+          Get-ChildItem ../candidate -Filter *.ps1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw "Invalid PowerShell syntax: $($_.Name): $errors" }
+          }
+          & ../candidate/Test.ps1
+      - name: Checksum verified release package
+        run: |
+          mkdir -p "$RUNNER_TEMP/unity-release"
+          cp ../UNITY-ASI-FINAL-IMPLEMENTED.zip "$RUNNER_TEMP/unity-release/"
+          cd "$RUNNER_TEMP/unity-release"
+          sha256sum UNITY-ASI-FINAL-IMPLEMENTED.zip > UNITY-ASI-FINAL-IMPLEMENTED.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNITY-ASI-FINAL-IMPLEMENTED-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/unity-release/UNITY-ASI-FINAL-IMPLEMENTED.zip
+            ${{ runner.temp }}/unity-release/UNITY-ASI-FINAL-IMPLEMENTED.sha256
+          if-no-files-found: error
