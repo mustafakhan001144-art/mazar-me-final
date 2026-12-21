@@ -18,7 +18,7 @@ export function runtime(){
    computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],
    computeHmacSha256Signature:(s,k)=>[...createHmac('sha256',k).update(s).digest()]},
   ScriptApp:{getService:()=>({getUrl:()=>'https://script.google.com/macros/s/isolated/exec'})},
-  HtmlService:{createHtmlOutputFromFile:name=>output(read(name+'.html')),createHtmlOutput:output},
+  HtmlService:{createHtmlOutputFromFile:name=>output(read(name+'.html')),createTemplateFromFile:name=>({getRawContent:()=>read(name+'.html')}),createHtmlOutput:output},
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})}});
  vm.runInContext(source+'\nthis.columns=COLUMNS_;this.version=VERSION_;this.registry=REG_;this.auditFields=UN_AUDIT_;',c);
  const user={id:'A',role:'admin',name:'Manager',active:'yes',email:'a@example.invalid'};
