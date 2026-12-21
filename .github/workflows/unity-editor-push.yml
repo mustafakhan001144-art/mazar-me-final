@@ -26,13 +26,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Confirm exact source already tested in release run 50738438066
+      - name: Test unchanged merged source with one runtime compatibility correction
         run: |
           set -euo pipefail
-          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests
+          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests ':!recovery/apps-script-editor/UnityIntelligence.js'
+          python - <<'PY'
+          import subprocess, pathlib, os
+          path = 'recovery/apps-script-editor/UnityIntelligence.js'
+          old = subprocess.check_output(['git','show',os.environ['PIN']+':'+path]).decode()
+          before = '   (g[kind] ||= []).push(r);'
+          after = '   if (!g[kind]) g[kind] = [];\n   g[kind].push(r);'
+          assert old.count(before) == 1
+          assert pathlib.Path(path).read_text() == old.replace(before, after)
+          PY
+          node --test tests/*.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
           python unity/build.py
           unzip -q ../UNITY-ASI-FINAL-IMPLEMENTED.zip -d "$RUNNER_TEMP/unity-candidate"
-          pwsh -NoProfile -File "$RUNNER_TEMP/unity-candidate/Test.ps1" -IntegrityOnly
+          pwsh -NoProfile -File "$RUNNER_TEMP/unity-candidate/Test.ps1"
       - name: Install authenticated CLASP client
         run: npm install -g @google/clasp@3.4.1
       - name: Guarded editor push and readback, no deployment
