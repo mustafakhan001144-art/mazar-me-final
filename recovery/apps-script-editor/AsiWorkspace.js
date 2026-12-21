@@ -4,10 +4,14 @@ function asiFile_(name) {
 }
 function asiShell_(adapter) {
   const url = ScriptApp.getService().getUrl() || '';
-  const content = asiFile_('AsiShell')
+  // HtmlOutput normalizes HTML and may remove insertion comments before assembly.
+  const raw = name => HtmlService.createTemplateFromFile(name).getRawContent();
+  const shell = raw('AsiShell');
+  if (!shell.includes('<!--ASI_STYLE-->') || !shell.includes('<!--ASI_APP-->')) throw Error('ASI shell insertion points missing.');
+  const content = shell
     .replace('__UNITY_ROUTE_BASE__',()=>/^https:\/\/script\.google\.com\/[\w./-]+$/.test(url)?url:'')
-    .replace('<!--ASI_STYLE-->',()=>asiFile_('AsiFont')+asiFile_('AsiDesign')+(adapter||''))
-    .replace('<!--ASI_APP-->',()=>['AsiRouter','Asifa','Asips','Asien'].map(asiFile_).join('\n')+'<script>ASI.start()</script>');
+    .replace('<!--ASI_STYLE-->',()=>raw('AsiFont')+raw('AsiDesign')+(adapter||''))
+    .replace('<!--ASI_APP-->',()=>['AsiRouter','Asifa','Asips','Asien'].map(raw).join('\n')+'<script>ASI.start()</script>');
   return HtmlService.createHtmlOutput(content).setTitle('MAZAR ASI UNITY')
     .addMetaTag('viewport','width=device-width, initial-scale=1');
 }
