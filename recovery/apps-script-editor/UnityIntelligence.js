@@ -13,7 +13,8 @@ function unityPortfolio_(ctx,only) {
    const ref=unKey_(kind,r.id);
    unCheck_(!parents.has(ref),'SCHEMA');
    parents.set(ref,id);
-   (g[kind] ||= []).push(r);
+   if (!g[kind]) g[kind] = [];
+   g[kind].push(r);
  };
  for(const p of ctx.db.projects.filter(p=>unCan_(ctx,ctx.user,'projects',p)&&(only||p.state!=='draft'))){
    if(only&&p.id!==only)continue;
