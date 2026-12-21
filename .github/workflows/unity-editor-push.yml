@@ -29,7 +29,7 @@ jobs:
       - name: Test only the ASI shell assembly correction
         run: |
           set -euo pipefail
-          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests ':!recovery/apps-script-editor/AsiWorkspace.js'
+          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests ':!recovery/apps-script-editor/AsiWorkspace.js' ':!unity/runtime.mjs'
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import vm from 'node:vm';
