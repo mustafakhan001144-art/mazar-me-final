@@ -1,4 +1,4 @@
-name: UNITY verified editor push (not production deployment)
+name: UNITY guarded startup correction (editor preview)
 on:
   push:
     branches: ['release/unity-editor-push-20261221']
@@ -14,7 +14,7 @@ jobs:
     env:
       SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
       DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
-      PIN: 655e3d759d1d725dc04b178f5c0a4de758b401b4
+      PIN: 5b4a34ba1803e8ea9dc44284602d9157aa5023eb
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,19 +26,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test unchanged merged source with one runtime compatibility correction
+      - name: Test only the ASI shell assembly correction
         run: |
           set -euo pipefail
-          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests ':!recovery/apps-script-editor/UnityIntelligence.js'
-          python - <<'PY'
-          import subprocess, pathlib, os
-          path = 'recovery/apps-script-editor/UnityIntelligence.js'
-          old = subprocess.check_output(['git','show',os.environ['PIN']+':'+path]).decode()
-          before = '   (g[kind] ||= []).push(r);'
-          after = '   if (!g[kind]) g[kind] = [];\n   g[kind].push(r);'
-          assert old.count(before) == 1
-          assert pathlib.Path(path).read_text() == old.replace(before, after)
-          PY
+          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests ':!recovery/apps-script-editor/AsiWorkspace.js'
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import vm from 'node:vm';
+          import assert from 'node:assert/strict';
+          const dir='recovery/apps-script-editor/';
+          const read=n=>fs.readFileSync(dir+n+'.html','utf8');
+          const output=html=>({getContent:()=>html.replace(/<!--[\s\S]*?-->/g,''),setTitle(){return this},addMetaTag(){return this}});
+          const c=vm.createContext({
+            HtmlService:{createHtmlOutputFromFile:n=>output(read(n)),createTemplateFromFile:n=>({getRawContent:()=>read(n)}),createHtmlOutput:output},
+            ScriptApp:{getService:()=>({getUrl:()=>'https://script.google.com/macros/s/test/exec'})}
+          });
+          vm.runInContext(fs.readFileSync(dir+'AsiWorkspace.js','utf8'),c);
+          const assembled=c.asiShell_('<script>window.adapterLoaded=true</script>').getContent();
+          for(const marker of ['const ASI=window.ASI','ASI.start()','window.adapterLoaded=true','const languageData','id="workspace"']) assert.ok(assembled.includes(marker),marker);
+          for(const [,script] of assembled.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)) new vm.Script(script);
+          assert.ok(assembled.indexOf('const ASI=window.ASI')<assembled.indexOf('ASI.start()'));
+          assert.ok(!assembled.includes('<!--ASI_APP-->'));
+          console.log('PASS: raw shell survives HTML comment stripping and includes valid startup scripts');
+          JS
           node --test tests/*.mjs
           python -m pip install playwright
           python -m playwright install --with-deps chromium
@@ -72,18 +82,16 @@ jobs:
           live="$(live_version)"
           [[ "$live" =~ ^[1-9][0-9]*$ ]]
           echo "Observed production version: $live"
-          [[ "$live" == 127 ]] || { echo 'Production pin changed; stop.'; exit 1; }
-          node "$pkg/unity/inventory.mjs" "$work/editor" known
-          if node "$pkg/unity/inventory.mjs" "$work/editor" candidate 2>/dev/null; then
-            echo 'Editor already matches merged candidate. No write required.'
-            exit 0
-          fi
-          # V132 was independently created and read back by checkpoint run 50738730621.
-          # The editor push does not touch the historical deployed V127 source.
-          make_pull backup --versionNumber 132
-          node "$pkg/unity/inventory.mjs" "$work/backup" known
-          node "$pkg/unity/inventory.mjs" "$work/editor" unchanged "$work/backup"
-          echo 'Editor still matches the verified V132 source checkpoint.'
+          [[ "$live" == 134 ]] || { echo 'Production pin changed; stop.'; exit 1; }
+          # V133 and production V134 must match the previously verified release branch.
+          make_pull previous --versionNumber 133
+          make_pull deployed --versionNumber 134
+          mkdir "$work/expected"
+          git archive "$PIN" recovery/apps-script-editor | tar -x -C "$work/expected"
+          node "$pkg/unity/inventory.mjs" "$work/previous" unchanged "$work/expected/recovery/apps-script-editor"
+          node "$pkg/unity/inventory.mjs" "$work/deployed" unchanged "$work/previous"
+          node "$pkg/unity/inventory.mjs" "$work/editor" unchanged "$work/previous"
+          echo 'V134, V133, and editor match the tested original release. No data or permission changes.'
           mkdir "$work/candidate"
           cp "$work/editor/.clasp.json" "$work/candidate/"
           cp -a "$pkg/recovery/apps-script-editor/." "$work/candidate/"
@@ -95,6 +103,6 @@ jobs:
           make_pull readback
           node "$pkg/unity/inventory.mjs" "$work/readback" candidate
           [[ "$(live_version)" == "$live" ]]
-          (cd "$work/candidate" && clasp create-version "UNITY PR52 editor candidate $GITHUB_RUN_ID")
+          (cd "$work/candidate" && clasp create-version "UNITY ASI startup correction $GITHUB_RUN_ID")
           [[ "$(live_version)" == "$live" ]]
           echo 'Editor push verified. Existing production deployment unchanged.'
