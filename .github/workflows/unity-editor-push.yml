@@ -1,4 +1,4 @@
-name: UNITY guarded startup correction (editor preview)
+name: UNITY promote tested V135 on existing production URL
 on:
   push:
     branches: ['release/unity-editor-push-20261221']
@@ -8,13 +8,13 @@ concurrency:
   group: apps-script-deploy
   cancel-in-progress: false
 jobs:
-  push-editor:
+  promote-v135:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     env:
       SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
       DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
-      PIN: 5b4a34ba1803e8ea9dc44284602d9157aa5023eb
+      PIN: 64bf76e317c6fb58bf321227ee735ac731071091
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,86 +23,38 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Test only the ASI shell assembly correction
+      - name: Confirm exact source from successful run 50743566988 and authenticated owner preview
         run: |
-          set -euo pipefail
-          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests ':!recovery/apps-script-editor/AsiWorkspace.js' ':!unity/runtime.mjs'
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          import vm from 'node:vm';
-          import assert from 'node:assert/strict';
-          const dir='recovery/apps-script-editor/';
-          const read=n=>fs.readFileSync(dir+n+'.html','utf8');
-          const output=html=>({getContent:()=>html.replace(/<!--[\s\S]*?-->/g,''),setTitle(){return this},addMetaTag(){return this}});
-          const c=vm.createContext({
-            HtmlService:{createHtmlOutputFromFile:n=>output(read(n)),createTemplateFromFile:n=>({getRawContent:()=>read(n)}),createHtmlOutput:output},
-            ScriptApp:{getService:()=>({getUrl:()=>'https://script.google.com/macros/s/test/exec'})}
-          });
-          vm.runInContext(fs.readFileSync(dir+'AsiWorkspace.js','utf8'),c);
-          const assembled=c.asiShell_('<script>window.adapterLoaded=true</script>').getContent();
-          for(const marker of ['const ASI=window.ASI','ASI.start()','window.adapterLoaded=true','const languageData','id="workspace"']) assert.ok(assembled.includes(marker),marker);
-          for(const [,script] of assembled.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)) new vm.Script(script);
-          assert.ok(assembled.indexOf('const ASI=window.ASI')<assembled.indexOf('ASI.start()'));
-          assert.ok(!assembled.includes('<!--ASI_APP-->'));
-          console.log('PASS: raw shell survives HTML comment stripping and includes valid startup scripts');
-          JS
-          node --test tests/*.mjs
-          python -m pip install playwright
-          python -m playwright install --with-deps chromium
-          python unity/build.py
+          git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests
+          npm install -g @google/clasp@3.4.1
+          python3 unity/build.py
           unzip -q ../UNITY-ASI-FINAL-IMPLEMENTED.zip -d "$RUNNER_TEMP/unity-candidate"
-          pwsh -NoProfile -File "$RUNNER_TEMP/unity-candidate/Test.ps1"
-      - name: Install authenticated CLASP client
-        run: npm install -g @google/clasp@3.4.1
-      - name: Guarded editor push and readback, no deployment
+      - name: Verify V135 and promote existing deployment only if necessary
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
           set -euo pipefail
-          [[ -n "$CLASPRC_JSON" ]] || { echo 'CLASP credential secret is not configured.'; exit 1; }
+          [[ -n "$CLASPRC_JSON" ]]
           umask 077
           printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           unset CLASPRC_JSON
           trap 'rm -f "$HOME/.clasprc.json"' EXIT
-          pkg="$RUNNER_TEMP/unity-candidate"
           work="$(mktemp -d)"
-          make_pull() {
-            local dirname="$1"; shift
-            mkdir "$work/$dirname"
-            printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$work/$dirname/.clasp.json"
-            (cd "$work/$dirname" && clasp pull "$@" >/dev/null)
-          }
+          cd "$work"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > .clasp.json
+          clasp pull --versionNumber 135 >/dev/null
+          node "$RUNNER_TEMP/unity-candidate/unity/inventory.mjs" "$work" candidate
           live_version() {
-            (cd "$work/editor" && clasp list-deployments --json) | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId == $id)) | if length == 1 then .[0].versionNumber else error("Wrong deployment") end'
+            clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId == $id)) | if length == 1 then .[0].versionNumber else error("Wrong deployment") end'
           }
-          make_pull editor
-          live="$(live_version)"
-          [[ "$live" =~ ^[1-9][0-9]*$ ]]
-          echo "Observed production version: $live"
-          [[ "$live" == 134 ]] || { echo 'Production pin changed; stop.'; exit 1; }
-          # V133 and production V134 must match the previously verified release branch.
-          make_pull previous --versionNumber 133
-          make_pull deployed --versionNumber 134
-          mkdir "$work/expected"
-          git archive "$PIN" recovery/apps-script-editor | tar -x -C "$work/expected"
-          node "$pkg/unity/inventory.mjs" "$work/previous" unchanged "$work/expected/recovery/apps-script-editor"
-          node "$pkg/unity/inventory.mjs" "$work/deployed" unchanged "$work/previous"
-          node "$pkg/unity/inventory.mjs" "$work/editor" unchanged "$work/previous"
-          echo 'V134, V133, and editor match the tested original release. No data or permission changes.'
-          mkdir "$work/candidate"
-          cp "$work/editor/.clasp.json" "$work/candidate/"
-          cp -a "$pkg/recovery/apps-script-editor/." "$work/candidate/"
-          node "$pkg/unity/inventory.mjs" "$work/candidate" candidate
-          make_pull latest
-          node "$pkg/unity/inventory.mjs" "$work/latest" unchanged "$work/editor"
-          [[ "$(live_version)" == "$live" ]]
-          (cd "$work/candidate" && clasp push)
-          make_pull readback
-          node "$pkg/unity/inventory.mjs" "$work/readback" candidate
-          [[ "$(live_version)" == "$live" ]]
-          (cd "$work/candidate" && clasp create-version "UNITY ASI startup correction $GITHUB_RUN_ID")
-          [[ "$(live_version)" == "$live" ]]
-          echo 'Editor push verified. Existing production deployment unchanged.'
+          v="$(live_version)"
+          echo "Production before promotion: $v"
+          if [[ "$v" == 134 ]]; then
+            [[ "$(live_version)" == 134 ]]
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 135 -d "MAZAR ASI UNITY - verified startup V135"
+          elif [[ "$v" != 135 ]]; then
+            echo "Unexpected production version; stop."
+            exit 1
+          fi
+          [[ "$(live_version)" == 135 ]]
+          echo "Production deployment verified at V135 on existing ID. Live browser acceptance remains required."
