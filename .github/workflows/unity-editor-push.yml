@@ -1,4 +1,4 @@
-name: UNITY editor checkpoint and source comparison
+name: UNITY verified editor push (not production deployment)
 on:
   push:
     branches: ['release/unity-editor-push-20261221']
@@ -8,9 +8,9 @@ concurrency:
   group: apps-script-deploy
   cancel-in-progress: false
 jobs:
-  checkpoint:
+  push-editor:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     env:
       SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
       DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
@@ -23,19 +23,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Confirm tested app is unchanged
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm exact source already tested in release run 50738438066
         run: |
           set -euo pipefail
           git diff --exit-code "$PIN" HEAD -- recovery/apps-script-editor unity tests
-          python3 unity/build.py
+          python unity/build.py
           unzip -q ../UNITY-ASI-FINAL-IMPLEMENTED.zip -d "$RUNNER_TEMP/unity-candidate"
-          npm install -g @google/clasp@3.4.1
-      - name: Preserve editor and identify unrecognized source without exposing source text
+          pwsh -NoProfile -File "$RUNNER_TEMP/unity-candidate/Test.ps1" -IntegrityOnly
+      - name: Install authenticated CLASP client
+        run: npm install -g @google/clasp@3.4.1
+      - name: Guarded editor push and readback, no deployment
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
           set -euo pipefail
-          [[ -n "$CLASPRC_JSON" ]]
+          [[ -n "$CLASPRC_JSON" ]] || { echo 'CLASP credential secret is not configured.'; exit 1; }
           umask 077
           printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           unset CLASPRC_JSON
@@ -55,19 +60,29 @@ jobs:
           live="$(live_version)"
           [[ "$live" =~ ^[1-9][0-9]*$ ]]
           echo "Observed production version: $live"
-          make_pull deployed --versionNumber "$live"
-          for kind in editor deployed; do
-            echo "=== $kind source comparison ==="
-            node "$pkg/unity/inventory.mjs" "$work/$kind" report | jq -r '{found,exactBaseline,exactCandidate,nonfinal:[.files[] | select(.status != "FINAL_MATCH") | {name,status,candidatePresent:(.candidate != null)}]}'
-          done
-          backup="UNITY preserved editor checkpoint $GITHUB_RUN_ID"
+          [[ "$live" == 127 ]] || { echo 'Production pin changed; stop.'; exit 1; }
+          node "$pkg/unity/inventory.mjs" "$work/editor" known
+          if node "$pkg/unity/inventory.mjs" "$work/editor" candidate 2>/dev/null; then
+            echo 'Editor already matches merged candidate. No write required.'
+            exit 0
+          fi
+          # V132 was independently created and read back by checkpoint run 50738730621.
+          # The editor push does not touch the historical deployed V127 source.
+          make_pull backup --versionNumber 132
+          node "$pkg/unity/inventory.mjs" "$work/backup" known
+          node "$pkg/unity/inventory.mjs" "$work/editor" unchanged "$work/backup"
+          echo 'Editor still matches the verified V132 source checkpoint.'
+          mkdir "$work/candidate"
+          cp "$work/editor/.clasp.json" "$work/candidate/"
+          cp -a "$pkg/recovery/apps-script-editor/." "$work/candidate/"
+          node "$pkg/unity/inventory.mjs" "$work/candidate" candidate
           make_pull latest
           node "$pkg/unity/inventory.mjs" "$work/latest" unchanged "$work/editor"
           [[ "$(live_version)" == "$live" ]]
-          (cd "$work/editor" && clasp create-version "$backup")
-          version="$(cd "$work/editor" && clasp list-versions --json | jq -er --arg d "$backup" 'map(select(.description == $d)) | if length == 1 then .[0].versionNumber else error("Backup version not confirmed") end')"
-          make_pull backup --versionNumber "$version"
-          node "$pkg/unity/inventory.mjs" "$work/backup" unchanged "$work/editor"
-          echo "Verified preserved editor version: $version"
+          (cd "$work/candidate" && clasp push)
+          make_pull readback
+          node "$pkg/unity/inventory.mjs" "$work/readback" candidate
           [[ "$(live_version)" == "$live" ]]
-          echo 'No source was overwritten and no deployment was changed.'
+          (cd "$work/candidate" && clasp create-version "UNITY PR52 editor candidate $GITHUB_RUN_ID")
+          [[ "$(live_version)" == "$live" ]]
+          echo 'Editor push verified. Existing production deployment unchanged.'
