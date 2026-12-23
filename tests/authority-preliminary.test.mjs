@@ -80,3 +80,7 @@ test('staff quick action appends history without editing status; rejects altered
  assert.equal(env.workflowHubPreliminaryAction(data).replayed,true);assert.throws(()=>env.workflowHubPreliminaryAction({...data,note:'changed'}),/conflict/);
  assert.equal(env.workflowHubPreliminaryHistory('I').length,1);
 });
+test('deadline classification rejects missing and impossible dates, respects three/one/day/late',()=>{
+ const {env}=runtime();const today='2027-01-02';
+ for(const [date,expected] of [['','verify'],['2027-02-30','verify'],['2027-01-05','three'],['2027-01-03','one'],[today,'today'],['2027-01-01','overdue'],['2027-01-06','later']])assert.equal(env.workflowHubDeadlineAlert_(date,today),expected);
+});
