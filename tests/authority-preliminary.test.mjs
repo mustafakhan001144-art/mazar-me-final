@@ -66,3 +66,17 @@ test('concrete task preserves provisional date and uses the inspection link',()=
  assert.equal(env.workflowHubRegisterConcreteFollowup().replayed,true);
  assert.equal(committed,1);
 });
+test('staff quick action appends history without editing status; rejects altered replay',()=>{
+ const {env}=runtime('expert');let writes=[];
+ const item={Instruction_ID:'I',Authority_ID:'P',Responsible_Unit:'U1',Status:'نیازمند تثبیت',_row:2};
+ const parent={Authority_ID:'P',Source_Type:'followup',Responsible_Unit:'U1'};
+ let audit=[];
+ env.workflowHubFind_=(_b,name,_col,id)=>name==='Authority_Instructions'?item:name==='Authority_Register'?parent:audit.find(r=>r.Audit_ID===id);
+ env.workflowHubRows_=(_b,name)=>name==='System_Audit_Log'?audit:[];
+ env.Sheets.Spreadsheets.batchUpdate=({requests})=>{writes.push(...requests);audit.push(...requests.filter(r=>r.name==='System_Audit_Log').flatMap(r=>r.rows));};
+ const data={instructionId:'I',requestId:'request-123',type:'در حال پیگیری',note:'note'};
+ assert.equal(env.workflowHubPreliminaryAction(data).ok,true);
+ assert.equal(writes.length,1);assert.equal(writes[0].name,'System_Audit_Log');assert.equal(item.Status,'نیازمند تثبیت');
+ assert.equal(env.workflowHubPreliminaryAction(data).replayed,true);assert.throws(()=>env.workflowHubPreliminaryAction({...data,note:'changed'}),/conflict/);
+ assert.equal(env.workflowHubPreliminaryHistory('I').length,1);
+});
