@@ -65,10 +65,19 @@
   async function filePayload(input){const files=[...input.files];if(!files.length)return [];if(files.length>2||files.some(f=>f.size>3*1024*1024))throw Error('حداکثر دو فایل، هر یک تا ۳ مگابایت، مجاز است.');return Promise.all(files.map(async f=>({name:f.name,base64:await toBase64(f)})));}
   function authorityView(){const rows=state.boot.authorities||[];const root=e('main',{},e('div',{class:'toolbar'},e('div',{class:'page-title'},e('h2',{text:'ثبت یکپارچۀ فرمان، سفارش و فیصله'}),e('p',{text:'هر مرجع اصلی یک‌بار ثبت می‌شود؛ برای هر فقره، هدایت و وظیفۀ تعقیب موجود سیستم ساخته می‌شود.'})),state.boot.user.manager?btn('ثبت مرجع جدید',openAuthorityWizard,'primary'):notice('ثبت مرجع رسمی و تأیید ختم به آمر سیستم محدود است.','warn')));
     const cards=Object.entries(state.boot.types||{}).map(([id,t])=>e('article',{class:'card'},e('h3',{text:t.label}),e('p',{text:'کد کوتاه ' + t.prefix + ' و فقره‌های قابل پیگیری زیر یک مرجع.'})));
-    root.append(e('section',{class:'grid cards'},cards));
+    root.append(e('section',{class:'grid cards'},cards));const overview=e('section',{class:'panel'});root.append(overview);loadPreliminaryOverview(overview);
     if(state.boot.user.manager) root.append(btn('ورود ابتدایی مکاتیب',openPreliminaryImport,'secondary'),btn('ثبت پیگیری آزمایش کانکریت',async()=>{if(!confirm('ثبت وظیفه پیگیری بازدید INS-1405-0003؟'))return;try{const r=await call('workflowHubRegisterConcreteFollowup');toast('وظیفه ثبت شده: '+r.id);}catch(err){toast(err.message,'error');}},'secondary'));
     if(!rows.length){const empty=e('section',{class:'panel'});empty.append(e('div',{class:'empty',text:'هنوز مرجع تکمیلی ثبت نشده است.'}));root.append(empty);return root;}
     const table=e('table',{class:'data-table'},e('thead',{},e('tr',{},['کد','نوع','شماره رسمی','موضوع','مسئول','وضعیت',''].map(x=>e('th',{text:x})))),e('tbody',{},rows.map(row=>e('tr',{},e('td',{},serial(row.Authority_ID)),e('td',{text:(state.boot.types[row.Source_Type]||{}).label||row.Source_Type}),e('td',{text:row.Official_Number}),e('td',{},e('button',{class:'textbtn',text:row.Subject,onclick:()=>showAuthority(row.Authority_ID)})),e('td',{text:unitName(row.Responsible_Unit)}),e('td',{},statusPill(row.Status)),e('td',{},btn('باز کردن',()=>showAuthority(row.Authority_ID),'small'))))));root.append(e('section',{class:'panel'},e('h3',{text:'مراجع ثبت‌شده'}),e('div',{class:'table-wrap'},table)));return root;}
+  async function loadPreliminaryOverview(panel){
+    try{
+      const d=await call('workflowHubPreliminaryOverview');const unseen=d.alerts.filter(a=>!a.read).length;
+      const labels={overdue:'تأخیر',today:'ختم میعاد',one:'یک روز مانده',three:'سه روز یا کمتر'};
+      panel.replaceChildren(e('h3',{text:'وضعیت تعقیب و پیگیری — '+d.total+' مورد'}),e('p',{text:d.parents+' مکتوب · '+unseen+' هشدار خوانده نشده'}),
+        e('div',{class:'table-wrap'},e('table',{class:'data-table'},e('thead',{},e('tr',{},['مرجع','مجموع','جوابیه','نیازمند تثبیت','تأخیر','ختم'].map(x=>e('th',{text:x})))),e('tbody',{},d.groups.map(g=>e('tr',{},[g.unit,g.total,g.replies,g.verify,g.overdue,g.closed].map(x=>e('td',{text:String(x)}))))))),
+        ...d.alerts.map(a=>e('article',{class:'line-item'},e('p',{text:labels[a.level]+' · '+a.unit+' · '+a.due}),e('p',{text:a.subject}),btn('باز کردن',()=>showAuthority(a.parent),'small'),!a.read&&!state.boot.user.readOnly?btn('خواندم',async()=>{try{await call('workflowHubPreliminaryMarkRead',a.key);await loadPreliminaryOverview(panel);}catch(err){toast(err.message,'error');}},'small'):null)));
+    }catch(err){panel.replaceChildren(notice(err.message,'error'));}
+  }
   function openPreliminaryImport(){
     const file=e('input',{type:'file',accept:'.json,application/json'});
     const msg=e('div',{}); let payload=null;
