@@ -355,6 +355,7 @@ function unAction_(ctx,q){
   return unCommit_(ctx,e,req);
 }
 function unFetch_(ctx,q){
+  if(q.op==='authority')return unAuthority_(ctx);
   const records=unRecords_(ctx);
   if(q.op==='history'||q.op==='file'){
     const item=records.get(unKey_(q.kind,q.id));
@@ -398,7 +399,7 @@ function unRun_(q){
   try{
     const ctx=unContext_();
     const value=q.op==='diagnose'?unDiagnostics_(ctx):q.op==='language'?{lang:ctx.preferences.get(ctx.user.id)?.lang||'fa'}:
-      ['load','file','history'].includes(q.op)?unFetch_(ctx,q):unAction_(ctx,q);
+      ['load','file','history','authority'].includes(q.op)?unFetch_(ctx,q):unAction_(ctx,q);
     return {ok:true,value};
   }catch(e){
     return {ok:false,code:e.unity||(['access','auth','session'].includes(e.code)?'ACCESS':'SERVICE')};
@@ -406,7 +407,7 @@ function unRun_(q){
 }
 function unityRpc(request){
   if(!request||typeof request!=='object'||Array.isArray(request)||typeof request.op!=='string'||
-     !['load','history','file','preferences','language',...UN_OPS_].includes(request.op)||JSON.stringify(request).length>4010000)return {ok:false,code:'INVALID'};
+     !['load','history','file','preferences','language','authority',...UN_OPS_].includes(request.op)||JSON.stringify(request).length>4010000)return {ok:false,code:'INVALID'};
   return unRun_(request);
 }
 function runPreLaunchDiagnostics(){
@@ -451,3 +452,24 @@ function unDiagnostics_(ctx){
   return {ok:tests.every(t=>t.pass),checks:tests,checkedAt:ctx.at,readOnly:true,externalChecks:['versioned source comparison','signed-in staging UAT','isolated restore rehearsal']};
 }
 
+
+// Read-only authority register: canonical sheets, no migration or writes.
+function unAuthority_(ctx){
+  unCheck_(ctx.admin || ctx.user.role==='expert','ACCESS');
+  const parentFields=["Authority_ID","Source_Type","Official_Number","Issue_Date","Received_Date","Issuer","Signer","Subject","Details","Responsible_Unit","Owner","Letter_Record_ID","Letter_Serial","Status"];
+  const instructionFields=["Instruction_ID","Authority_ID","Clause_No","Subject","Details","Responsible_Unit","Owner","Deadline","Status","Decision_Record_ID","Decision_Serial","Task_Record_ID","Reply_Reference","Missing_Documents","Corrective_Action","Evidence_Note","Manager_Closure_Note"];
+  const project=(r,fields)=>Object.fromEntries(fields.map(k=>[k,r[k]||'']));
+  const parents=unRead_(ctx.book,'Authority_Register',parentFields,false).map(r=>project(r,parentFields));
+  const instructions=unRead_(ctx.book,'Authority_Instructions',instructionFields,false).map(r=>project(r,instructionFields));
+  const ids=new Set(),instructionIds=new Set(),groups=new Map();
+  for(const p of parents){
+    unCheck_(p.Authority_ID&&!ids.has(p.Authority_ID),'SCHEMA');
+    ids.add(p.Authority_ID);groups.set(p.Authority_ID,[]);
+  }
+  for(const i of instructions){
+    unCheck_(i.Instruction_ID&&!instructionIds.has(i.Instruction_ID)&&ids.has(i.Authority_ID),'SCHEMA');
+    instructionIds.add(i.Instruction_ID);groups.get(i.Authority_ID).push(i);
+  }
+  return {letters:parents.map(p=>({...p,instructions:groups.get(p.Authority_ID)})),
+    letterCount:parents.length,instructionCount:instructions.length};
+}

@@ -1,0 +1,71 @@
+name: Deploy authority documents
+on:
+  workflow_dispatch:
+  create:
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.ref_type == 'branch' && github.event.ref == 'release/authority-documents-20261223')
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test unity/authority.test.mjs
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Patch current production only
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON" || { echo "Missing configured clasp credential"; exit 1; }
+          umask 077
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          work="$(mktemp -d)"
+          editor="$(mktemp -d)"
+          verify="$(mktemp -d)"
+          cd "$work"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > .clasp.json
+          current_main="$(git -C "$GITHUB_WORKSPACE" ls-remote origin refs/heads/main | cut -f1)"
+          test "$current_main" = "$GITHUB_SHA" || { echo "Deploy only the current main commit"; exit 1; }
+          live() {
+            clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id)) | if length==1 then .[0].versionNumber else error("Missing production deployment") end'
+          }
+          current="$(live)"
+          [[ "$current" =~ ^[1-9][0-9]*$ ]]
+          echo "Rollback version: $current"
+          clasp pull --versionNumber "$current"
+          cp .clasp.json "$editor/"
+          (cd "$editor" && clasp pull)
+          diff -qr --exclude='.clasp*' "$work" "$editor" || { echo "Unpublished editor changes; no push performed"; exit 1; }
+          node "$GITHUB_WORKSPACE/scripts/overlay-authority-documents.mjs" "$work"
+          test "$(live)" = "$current"
+          cp .clasp.json "$verify/"
+          (cd "$verify" && clasp pull)
+          diff -qr --exclude='.clasp*' "$editor" "$verify" || { echo "Editor changed; no push performed"; exit 1; }
+          clasp push
+          (cd "$verify" && clasp pull)
+          diff -qr --exclude='.clasp*' "$work" "$verify"
+          clasp create-version "Authority documents $GITHUB_SHA"
+          target="$(clasp list-versions --json | jq -er --arg d "Authority documents $GITHUB_SHA" 'map(select(.description==$d))|if length==1 then .[0].versionNumber else error("Candidate not unique") end')"
+          [[ "$target" =~ ^[1-9][0-9]*$ && "$target" -gt "$current" ]]
+          test "$(live)" = "$current"
+          clasp create-deployment --json -i "$DEPLOYMENT_ID" -V "$target" -d "Authority documents $GITHUB_SHA"
+          for delay in 1 2 4 8 16; do
+            observed="$(live)" || observed=""
+            if [[ "$observed" == "$target" ]]; then echo "Verified production pin: $target (rollback $current)"; exit 0; fi
+            if [[ -n "$observed" && "$observed" != "$current" ]]; then exit 1; fi
+            sleep "$delay"
+          done
+          exit 1
