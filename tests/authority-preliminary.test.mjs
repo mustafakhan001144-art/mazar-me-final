@@ -84,3 +84,12 @@ test('deadline classification rejects missing and impossible dates, respects thr
  const {env}=runtime();const today='2027-01-02';
  for(const [date,expected] of [['','verify'],['2027-02-30','verify'],['2027-01-05','three'],['2027-01-03','one'],[today,'today'],['2027-01-01','overdue'],['2027-01-06','later']])assert.equal(env.workflowHubDeadlineAlert_(date,today),expected);
 });
+test('overview separates missing deadlines and hides unmapped items from staff',()=>{
+ const {env,db}=runtime('expert');
+ env.workflowHubContext_=()=>({config:{book:'book'},db:{units:[{id:'U1',name:'Mapped'}]},user:{role:'expert',id:'actor',unit:'U1'},now:{today:'2027-01-02'}});
+ db.Authority_Register.push({Authority_ID:'P',Source_Type:'followup',Responsible_Unit:''});
+ db.Authority_Instructions.push({Authority_ID:'P',Instruction_ID:'I1',Responsible_Unit:'U1',Subject:'missing',Status:'نیازمند تثبیت',Deadline:''},{Authority_ID:'P',Instruction_ID:'I2',Responsible_Unit:'U1',Subject:'due',Deadline:'2027-01-03'},{Authority_ID:'P',Instruction_ID:'I3',Responsible_Unit:'U2',Subject:'hidden',Deadline:'2027-01-01'});
+ const d=env.workflowHubPreliminaryOverview();
+ assert.equal(d.parents,1);assert.equal(d.total,2);assert.equal(d.groups[0].verify,1);
+ assert.equal(d.groups[0].overdue,0);assert.equal(d.alerts.length,1);assert.equal(d.alerts[0].id,'I2');assert.equal(d.items.length,2);
+});
