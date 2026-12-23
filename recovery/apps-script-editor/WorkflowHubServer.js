@@ -1112,12 +1112,13 @@ function workflowHubPreliminaryOverview() {
   const parents=workflowHubRows_(book,'Authority_Register').filter(p=>p.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,p,book));
   const ids=new Set(parents.map(p=>p.Authority_ID));
   const rows=workflowHubRows_(book,'Authority_Instructions').filter(i=>ids.has(i.Authority_ID)&&(isManager_(ctx.user)||(!!i.Responsible_Unit&&i.Responsible_Unit===ctx.user.unit)));
-  const groups=Object.create(null),alerts=[];
+  const groups=Object.create(null),alerts=[],items=[];
   for(const i of rows){
     const raw=(String(i.Details||'').match(/مرجع مطابق منبع: ([^\n]+)/)||[])[1]||'نامشخص';
     const label=(ctx.db.units||[]).find(u=>u.id===i.Responsible_Unit)?.name||raw;
     const g=groups[label]||(groups[label]={unit:label,total:0,closed:0,verify:0,overdue:0,replies:0});
     g.total++;if(i.Reply_Reference)g.replies++;
+    items.push({id:i.Instruction_ID,parent:i.Authority_ID,subject:i.Subject,unit:label,due:i.Deadline||'',status:i.Status,reference:i.Reply_Reference||''});
     if(i.Status==='ختم تأیید شده'){g.closed++;continue;}
     const level=workflowHubDeadlineAlert_(i.Deadline,ctx.now.today);
     if(level==='verify')g.verify++;
@@ -1125,7 +1126,7 @@ function workflowHubPreliminaryOverview() {
     if(level!=='later'&&level!=='verify')alerts.push({id:i.Instruction_ID,parent:i.Authority_ID,subject:i.Subject,unit:label,due:i.Deadline,level,key:i.Instruction_ID+'|'+i.Deadline+'|'+level});
   }
   const seen=new Set(workflowHubRows_(book,'System_Audit_Log').filter(x=>x.Actor===ctx.user.id&&x.Action==='preliminaryAlertRead').map(x=>x.Record_ID));
-  return {parents:parents.length,total:rows.length,groups:Object.values(groups),alerts:alerts.map(a=>({...a,read:seen.has(a.key)}))};
+  return {parents:parents.length,total:rows.length,groups:Object.values(groups),items,alerts:alerts.map(a=>({...a,read:seen.has(a.key)}))};
 }
 function workflowHubPreliminaryMarkRead(key) {
   return locked_(function(){
