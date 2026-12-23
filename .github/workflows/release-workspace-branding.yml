@@ -19,6 +19,7 @@ jobs:
       github.repository == 'mustafakhan001144-art/mazar-me-final' &&
       ((github.event_name == 'create' && github.event.ref_type == 'branch' &&
       (github.event.ref == 'release/workspace-branding-v140-20261224' ||
+      github.event.ref == 'release/workspace-branding-v140-resume-20261224' ||
       github.event.ref == 'rollback/workspace-branding-v140-20261224')) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
@@ -58,12 +59,20 @@ jobs:
           live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Deployment missing") end')"
           test "$live" = 139
           highest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
-          test "$highest" = 139 || { echo "V140 is not the next version; refusing to allocate a different version."; exit 1; }
+          [[ "$highest" == 139 || "$highest" == 140 ]] || { echo "Unexpected version; refusing to allocate another version."; exit 1; }
           clasp pull --versionNumber 139 > /dev/null
           cp .clasp.json "$editor/"
           (cd "$editor" && clasp pull > /dev/null)
-          diff -qr --exclude='.clasp*' "$base" "$editor" >/dev/null || { echo "Unpublished editor changes; no push"; exit 1; }
           cp -a "$base/." "$candidate/"
+          if [[ "$highest" == 139 ]]; then
+            diff -qr --exclude='.clasp*' "$base" "$editor" >/dev/null || { echo "Unpublished editor changes; no push"; exit 1; }
+          else
+            staged="$(mktemp -d)"
+            cp .clasp.json "$staged/"
+            (cd "$staged" && clasp pull --versionNumber 140 >/dev/null)
+            diff -qr --exclude='.clasp*' "$editor" "$staged" >/dev/null || { echo "Editor differs from immutable V140"; exit 1; }
+            printf 'V140_STAGED=%s\n' "$staged" >> "$GITHUB_ENV"
+          fi
           rm -rf "$editor"
           printf 'V139_SOURCE=%s\nV139_CANDIDATE=%s\n' "$base" "$candidate" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
@@ -75,6 +84,9 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/overlay-workspace-branding.mjs "$V139_CANDIDATE"
+          if [[ -n "${V140_STAGED:-}" ]]; then
+            diff -qr --exclude='.clasp*' "$V140_STAGED" "$V139_CANDIDATE" >/dev/null || { echo "Staged V140 differs from the tested candidate"; exit 1; }
+          fi
           node --test unity/workspace-branding.test.mjs unity/workspace-branding-authority.test.mjs
           node --test tests/*.mjs
           python -m pip install playwright
@@ -108,7 +120,8 @@ jobs:
             current="$(live)"
             if [[ "$current" == 139 ]]; then echo "V139 already active"; exit 0; fi
             test "$current" = 140
-            clasp list-versions --json | jq -e 'any(.[]; .versionNumber==140 and (.description|startswith("Workspace branding ")))' >/dev/null
+            clasp pull --versionNumber 140 >/dev/null
+            grep -Fq "Mazar-i-Sharif M&E Workspace" AsiWorkspace.js
             clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 139 -d "Workspace branding rollback to V139"
             verify 139
             echo "Verified rollback to V139"
@@ -117,19 +130,39 @@ jobs:
           test "$RELEASE_ACTION" = promote
           test "$(git -C "$GITHUB_WORKSPACE" ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           test "$(live)" = 139
-          test "$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')" = 139
+          highest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
           clasp pull > /dev/null
-          diff -qr --exclude='.clasp*' "$work" "$V139_SOURCE" >/dev/null || { echo "Editor changed after tests; no push"; exit 1; }
-          cd "$V139_CANDIDATE"
-          clasp push
-          after="$(mktemp -d)"
-          cp .clasp.json "$after/"
-          (cd "$after" && clasp pull > /dev/null)
-          diff -qr --exclude='.clasp*' "$V139_CANDIDATE" "$after" >/dev/null
-          rm -rf "$after"
-          clasp create-version "Workspace branding $GITHUB_SHA"
-          target="$(clasp list-versions --json | jq -er --arg d "Workspace branding $GITHUB_SHA" 'map(select(.description==$d))|if length==1 then .[0].versionNumber else error("Candidate not unique") end')"
-          test "$target" = 140
+          if [[ "$highest" == 139 && -z "${V140_STAGED:-}" ]]; then
+            diff -qr --exclude='.clasp*' "$work" "$V139_SOURCE" >/dev/null || { echo "Editor changed after tests; no push"; exit 1; }
+            (cd "$V139_CANDIDATE" && clasp push)
+            after="$(mktemp -d)"
+            cp .clasp.json "$after/"
+            (cd "$after" && clasp pull > /dev/null)
+            diff -qr --exclude='.clasp*' "$V139_CANDIDATE" "$after" >/dev/null
+            rm -rf "$after"
+            (cd "$V139_CANDIDATE" && clasp create-version "Workspace branding $GITHUB_SHA")
+          elif [[ "$highest" == 140 && -n "${V140_STAGED:-}" ]]; then
+            diff -qr --exclude='.clasp*' "$work" "$V139_CANDIDATE" >/dev/null || { echo "Editor changed after V140 test"; exit 1; }
+            echo "Recovering existing V140 without a new push or version."
+          else
+            echo "Unexpected version state; no promotion."
+            exit 1
+          fi
+          # A description lookup can lag immediately after version creation.
+          # Verify the actual immutable version bytes instead, with bounded retries.
+          saved="$(mktemp -d)"
+          cp .clasp.json "$saved/"
+          matched=0
+          for delay in 1 2 4 8 16; do
+            if (cd "$saved" && clasp pull --versionNumber 140 >/dev/null) &&
+               diff -qr --exclude='.clasp*' "$saved" "$V139_CANDIDATE" >/dev/null; then
+              matched=1
+              break
+            fi
+            sleep "$delay"
+          done
+          test "$matched" = 1 || { echo "Immutable V140 could not be verified; no promotion."; exit 1; }
+          rm -rf "$saved"
           test "$(live)" = 139
           # Never edit/delete V139. A failed promotion check restores its pin.
           if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 140 -d "Mazar-i-Sharif M&E Workspace V140" || ! verify 140; then
@@ -142,6 +175,6 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          for dir in "${V139_SOURCE:-}" "${V139_CANDIDATE:-}"; do
+          for dir in "${V139_SOURCE:-}" "${V139_CANDIDATE:-}" "${V140_STAGED:-}"; do
             if [[ "$dir" == /tmp/tmp.* && -d "$dir" ]]; then rm -rf "$dir"; fi
           done
