@@ -73,9 +73,20 @@
     try{
       const d=await call('workflowHubPreliminaryOverview');const unseen=d.alerts.filter(a=>!a.read).length;
       const labels={overdue:'تأخیر',today:'ختم میعاد',one:'یک روز مانده',three:'سه روز یا کمتر'};
+      const search=e('input',{type:'search',placeholder:'جستجوی موضوع یا شماره جوابیه','aria-label':'جستجو'});
+      const department=select(d.groups.map(g=>({id:g.unit,name:g.unit})),'','تمام مراجع');
+      const list=e('div',{class:'table-wrap'});
+      const renderList=()=>{
+        const q=search.value.trim().toLowerCase();
+        const rows=d.items.filter(i=>(!department.value||i.unit===department.value)&&(!q||[i.subject,i.id,i.reference].join(' ').toLowerCase().includes(q)));
+        const columns=['موضوع','مرجع','شماره جوابیه','میعاد','وضعیت',''];
+        list.replaceChildren(e('p',{text:rows.length+' مورد'}),e('table',{class:'data-table'},e('thead',{},e('tr',{},columns.map(x=>e('th',{text:x})))),e('tbody',{},rows.map(i=>e('tr',{},e('td',{text:i.subject}),e('td',{text:i.unit}),e('td',{text:i.reference||'—'}),e('td',{text:i.due||'نیازمند تثبیت'}),e('td',{},statusPill(i.status)),e('td',{},btn('باز کردن',()=>showAuthority(i.parent),'small')))))));
+      };
+      search.addEventListener('input',renderList);department.addEventListener('change',renderList);renderList();
+
       panel.replaceChildren(e('h3',{text:'وضعیت تعقیب و پیگیری — '+d.total+' مورد'}),e('p',{text:d.parents+' مکتوب · '+unseen+' هشدار خوانده نشده'}),
         e('div',{class:'table-wrap'},e('table',{class:'data-table'},e('thead',{},e('tr',{},['مرجع','مجموع','جوابیه','نیازمند تثبیت','تأخیر','ختم'].map(x=>e('th',{text:x})))),e('tbody',{},d.groups.map(g=>e('tr',{},[g.unit,g.total,g.replies,g.verify,g.overdue,g.closed].map(x=>e('td',{text:String(x)}))))))),
-        ...d.alerts.map(a=>e('article',{class:'line-item'},e('p',{text:labels[a.level]+' · '+a.unit+' · '+a.due}),e('p',{text:a.subject}),btn('باز کردن',()=>showAuthority(a.parent),'small'),!a.read&&!state.boot.user.readOnly?btn('خواندم',async()=>{try{await call('workflowHubPreliminaryMarkRead',a.key);await loadPreliminaryOverview(panel);}catch(err){toast(err.message,'error');}},'small'):null)));
+        e('div',{class:'actions'},search,department),list,...d.alerts.map(a=>e('article',{class:'line-item'},e('p',{text:labels[a.level]+' · '+a.unit+' · '+a.due}),e('p',{text:a.subject}),btn('باز کردن',()=>showAuthority(a.parent),'small'),!a.read&&!state.boot.user.readOnly?btn('خواندم',async()=>{try{await call('workflowHubPreliminaryMarkRead',a.key);await loadPreliminaryOverview(panel);}catch(err){toast(err.message,'error');}},'small'):null)));
     }catch(err){panel.replaceChildren(notice(err.message,'error'));}
   }
   function openPreliminaryImport(){
