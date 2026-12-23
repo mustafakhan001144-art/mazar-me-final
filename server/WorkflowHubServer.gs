@@ -295,7 +295,7 @@ function workflowHubBootstrap() {
   if (!ready) return base;
   const publicEnabled = String(workflowHubSettings_(book).Public_Portal_Enabled || 'FALSE').toUpperCase() === 'TRUE';
   const forms = workflowHubRows_(book, 'Inspection_Forms_Master').filter(form => ctx.user.role !== 'leadership' && workflowHubCanCompleteForm_(ctx,form)).sort(function(a, b) { return String(b.Created_At).localeCompare(String(a.Created_At)); }).slice(0, 80);
-  const authorities = workflowHubRows_(book, 'Authority_Register').filter(r=>readable_(ctx.db,ctx.user,'letters',getRow_(ctx.db,'letters',r.Letter_Record_ID))).sort(function(a, b) { return String(b.Created_At).localeCompare(String(a.Created_At)); }).slice(0, 80);
+  const authorities = workflowHubRows_(book, 'Authority_Register').filter(r=>workflowHubAuthorityReadable_(ctx,r)).sort(function(a, b) { return String(b.Created_At).localeCompare(String(a.Created_At)); }).slice(0, 80);
   const feedback = isManager_(ctx.user) ? workflowHubRows_(book, 'Citizen_Feedback').sort(function(a, b) { return String(b.Timestamp).localeCompare(String(a.Timestamp)); }).slice(0, 80) : [];
   return Object.assign(base, {
     publicEnabled: publicEnabled, inspectionFields: WORKFLOW_HUB_INSPECTION_FIELDS_,
@@ -405,8 +405,8 @@ function workflowHubAuthorityDossier(authorityId) {
   const book = SpreadsheetApp.openById(ctx.config.book);
   workflowHubAssertReady_(book);
   const authority = workflowHubFind_(book, 'Authority_Register', 'Authority_ID', workflowHubText_(authorityId, 100));
-  check_(authority && readable_(ctx.db,ctx.user,'letters',getRow_(ctx.db,'letters',authority.Letter_Record_ID)), 'missing', 'مرجع مورد نظر پیدا نشد.');
-  const instructions = workflowHubRows_(book, 'Authority_Instructions').filter(function(row) { return row.Authority_ID === authority.Authority_ID && (isManager_(ctx.user) || ctx.user.role==='expert' || row.Responsible_Unit===ctx.user.unit); });
+  check_(workflowHubAuthorityReadable_(ctx,authority), 'missing', 'مرجع مورد نظر پیدا نشد.');
+  const instructions = workflowHubRows_(book, 'Authority_Instructions').filter(function(row) { return row.Authority_ID === authority.Authority_ID && (isManager_(ctx.user) || (authority.Source_Type==='followup'&&!authority.Letter_Record_ID ? !!row.Responsible_Unit&&row.Responsible_Unit===ctx.user.unit : ctx.user.role==='expert'||row.Responsible_Unit===ctx.user.unit)); });
   return { authority: authority, instructions: instructions, canUpdate: isManager_(ctx.user), manager: isManager_(ctx.user) };
 }
 
@@ -421,7 +421,7 @@ function workflowHubUpdateAuthorityInstruction(input) {
     const row = workflowHubFind_(book, 'Authority_Instructions', 'Instruction_ID', id);
     check_(row, 'missing', 'فقره مورد نظر پیدا نشد.');
     const status = workflowHubText_(data.status, 80) || row.Status;
-    check_(['در انتظار اجرا','در حال پیگیری','پاسخ دریافت شد','شواهد ارسال شد','ختم تأیید شده','برگشت برای اصلاح'].includes(status), 'input', 'وضعیت معتبر نیست.');
+    check_(['نیازمند تثبیت','در انتظار اجرا','در حال پیگیری','پاسخ دریافت شد','شواهد ارسال شد','ختم تأیید شده','برگشت برای اصلاح'].includes(status), 'input', 'وضعیت معتبر نیست.');
     if (status === 'ختم تأیید شده') workflowHubManager_(ctx);
     const next = workflowHubUpdate_(book, 'Authority_Instructions', 'Instruction_ID', id, {
       Status: status, Reply_Reference: workflowHubText_(data.replyReference, 160),
@@ -944,4 +944,105 @@ function mzProjectHistoryRows_(db, user, projectId) {
   return [
     ...summarize('inspections', visits), ...summarize('findings', findings), ...summarize('tasks', tasks)
   ].sort((a, b) => (b.date || b.due).localeCompare(a.date || a.due) || a.id.localeCompare(b.id));
+}
+
+
+// Manager-only preliminary import. The staging payload is supplied privately;
+// no municipal records or personal data belong in the public Git repository.
+function workflowHubImportPreliminary(input) {
+  return locked_(function() {
+    const ctx = workflowHubContext_();
+    workflowHubManager_(ctx);
+    const book = SpreadsheetApp.openById(ctx.config.book);
+    workflowHubAssertReady_(book);
+    const payload = input || {};
+    const parents = payload.parents, items = payload.items;
+    check_(Array.isArray(parents) && parents.length === 16 && Array.isArray(items) && items.length === 83, 'input', 'مجموع مورد انتظار: ۱۶ مکتوب و ۸۳ مورد.');
+    const text = (v, max) => {
+      const s=String(v == null?'':v).trim();
+      check_(s.length<=max,'input','طول معلومات بیش از حد مجاز است.');
+      return s;
+    };
+    const ids = new Set(), parentMap = new Map();
+    const claim = (id,regex) => {
+      check_(regex.test(id)&&!ids.has(id),'duplicate','شناسه نامعتبر یا تکراری است.');
+      ids.add(id); return id;
+    };
+    const unitId = value => {
+      const id=text(value,100);
+      if(id) check_((ctx.db.units||[]).some(u=>u.id===id&&u.active!=='no'),'input','مرجع مسئول معتبر نیست.');
+      return id;
+    };
+    const stamp = {Created_At:ctx.now.now,Created_By:ctx.user.id,Updated_At:ctx.now.now,Updated_By:ctx.user.id};
+    const draft = 'نیازمند تثبیت';
+    const newParents = parents.map(p=>{
+      const id=claim(text(p.id,100),/^MAYOR-FU-1405-20261222-P\d{2}$/);
+      const subject=text(p.subject,4000), rawUnit=text(p.unitName,300);
+      check_(subject&&rawUnit,'required','موضوع و نام مرجع در منبع لازم است.');
+      const row={...stamp,Authority_ID:id,Source_Type:'followup',Official_Number:text(p.officialNumber,200),Subject:subject,
+        Details:'تاریخ قمری منبع: '+text(p.hijriDate,80)+'\nمرجع مطابق منبع: '+rawUnit+'\n'+text(p.notes,2500),
+        Responsible_Unit:unitId(p.unitId),Status:draft};
+      parentMap.set(id,row);return row;
+    });
+    const newItems = items.map(i=>{
+      const id=claim(text(i.id,100),/^MAYOR-FU-1405-20261222-I\d{3}$/);
+      const parent=parentMap.get(text(i.parentId,100));
+      const subject=text(i.subject,4000), clause=text(i.clause,40), rawUnit=text(i.unitName,300);
+      check_(parent&&subject&&clause&&rawUnit,'required','مکتوب مرتبط، شماره ردیف، موضوع و مرجع لازم است.');
+      return {...stamp,Instruction_ID:id,Authority_ID:parent.Authority_ID,Clause_No:clause,Subject:subject,
+        Details:'اصل مکتوب (مطابق منبع؛ نیازمند تطبیق): '+text(i.originalReference,300)+'\nمرجع مطابق منبع: '+rawUnit+'\n'+text(i.notes,2500),
+        Responsible_Unit:unitId(i.unitId),Status:draft,Reply_Reference:text(i.replyReference,160)};
+    });
+    const oldParents=workflowHubRows_(book,'Authority_Register'),oldItems=workflowHubRows_(book,'Authority_Instructions');
+    const validate = (rows,old,key,fields) => rows.filter(row=>{
+      const matches=old.filter(r=>r[key]===row[key]);
+      check_(matches.length<=1,'duplicate','شناسه تکراری در دیتابیس.');
+      if(!matches.length)return true;
+      check_(fields.every(k=>String(matches[0][k]||'')===String(row[k]||'')),'conflict','ثبت قبلی با معلومات منبع متفاوت است؛ هیچ تغییر صورت نگرفت.');
+      return false;
+    });
+    const p=validate(newParents,oldParents,'Authority_ID',['Official_Number','Subject']);
+    const i=validate(newItems,oldItems,'Instruction_ID',['Authority_ID','Clause_No','Subject']);
+    if(!p.length&&!i.length)return {parents:0,items:0,replayed:true};
+    if(payload.preview===true)return {parents:p.length,items:i.length,preview:true};
+    check_(payload.confirm===true,'input','تأیید آمر برای ثبت لازم است.');
+    check_(ctx.config.backups,'setup','پوشه پشتیبان مشخص نیست.');
+    const backup=DriveApp.getFileById(ctx.config.book).makeCopy('Mazar M&E — before preliminary authority import — '+ctx.now.now,DriveApp.getFolderById(ctx.config.backups)).getId();
+    const requests=[];
+    workflowHubFormWrite_(book,requests,'Authority_Register',p);
+    workflowHubFormWrite_(book,requests,'Authority_Instructions',i);
+    workflowHubFormWrite_(book,requests,'System_Audit_Log',[{Audit_ID:uuid_('HUBAUD'),Timestamp:ctx.now.now,Actor:ctx.user.id,Action:'importPreliminaryAuthority',Record_Type:'Authority_Register',Record_ID:'MAYOR-FU-1405-20261222',Details_JSON:JSON.stringify({parents:p.length,items:i.length,backup})}]);
+    Sheets.Spreadsheets.batchUpdate({requests},ctx.config.book);
+    return {parents:p.length,items:i.length,backup};
+  });
+}
+
+function workflowHubAuthorityReadable_(ctx,row) {
+  if(!row)return false;
+  // Preliminary records have no canonical letter yet. Restrict access to the
+  // manager, or an explicitly mapped internal expert in the responsible unit.
+  if(row.Source_Type==='followup'&&!row.Letter_Record_ID)
+    return isManager_(ctx.user)||(ctx.user.role==='expert'&&!!row.Responsible_Unit&&row.Responsible_Unit===ctx.user.unit);
+  return readable_(ctx.db,ctx.user,'letters',getRow_(ctx.db,'letters',row.Letter_Record_ID));
+}
+
+// The due date is the follow-up reminder, not the provisional lab appointment.
+function workflowHubRegisterConcreteFollowup() {
+  return locked_(function(){
+    const ctx=workflowHubContext_();workflowHubManager_(ctx);
+    const visit=(ctx.db.inspections||[]).filter(r=>r.serial==='INS-1405-0003'||r.id==='INS-1405-0003'||r.snapshot?.registry?.serial==='INS-1405-0003');
+    check_(visit.length===1,'missing','بازدید INS-1405-0003 به صورت یکتا پیدا نشد.');
+    const inspection=visit[0], key='CONCRETE-INS-1405-0003-LAB28';
+    const existing=(ctx.db.tasks||[]).find(r=>r.snapshot?.concreteFollowupKey===key);
+    if(existing)return {id:existing.id,replayed:true};
+    check_(inspection.unit&&readable_(ctx.db,ctx.user,'inspections',inspection),'access','بازدید یا مرجع مسئول معتبر نیست.');
+    const changes=[],env=mzStaffEnvironment_(ctx,changes);
+    const details='پروژه: سرک ۵ کیلومتری امیر علی شیر نوایی\nتاریخ نمونه: ۱۷ قوس ۱۴۰۵\nموعد تقریبی آزمایش: ۱۵ جدی ۱۴۰۵ (2027-01-05)، تأیید نشده\nیادآوری: ۱۲ جدی ۱۴۰۵ (2027-01-02)، ساعت 08:00 کابل\nتماس: انجینر وحیدالله\n۱. مطالبه شماره سلندر\n۲. تثبیت محل نمونه‌گیری\n۳. تثبیت نام لابراتوار\n۴. تثبیت تاریخ و ساعت دقیق آزمایش\n۵. تعیین نماینده آمریت\n۶. دریافت نتیجه رسمی\n۷. بررسی نتیجه و تأیید آمر';
+    const saved=mutation_(env,ctx.db,ctx.user,{action:'save',kind:'tasks',nonce:key,intent:'open',data:{name:'پیگیری و حضور در آزمایش ۲۸ روزه کانکریت',unit:inspection.unit,owner:ctx.user.id,due:'2027-01-02',priority:'high',details,sourceKind:'inspections',sourceId:inspection.id}}).row;
+    const row=getRow_(ctx.db,'tasks',saved.id);
+    check_(row&&row.sourceKind==='inspections'&&row.sourceId===inspection.id,'link','ارتباط وظیفه با بازدید برقرار نشد.');
+    row.snapshot={...(row.snapshot||{}),concreteFollowupKey:key,labDateProvisional:'2027-01-05',reminderAt:'2027-01-02T08:00:00+04:30'};
+    batch_(ctx.config,ctx.indexes,changes);
+    return {id:row.id};
+  });
 }
