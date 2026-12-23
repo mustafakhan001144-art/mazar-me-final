@@ -1,0 +1,75 @@
+name: Check Workspace branding against V139
+on:
+  pull_request:
+    paths:
+      - 'scripts/overlay-workspace-branding.mjs'
+      - 'unity/workspace-branding-*'
+      - '.github/workflows/check-workspace-branding.yml'
+permissions:
+  contents: read
+concurrency:
+  group: workspace-branding-check
+  cancel-in-progress: false
+jobs:
+  verify-private-baseline:
+    if: github.repository == 'mustafakhan001144-art/mazar-me-final' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'integration/workspace-branding-v140-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test unity/workspace-branding.test.mjs
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Read-only production baseline check
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON" || { echo "CLASPRC_JSON not configured"; exit 1; }
+          remote="$(git remote get-url origin)"
+          [[ "${remote%.git}" == "https://github.com/mustafakhan001144-art/mazar-me-final" ]]
+          umask 077
+          base="$(mktemp -d)"
+          editor="$(mktemp -d)"
+          candidate="$(mktemp -d)"
+          test ! -e "$HOME/.clasprc.json"
+          trap 'rm -f "$HOME/.clasprc.json"; rm -rf "$editor"' EXIT
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          cd "$base"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > .clasp.json
+          actual="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id)) | if length==1 then .[0].versionNumber else error("Missing production deployment") end')"
+          test "$actual" = 139 || { echo "Production is no longer V139; stop, rebase safely"; exit 1; }
+          clasp pull --versionNumber 139 > /dev/null
+          cp .clasp.json "$editor/"
+          (cd "$editor" && clasp pull > /dev/null)
+          diff -qr --exclude='.clasp*' "$base" "$editor" > /dev/null || { echo "Unpublished editor changes; no production action"; exit 1; }
+          cp -a "$base/." "$candidate/"
+          printf 'V139_SOURCE=%s\nV139_CANDIDATE=%s\n' "$base" "$candidate" >> "$GITHUB_ENV"
+          echo "Confirmed V139, matching editor and deployment. No production writes."
+      - name: Apply and test private candidate
+        run: |
+          set -euo pipefail
+          node scripts/overlay-workspace-branding.mjs "$V139_CANDIDATE"
+          node --test unity/workspace-branding.test.mjs unity/workspace-branding-authority.test.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python unity/workspace-branding-browser.py
+      - name: Remove private source copies
+        if: always()
+        run: |
+          set -euo pipefail
+          for dir in "${V139_SOURCE:-}" "${V139_CANDIDATE:-}"; do
+            if [[ "$dir" == /tmp/tmp.* && -d "$dir" ]]; then rm -rf "$dir"; fi
+          done
+      # Deliberately read-only. No push, version creation, deployment, or artifacts.
