@@ -72,5 +72,9 @@ if __name__ == '__main__':
     if path.suffix.lower() != '.txt' and not set(args.lang.split('+')) <= set(run('tesseract', '--list-langs').splitlines()):
         raise ValueError('Install the required Tesseract language packs locally')
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    rows = [row for i, page in enumerate(pages(path, args.lang), 1) for row in extract(page, i)]
-    print(json.dumps(dict(draft=True, sha256=digest, rows=rows), ensure_ascii=False))
+    source_pages = [dict(page=i, text=text) for i, text in enumerate(pages(path, args.lang), 1)]
+    rows = [row for page in source_pages for row in extract(page['text'], page['page'])]
+    # Retain all original OCR or native-text output, not only keyword matches.
+    # Empty/uncertain OCR is still a draft and must be checked against the scan.
+    print(json.dumps(dict(draft=True, sha256=digest, page_count=len(source_pages), source_pages=source_pages, rows=rows), ensure_ascii=False))
+
