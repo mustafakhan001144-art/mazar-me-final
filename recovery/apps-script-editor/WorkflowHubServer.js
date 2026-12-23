@@ -422,8 +422,12 @@ function workflowHubUpdateAuthorityInstruction(input) {
     check_(row, 'missing', 'فقره مورد نظر پیدا نشد.');
     const status = workflowHubText_(data.status, 80) || row.Status;
     check_(['نیازمند تثبیت','در انتظار اجرا','در حال پیگیری','پاسخ دریافت شد','شواهد ارسال شد','ختم تأیید شده','برگشت برای اصلاح'].includes(status), 'input', 'وضعیت معتبر نیست.');
-    if (status === 'ختم تأیید شده') workflowHubManager_(ctx);
+    if (status === 'ختم تأیید شده') { workflowHubManager_(ctx); if(String(row.Instruction_ID).startsWith('MAYOR-FU-')) check_(workflowHubText_(data.managerClosureNote,2000)&&workflowHubText_(data.evidenceNote,2000),'required','شواهد و نتیجه بررسی آمر لازم است.'); }
+    const preliminary=String(row.Instruction_ID).startsWith('MAYOR-FU-');
+    let assignment={};
+    if(preliminary&&data.unit!==undefined){const unit=workflowHubText_(data.unit,100);check_(!unit||(ctx.db.units||[]).some(u=>u.id===unit&&u.active!=='no'),'input','مرجع مسئول معتبر نیست.');assignment.Responsible_Unit=unit;assignment.Deadline=data.deadline?parseDate_(data.deadline):'';}
     const next = workflowHubUpdate_(book, 'Authority_Instructions', 'Instruction_ID', id, {
+      ...assignment,
       Status: status, Reply_Reference: workflowHubText_(data.replyReference, 160),
       Missing_Documents: workflowHubText_(data.missingDocuments, 2000), Corrective_Action: workflowHubText_(data.correctiveAction, 2000),
       Evidence_Note: workflowHubText_(data.evidenceNote, 2000),
@@ -1044,4 +1048,48 @@ function workflowHubRegisterConcreteFollowup() {
     batch_(ctx.config,ctx.indexes,changes);
     return {id:row.id};
   });
+}
+
+// A staff action is append-only. Managers retain control over the instruction
+// status, assignment and closure. Reuse the existing audit table for history.
+function workflowHubPreliminaryAction(input) {
+  return locked_(function(){
+    const ctx=workflowHubContext_();workflowHubStaff_(ctx);
+    const book=SpreadsheetApp.openById(ctx.config.book);workflowHubAssertReady_(book);
+    const data=input||{},id=workflowHubText_(data.instructionId,120);
+    const item=workflowHubFind_(book,'Authority_Instructions','Instruction_ID',id);
+    const parent=item&&workflowHubFind_(book,'Authority_Register','Authority_ID',item.Authority_ID);
+    check_(parent&&parent.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,parent)&&(isManager_(ctx.user)||item.Responsible_Unit===ctx.user.unit),'access','دسترسی به مورد مجاز نیست.');
+    check_(item.Status!=='ختم تأیید شده','state','مورد قبلاً ختم شده است.');
+    const key=workflowHubText_(data.requestId,90);
+    check_(/^[A-Za-z0-9_-]{8,90}$/.test(key),'input','شناسه درخواست معتبر نیست.');
+    const auditId='AUTH-FU-'+key;
+    const prior=workflowHubFind_(book,'System_Audit_Log','Audit_ID',auditId);
+    const type=workflowHubText_(data.type,80),ref=workflowHubText_(data.replyReference,160),note=workflowHubText_(data.note,3000),evidence=workflowHubText_(data.evidence,2000);
+    check_(['پاسخ دریافت شد','در حال پیگیری','برگشت برای اصلاح','شواهد ارسال شد'].includes(type)&&note,'required','نوع و شرح اجراآت لازم است.');
+    check_(type!=='پاسخ دریافت شد'||ref,'required','شماره جوابیه لازم است.');
+    const replyDate=data.replyDate?parseDate_(data.replyDate):'',nextDate=data.nextDate?parseDate_(data.nextDate):'';
+    const detail={type,ref,note,evidence,replyDate,nextDate,previousStatus:item.Status};
+    if(prior){
+      const old=JSON.parse(prior.Details_JSON);check_(prior.Actor===ctx.user.id&&prior.Record_ID===id&&['type','ref','note','evidence','replyDate','nextDate'].every(k=>old[k]===detail[k]),'conflict','شناسه درخواست قبلاً استفاده شده است.');
+      return {replayed:true};
+    }
+    const requests=[];
+    workflowHubFormWrite_(book,requests,'System_Audit_Log',[{Audit_ID:auditId,Timestamp:ctx.now.now,Actor:ctx.user.id,Action:'preliminaryFollowup',Record_Type:'Authority_Instructions',Record_ID:id,Details_JSON:JSON.stringify(detail)}]);
+    if(isManager_(ctx.user)){
+      const next={...item,Status:type,Reply_Reference:ref||item.Reply_Reference,Evidence_Note:evidence||item.Evidence_Note,Updated_At:ctx.now.now,Updated_By:ctx.user.id};
+      workflowHubFormWrite_(book,requests,'Authority_Instructions',[next],item._row-1);
+    }
+    Sheets.Spreadsheets.batchUpdate({requests},ctx.config.book);
+    return {ok:true};
+  });
+}
+
+function workflowHubPreliminaryHistory(instructionId) {
+  const ctx=workflowHubContext_(),book=SpreadsheetApp.openById(ctx.config.book);
+  workflowHubAssertReady_(book);
+  const item=workflowHubFind_(book,'Authority_Instructions','Instruction_ID',workflowHubText_(instructionId,120));
+  const parent=item&&workflowHubFind_(book,'Authority_Register','Authority_ID',item.Authority_ID);
+  check_(parent&&parent.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,parent)&&(isManager_(ctx.user)||item.Responsible_Unit===ctx.user.unit),'access','دسترسی مجاز نیست.');
+  return workflowHubRows_(book,'System_Audit_Log').filter(r=>r.Action==='preliminaryFollowup'&&r.Record_ID===item.Instruction_ID).map(r=>({at:r.Timestamp,actor:r.Actor,details:JSON.parse(r.Details_JSON)}));
 }
