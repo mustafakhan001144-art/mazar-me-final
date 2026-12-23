@@ -295,7 +295,7 @@ function workflowHubBootstrap() {
   if (!ready) return base;
   const publicEnabled = String(workflowHubSettings_(book).Public_Portal_Enabled || 'FALSE').toUpperCase() === 'TRUE';
   const forms = workflowHubRows_(book, 'Inspection_Forms_Master').filter(form => ctx.user.role !== 'leadership' && workflowHubCanCompleteForm_(ctx,form)).sort(function(a, b) { return String(b.Created_At).localeCompare(String(a.Created_At)); }).slice(0, 80);
-  const authorities = workflowHubRows_(book, 'Authority_Register').filter(r=>workflowHubAuthorityReadable_(ctx,r)).sort(function(a, b) { return String(b.Created_At).localeCompare(String(a.Created_At)); }).slice(0, 80);
+  const authorities = workflowHubRows_(book, 'Authority_Register').filter(r=>workflowHubAuthorityReadable_(ctx,r,book)).sort(function(a, b) { return String(b.Created_At).localeCompare(String(a.Created_At)); }).slice(0, 80);
   const feedback = isManager_(ctx.user) ? workflowHubRows_(book, 'Citizen_Feedback').sort(function(a, b) { return String(b.Timestamp).localeCompare(String(a.Timestamp)); }).slice(0, 80) : [];
   return Object.assign(base, {
     publicEnabled: publicEnabled, inspectionFields: WORKFLOW_HUB_INSPECTION_FIELDS_,
@@ -405,7 +405,7 @@ function workflowHubAuthorityDossier(authorityId) {
   const book = SpreadsheetApp.openById(ctx.config.book);
   workflowHubAssertReady_(book);
   const authority = workflowHubFind_(book, 'Authority_Register', 'Authority_ID', workflowHubText_(authorityId, 100));
-  check_(workflowHubAuthorityReadable_(ctx,authority), 'missing', 'مرجع مورد نظر پیدا نشد.');
+  check_(workflowHubAuthorityReadable_(ctx,authority,book), 'missing', 'مرجع مورد نظر پیدا نشد.');
   const instructions = workflowHubRows_(book, 'Authority_Instructions').filter(function(row) { return row.Authority_ID === authority.Authority_ID && (isManager_(ctx.user) || (authority.Source_Type==='followup'&&!authority.Letter_Record_ID ? !!row.Responsible_Unit&&row.Responsible_Unit===ctx.user.unit : ctx.user.role==='expert'||row.Responsible_Unit===ctx.user.unit)); });
   return { authority: authority, instructions: instructions, canUpdate: isManager_(ctx.user), manager: isManager_(ctx.user) };
 }
@@ -1020,12 +1020,12 @@ function workflowHubImportPreliminary(input) {
   });
 }
 
-function workflowHubAuthorityReadable_(ctx,row) {
+function workflowHubAuthorityReadable_(ctx,row,book) {
   if(!row)return false;
   // Preliminary records have no canonical letter yet. Restrict access to the
   // manager, or an explicitly mapped internal expert in the responsible unit.
   if(row.Source_Type==='followup'&&!row.Letter_Record_ID)
-    return isManager_(ctx.user)||(ctx.user.role==='expert'&&!!row.Responsible_Unit&&row.Responsible_Unit===ctx.user.unit);
+    return isManager_(ctx.user)||(ctx.user.role==='expert'&&!!ctx.user.unit&&(row.Responsible_Unit===ctx.user.unit||(!!book&&workflowHubRows_(book,'Authority_Instructions').some(i=>i.Authority_ID===row.Authority_ID&&i.Responsible_Unit===ctx.user.unit))));
   return readable_(ctx.db,ctx.user,'letters',getRow_(ctx.db,'letters',row.Letter_Record_ID));
 }
 
@@ -1059,7 +1059,7 @@ function workflowHubPreliminaryAction(input) {
     const data=input||{},id=workflowHubText_(data.instructionId,120);
     const item=workflowHubFind_(book,'Authority_Instructions','Instruction_ID',id);
     const parent=item&&workflowHubFind_(book,'Authority_Register','Authority_ID',item.Authority_ID);
-    check_(parent&&parent.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,parent)&&(isManager_(ctx.user)||item.Responsible_Unit===ctx.user.unit),'access','دسترسی به مورد مجاز نیست.');
+    check_(parent&&parent.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,parent,book)&&(isManager_(ctx.user)||item.Responsible_Unit===ctx.user.unit),'access','دسترسی به مورد مجاز نیست.');
     check_(item.Status!=='ختم تأیید شده','state','مورد قبلاً ختم شده است.');
     const key=workflowHubText_(data.requestId,90);
     check_(/^[A-Za-z0-9_-]{8,90}$/.test(key),'input','شناسه درخواست معتبر نیست.');
@@ -1090,6 +1090,50 @@ function workflowHubPreliminaryHistory(instructionId) {
   workflowHubAssertReady_(book);
   const item=workflowHubFind_(book,'Authority_Instructions','Instruction_ID',workflowHubText_(instructionId,120));
   const parent=item&&workflowHubFind_(book,'Authority_Register','Authority_ID',item.Authority_ID);
-  check_(parent&&parent.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,parent)&&(isManager_(ctx.user)||item.Responsible_Unit===ctx.user.unit),'access','دسترسی مجاز نیست.');
+  check_(parent&&parent.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,parent,book)&&(isManager_(ctx.user)||item.Responsible_Unit===ctx.user.unit),'access','دسترسی مجاز نیست.');
   return workflowHubRows_(book,'System_Audit_Log').filter(r=>r.Action==='preliminaryFollowup'&&r.Record_ID===item.Instruction_ID).map(r=>({at:r.Timestamp,actor:r.Actor,details:JSON.parse(r.Details_JSON)}));
+}
+
+function workflowHubDeadlineAlert_(deadline,today) {
+  const day = value => {
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return NaN;
+    const ms=Date.parse(value+'T00:00:00Z');
+    return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value?ms:NaN;
+  };
+  const d=day(deadline),t=day(today);
+  if(!Number.isFinite(d)||!Number.isFinite(t))return 'verify';
+  const delta=(d-t)/86400000;
+  return delta<0?'overdue':delta===0?'today':delta===1?'one':delta<=3?'three':'later';
+}
+
+function workflowHubPreliminaryOverview() {
+  const ctx=workflowHubContext_(),book=SpreadsheetApp.openById(ctx.config.book);
+  workflowHubAssertReady_(book);
+  const parents=workflowHubRows_(book,'Authority_Register').filter(p=>p.Source_Type==='followup'&&workflowHubAuthorityReadable_(ctx,p,book));
+  const ids=new Set(parents.map(p=>p.Authority_ID));
+  const rows=workflowHubRows_(book,'Authority_Instructions').filter(i=>ids.has(i.Authority_ID)&&(isManager_(ctx.user)||(!!i.Responsible_Unit&&i.Responsible_Unit===ctx.user.unit)));
+  const groups=Object.create(null),alerts=[];
+  for(const i of rows){
+    const raw=(String(i.Details||'').match(/مرجع مطابق منبع: ([^\n]+)/)||[])[1]||'نامشخص';
+    const label=(ctx.db.units||[]).find(u=>u.id===i.Responsible_Unit)?.name||raw;
+    const g=groups[label]||(groups[label]={unit:label,total:0,closed:0,verify:0,overdue:0,replies:0});
+    g.total++;if(i.Reply_Reference)g.replies++;
+    if(i.Status==='ختم تأیید شده'){g.closed++;continue;}
+    const level=workflowHubDeadlineAlert_(i.Deadline,ctx.now.today);
+    if(level==='verify')g.verify++;
+    if(level==='overdue')g.overdue++;
+    if(level!=='later'&&level!=='verify')alerts.push({id:i.Instruction_ID,parent:i.Authority_ID,subject:i.Subject,unit:label,due:i.Deadline,level,key:i.Instruction_ID+'|'+i.Deadline+'|'+level});
+  }
+  const seen=new Set(workflowHubRows_(book,'System_Audit_Log').filter(x=>x.Actor===ctx.user.id&&x.Action==='preliminaryAlertRead').map(x=>x.Record_ID));
+  return {parents:parents.length,total:rows.length,groups:Object.values(groups),alerts:alerts.map(a=>({...a,read:seen.has(a.key)}))};
+}
+function workflowHubPreliminaryMarkRead(key) {
+  return locked_(function(){
+    const ctx=workflowHubContext_();workflowHubStaff_(ctx);
+    const alert=workflowHubPreliminaryOverview().alerts.find(a=>a.key===String(key));
+    check_(alert,'missing','هشدار در دسترس نیست.');
+    if(alert.read)return {replayed:true};
+    workflowHubAudit_(SpreadsheetApp.openById(ctx.config.book),ctx,'preliminaryAlertRead','Authority_Instructions',alert.key,{});
+    return {ok:true};
+  });
 }
