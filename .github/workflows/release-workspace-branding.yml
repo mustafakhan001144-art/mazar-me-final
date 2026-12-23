@@ -1,0 +1,147 @@
+name: Release Workspace branding to existing deployment
+on:
+  create:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Promote tested V140 branding or restore immutable V139
+        type: choice
+        options: [promote, rollback]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      github.repository == 'mustafakhan001144-art/mazar-me-final' &&
+      ((github.event_name == 'create' && github.event.ref_type == 'branch' &&
+      (github.event.ref == 'release/workspace-branding-v140-20261224' ||
+      github.event.ref == 'rollback/workspace-branding-v140-20261224')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+      RELEASE_ACTION: ${{ inputs.action || (github.event.ref == 'rollback/workspace-branding-v140-20261224' && 'rollback' || 'promote') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Inspect immutable V139 and exact current editor
+        if: env.RELEASE_ACTION == 'promote'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON"
+          remote="$(git remote get-url origin)"
+          [[ "${remote%.git}" == "https://github.com/mustafakhan001144-art/mazar-me-final" ]]
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          base="$(mktemp -d)"
+          editor="$(mktemp -d)"
+          candidate="$(mktemp -d)"
+          cd "$base"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > .clasp.json
+          live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Deployment missing") end')"
+          test "$live" = 139
+          highest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
+          test "$highest" = 139 || { echo "V140 is not the next version; refusing to allocate a different version."; exit 1; }
+          clasp pull --versionNumber 139 > /dev/null
+          cp .clasp.json "$editor/"
+          (cd "$editor" && clasp pull > /dev/null)
+          diff -qr --exclude='.clasp*' "$base" "$editor" >/dev/null || { echo "Unpublished editor changes; no push"; exit 1; }
+          cp -a "$base/." "$candidate/"
+          rm -rf "$editor"
+          printf 'V139_SOURCE=%s\nV139_CANDIDATE=%s\n' "$base" "$candidate" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        if: env.RELEASE_ACTION == 'promote'
+        with:
+          python-version: '3.12'
+      - name: Re-run actual V139 candidate acceptance
+        if: env.RELEASE_ACTION == 'promote'
+        run: |
+          set -euo pipefail
+          node scripts/overlay-workspace-branding.mjs "$V139_CANDIDATE"
+          node --test unity/workspace-branding.test.mjs unity/workspace-branding-authority.test.mjs
+          node --test tests/*.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python unity/workspace-branding-browser.py
+      - name: Update only the production deployment after the acceptance gate
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON"
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          work="$(mktemp -d)"
+          cd "$work"
+          trap 'rm -f "$HOME/.clasprc.json"; rm -rf "$work"' EXIT
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > .clasp.json
+          live() { clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Deployment missing") end'; }
+          verify() {
+            local target="$1" seen=""
+            for delay in 1 2 4 8; do
+              seen="$(live)" || seen=""
+              [[ "$seen" == "$target" ]] && return 0
+              sleep "$delay"
+            done
+            return 1
+          }
+          if [[ "$RELEASE_ACTION" == rollback ]]; then
+            current="$(live)"
+            if [[ "$current" == 139 ]]; then echo "V139 already active"; exit 0; fi
+            test "$current" = 140
+            clasp list-versions --json | jq -e 'any(.[]; .versionNumber==140 and (.description|startswith("Workspace branding ")))' >/dev/null
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 139 -d "Workspace branding rollback to V139"
+            verify 139
+            echo "Verified rollback to V139"
+            exit 0
+          fi
+          test "$RELEASE_ACTION" = promote
+          test "$(git -C "$GITHUB_WORKSPACE" ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$(live)" = 139
+          test "$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')" = 139
+          clasp pull > /dev/null
+          diff -qr --exclude='.clasp*' "$work" "$V139_SOURCE" >/dev/null || { echo "Editor changed after tests; no push"; exit 1; }
+          cd "$V139_CANDIDATE"
+          clasp push
+          after="$(mktemp -d)"
+          cp .clasp.json "$after/"
+          (cd "$after" && clasp pull > /dev/null)
+          diff -qr --exclude='.clasp*' "$V139_CANDIDATE" "$after" >/dev/null
+          rm -rf "$after"
+          clasp create-version "Workspace branding $GITHUB_SHA"
+          target="$(clasp list-versions --json | jq -er --arg d "Workspace branding $GITHUB_SHA" 'map(select(.description==$d))|if length==1 then .[0].versionNumber else error("Candidate not unique") end')"
+          test "$target" = 140
+          test "$(live)" = 139
+          # Never edit/delete V139. A failed promotion check restores its pin.
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 140 -d "Mazar-i-Sharif M&E Workspace V140" || ! verify 140; then
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 139 -d "Workspace branding automatic rollback to V139"
+            verify 139
+            exit 1
+          fi
+          echo "Verified existing production deployment points to V140. V139 retained."
+      - name: Remove private source copies
+        if: always()
+        run: |
+          set -euo pipefail
+          for dir in "${V139_SOURCE:-}" "${V139_CANDIDATE:-}"; do
+            if [[ "$dir" == /tmp/tmp.* && -d "$dir" ]]; then rm -rf "$dir"; fi
+          done
