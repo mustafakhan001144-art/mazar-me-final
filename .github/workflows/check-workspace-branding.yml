@@ -53,14 +53,23 @@ jobs:
           clasp pull --versionNumber 139 > /dev/null
           cp .clasp.json "$editor/"
           (cd "$editor" && clasp pull > /dev/null)
-          diff -qr --exclude='.clasp*' "$base" "$editor" > /dev/null || { echo "Unpublished editor changes; no production action"; exit 1; }
           cp -a "$base/." "$candidate/"
+          if ! diff -qr --exclude='.clasp*' "$base" "$editor" > /dev/null; then
+            staged="$(mktemp -d)"
+            cp .clasp.json "$staged/"
+            (cd "$staged" && clasp pull --versionNumber 140 >/dev/null)
+            diff -qr --exclude='.clasp*' "$editor" "$staged" >/dev/null || { echo "Unpublished editor changes; no production action"; exit 1; }
+            printf 'V140_STAGED=%s\n' "$staged" >> "$GITHUB_ENV"
+          fi
           printf 'V139_SOURCE=%s\nV139_CANDIDATE=%s\n' "$base" "$candidate" >> "$GITHUB_ENV"
-          echo "Confirmed V139, matching editor and deployment. No production writes."
+          echo "Confirmed V139 and exact editor or staged V140. No production writes."
       - name: Apply and test private candidate
         run: |
           set -euo pipefail
           node scripts/overlay-workspace-branding.mjs "$V139_CANDIDATE"
+          if [[ -n "${V140_STAGED:-}" ]]; then
+            diff -qr --exclude='.clasp*' "$V140_STAGED" "$V139_CANDIDATE" >/dev/null || { echo "V140 differs from the verified overlay"; exit 1; }
+          fi
           node --test unity/workspace-branding.test.mjs unity/workspace-branding-authority.test.mjs
           python -m pip install playwright
           python -m playwright install --with-deps chromium
@@ -69,7 +78,7 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          for dir in "${V139_SOURCE:-}" "${V139_CANDIDATE:-}"; do
+          for dir in "${V139_SOURCE:-}" "${V139_CANDIDATE:-}" "${V140_STAGED:-}"; do
             if [[ "$dir" == /tmp/tmp.* && -d "$dir" ]]; then rm -rf "$dir"; fi
           done
       # Deliberately read-only. No push, version creation, deployment, or artifacts.
