@@ -1,0 +1,138 @@
+name: Authority V141 acceptance and guarded release
+on:
+  pull_request:
+    paths:
+      - 'scripts/overlay-authority-v141.mjs'
+      - 'scripts/authority-loader.txt'
+      - 'scripts/municipal-ocr.py'
+      - 'unity/authority-v141-*'
+      - 'unity/authority-ocr.test.py'
+      - '.github/workflows/authority-v141.yml'
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [promote, rollback]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: >-
+      github.repository == 'mustafakhan001144-art/mazar-me-final' &&
+      ((github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'integration/authority-v141-')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+      MODE: ${{ inputs.action || 'check' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Verify and copy immutable V140
+        if: env.MODE != 'rollback'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON"
+          remote="$(git remote get-url origin)"
+          [[ "${remote%.git}" == "https://github.com/mustafakhan001144-art/mazar-me-final" ]]
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          base="$(mktemp -d)"; head="$(mktemp -d)"; cand="$(mktemp -d)"
+          cd "$base"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > .clasp.json
+          live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Missing deployment") end')"
+          test "$live" = 140
+          clasp pull --versionNumber 140 >/dev/null
+          cp .clasp.json "$head/"
+          (cd "$head" && clasp pull >/dev/null)
+          diff -qr --exclude='.clasp*' "$base" "$head" >/dev/null || { echo "Unpublished editor changes: stop"; exit 1; }
+          cp -a "$base/." "$cand/"
+          rm -rf "$head"
+          printf 'BASE=%s\nV139_CANDIDATE=%s\n' "$base" "$cand" >> "$GITHUB_ENV"
+      - name: Test exact candidate
+        if: env.MODE != 'rollback'
+        run: |
+          set -euo pipefail
+          node scripts/overlay-authority-v141.mjs "$V139_CANDIDATE"
+          node --test unity/authority-v141-ui.test.mjs unity/workspace-branding-authority.test.mjs
+          python unity/authority-ocr.test.py
+          node --test tests/*.mjs
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python unity/authority-v141-browser.py
+      - name: Promote or roll back only after acceptance
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          w="$(mktemp -d)"; cd "$w"
+          trap 'rm -f "$HOME/.clasprc.json"; rm -rf "$w"' EXIT
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > .clasp.json
+          live(){ clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Missing deployment") end'; }
+          verify(){ for delay in 1 2 4 8 16; do [[ "$(live)" == "$1" ]] && return 0; sleep "$delay"; done; return 1; }
+          if [[ "$MODE" == rollback ]]; then
+            [[ "$(live)" == 140 ]] && exit 0
+            [[ "$(live)" == 141 ]]
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 140 -d "Authority V141 rollback"
+            verify 140
+            exit 0
+          fi
+          [[ "$MODE" == promote && "$(live)" == 140 ]]
+          [[ "$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')" == 140 ]]
+          clasp pull >/dev/null
+          diff -qr --exclude='.clasp*' "$w" "$BASE" >/dev/null || { echo "HEAD changed after testing; stop"; exit 1; }
+          (cd "$V139_CANDIDATE" && clasp push)
+          head="$(mktemp -d)"; cp .clasp.json "$head/"
+          (cd "$head" && clasp pull >/dev/null)
+          diff -qr --exclude='.clasp*' "$head" "$V139_CANDIDATE" >/dev/null
+          rm -rf "$head"
+          (cd "$V139_CANDIDATE" && clasp create-version "Authority workspace $GITHUB_SHA")
+          saved="$(mktemp -d)"; cp .clasp.json "$saved/"
+          matched=0
+          for delay in 1 2 4 8 16; do
+            if (cd "$saved" && clasp pull --versionNumber 141 >/dev/null) && diff -qr --exclude='.clasp*' "$saved" "$V139_CANDIDATE" >/dev/null; then matched=1; break; fi
+            sleep "$delay"
+          done
+          test "$matched" = 1
+          rm -rf "$saved"
+          [[ "$(live)" == 140 ]]
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 141 -d "Authority correspondence V141" || ! verify 141; then
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 140 -d "Automatic rollback to V140"
+            verify 140
+            exit 1
+          fi
+          echo "Verified V141 pin; V140 retained."
+      - name: Clean temporary private source
+        if: always()
+        run: |
+          for d in "${BASE:-}" "${V139_CANDIDATE:-}"; do
+            if [[ "$d" == /tmp/tmp.* && -d "$d" ]]; then rm -rf "$d"; fi
+          done
