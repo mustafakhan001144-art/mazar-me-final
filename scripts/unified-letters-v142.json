@@ -1,0 +1,98 @@
+{
+  "AsiRouter.html": {
+    "before": "26d0b4358c3d0f0e951a8cb5e77ca26b1637dc9112c7e26f9a6af88ba14417b4",
+    "after": "e1495bd53020543e515884833e9bc14f5066a29659453fe7ecfd320ec48549d1",
+    "edits": [
+      {
+        "start": 70,
+        "end": 70,
+        "old": "",
+        "new": "   if(name==='center'&&(params.kind||params.open)==='letters'&&!params.id&&!params.record&&!params.tool&&!params.ordinaryOnly&&['admin','expert'].includes(profile?.live?.account.role))return go('documents');\n"
+      },
+      {
+        "start": 144,
+        "end": 145,
+        "old": "   const title=tr('مکاتیب تعقیبی و ارجاعی آرشیف','تعقیبي او ارشیفي مکتوبونه','Follow-up and archive letters');\n",
+        "new": "   const title=tr('دفتر واحد مکاتیب وارده و صادره','د مکتوبونو واحد ثبت','Unified correspondence register');\n"
+      },
+      {
+        "start": 152,
+        "end": 153,
+        "old": "   const title=tr('مکاتیب تعقیبی و ارجاعی آرشیف','تعقیبي او ارشیفي مکتوبونه','Follow-up and archive letters');\n",
+        "new": "   const title=tr('دفتر واحد مکاتیب وارده و صادره','د مکتوبونو واحد ثبت','Unified correspondence register');\n"
+      },
+      {
+        "start": 161,
+        "end": 163,
+        "old": "     const v=r.value;\n     status.textContent=tr('مکاتیب','مکتوبونه','Letters')+' '+v.letterCount+' · '+tr('موارد تعقیبی','تعقیبي موارد','Follow-ups')+' '+v.instructionCount;\n",
+        "new": "     const authority=r.value;\n     const ordinaryRows=[];let offset=0,total;\n     do{\n       const batch=await timeout(call('unifiedCenterRecords','letters','',{size:250,offset}));\n       if(!el.isConnected||ticket!==generation||account!==profile.live?.account.id||lang!==localeKey)return;\n       if(batch?.kind!=='letters'||!Array.isArray(batch.rows)||!Number.isSafeInteger(batch.total)||batch.total<0|| (total!==undefined&&batch.total!==total))throw Error('Ordinary register response invalid');\n       total=batch.total;ordinaryRows.push(...batch.rows);\n       if(batch.next===null){offset=null;break}\n       if(!Number.isSafeInteger(batch.next)||batch.next<=offset||batch.next>total)throw Error('Ordinary register paging invalid');\n       offset=batch.next;\n     }while(offset!==null);\n     if(ordinaryRows.length!==total||ordinaryRows.some(row=>!row.id)||new Set(ordinaryRows.map(row=>row.id)).size!==total)throw Error('Ordinary register changed during retrieval');\n     // Only explicit existing record IDs establish a cross-register link; never merge by a similar subject or number.\n     const linked=new Set(authority.letters.map(p=>p.Letter_Record_ID).filter(Boolean));\n     const ordinaryType=tr('وارده و صادره عادی','عادي وارده او صادره','Ordinary incoming/outgoing');\n     const unlinked=ordinaryRows.filter(row=>!linked.has(row.id)).map(row=>({\n       Authority_ID:'',ordinaryId:row.id,Official_Number:row.number||row.serial||row.id,Issue_Date:row.date,\n       Subject:row.title,Responsible_Unit:row.unit,Status:row.state,Source_Type:ordinaryType,instructions:[]\n     }));\n     const v={...authority,letters:[...authority.letters,...unlinked]};\n     status.textContent=tr('مجموع در فهرست واحد','په واحد نوملړ کې ټول','Total in unified register')+' '+v.letters.length+' · '+tr('مکاتیب تعقیبی و آرشیف','تعقیبي او ارشیف لیکونه','Authority/archive')+' '+authority.letterCount+' · '+tr('ثبت‌های عادی','عادي ثبتونه','Ordinary records')+' '+ordinaryRows.length+' · '+tr('پیوندهای موجود','موجودې اړیکې','Existing links')+' '+(ordinaryRows.length-unlinked.length)+' · '+tr('موارد تعقیبی','تعقیبي موارد','Follow-ups')+' '+v.instructionCount;\n     // The source counts remain visible even when an explicitly linked ordinary row is shown once.\n"
+      },
+      {
+        "start": 175,
+        "end": 176,
+        "old": "     const ordinary=document.createElement('button');ordinary.type='button';ordinary.textContent=tr('ثبت مکتوب عادی','عادي مکتوب ثبتول','Register ordinary letter');ordinary.onclick=()=>open('center',{kind:'letters'});controls.append(ordinary);\n",
+        "new": "     const ordinary=document.createElement('button');ordinary.type='button';ordinary.textContent=tr('ثبت و مدیریت مکاتیب عادی','عادي مکتوبونه ثبت او اداره','Register and manage ordinary letters');ordinary.onclick=()=>open('center',{kind:'letters',ordinaryOnly:true});controls.append(ordinary);\n"
+      },
+      {
+        "start": 205,
+        "end": 205,
+        "old": "",
+        "new": "       if(p.ordinaryId)return open('center',{kind:'letters',id:p.ordinaryId});\n"
+      },
+      {
+        "start": 209,
+        "end": 209,
+        "old": "",
+        "new": "       if(p.Letter_Record_ID&&ordinaryRows.some(row=>row.id===p.Letter_Record_ID)){\n         const original=document.createElement('button');original.type='button';original.textContent=tr('مشاهده ثبت اصلی','اصلي ثبت وګورئ','Open linked original record');original.onclick=()=>open('center',{kind:'letters',id:p.Letter_Record_ID});dossier.append(original);\n       }\n"
+      },
+      {
+        "start": 224,
+        "end": 225,
+        "old": "         const tr=document.createElement('tr');tr.dataset.authorityId=p.Authority_ID;\n",
+        "new": "         const tr=document.createElement('tr');if(p.ordinaryId)tr.dataset.ordinaryId=p.ordinaryId;else tr.dataset.authorityId=p.Authority_ID;\n"
+      },
+      {
+        "start": 226,
+        "end": 227,
+        "old": "         tr.append(num,td(p.Issue_Date),td(p.Issuer),td(p.Subject),td(p.Responsible_Unit),td(String(p.instructions.length)),td(p.Status));body.append(tr);\n",
+        "new": "         tr.append(num,td(p.Issue_Date),td(p.Issuer),td(p.Subject),td(p.Responsible_Unit),td(p.ordinaryId?'—':String(p.instructions.length)),td(p.Status));body.append(tr);\n"
+      }
+    ]
+  },
+  "Asifa.html": {
+    "before": "dce80088c94e0ac4978fffb8b720189153e378a30bb5dc67724d897b6c65bb28",
+    "after": "fc5a6f4785c5df38be3bbe1dfa903f1c26db5fcbaa93dbf8afa4b9eec1abfdb7",
+    "edits": [
+      {
+        "start": 593,
+        "end": 594,
+        "old": " if(group)return card(group.label,group.kinds.map(k=>`<button class=\"unitlink\" onclick=\"detailKind('${k}')\">${entryNames[k]}<span>${regIds.includes(k)?num(data.records.filter(o=>o.k===k).length):''} ${I('chevron-left',16)}</span></button>`).join(''))+(page==='command'?routingPanel():'')+dailyStrip()\n",
+        "new": " if(group)return card(group.label,group.kinds.map(k=>`<button class=\"unitlink\" onclick=\"detailKind('${k}')\">${entryNames[k]}<span>${k==='letters'&&['admin','expert'].includes(data.account.role)?'':regIds.includes(k)?num(data.records.filter(o=>o.k===k).length):''} ${I('chevron-left',16)}</span></button>`).join(''))+(page==='command'?routingPanel():'')+dailyStrip()\n"
+      }
+    ]
+  },
+  "Asips.html": {
+    "before": "e9a077bfce7944c1f66e5eae61e026c736b5f557e377bbe0323967800b02fe6f",
+    "after": "5492cbc51d1f653642da2074a116a22700ca6abbfd4749cb230e9632ba09ebcf",
+    "edits": [
+      {
+        "start": 593,
+        "end": 594,
+        "old": " if(group)return card(group.label,group.kinds.map(k=>`<button class=\"unitlink\" onclick=\"detailKind('${k}')\">${entryNames[k]}<span>${regIds.includes(k)?num(data.records.filter(o=>o.k===k).length):''} ${I('chevron-left',16)}</span></button>`).join(''))+(page==='command'?routingPanel():'')+dailyStrip()\n",
+        "new": " if(group)return card(group.label,group.kinds.map(k=>`<button class=\"unitlink\" onclick=\"detailKind('${k}')\">${entryNames[k]}<span>${k==='letters'&&['admin','expert'].includes(data.account.role)?'':regIds.includes(k)?num(data.records.filter(o=>o.k===k).length):''} ${I('chevron-left',16)}</span></button>`).join(''))+(page==='command'?routingPanel():'')+dailyStrip()\n"
+      }
+    ]
+  },
+  "Asien.html": {
+    "before": "bfeec37930d42a0c80ae78952d14b67ab1a047a0c6b660538d6a6647cd9a924f",
+    "after": "c352e19ab298bb96b27452ca1ab6da7895d538513e94efd44819bd82c383610c",
+    "edits": [
+      {
+        "start": 593,
+        "end": 594,
+        "old": " if(group)return card(group.label,group.kinds.map(k=>`<button class=\"unitlink\" onclick=\"detailKind('${k}')\">${entryNames[k]}<span>${regIds.includes(k)?num(data.records.filter(o=>o.k===k).length):''} ${I('chevron-left',16)}</span></button>`).join(''))+(page==='command'?routingPanel():'')+dailyStrip()\n",
+        "new": " if(group)return card(group.label,group.kinds.map(k=>`<button class=\"unitlink\" onclick=\"detailKind('${k}')\">${entryNames[k]}<span>${k==='letters'&&['admin','expert'].includes(data.account.role)?'':regIds.includes(k)?num(data.records.filter(o=>o.k===k).length):''} ${I('chevron-left',16)}</span></button>`).join(''))+(page==='command'?routingPanel():'')+dailyStrip()\n"
+      }
+    ]
+  }
+}
