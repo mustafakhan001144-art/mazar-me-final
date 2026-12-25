@@ -1,0 +1,1 @@
+{"name":"municipal-integrations","private":true,"version":"1.0.0","dependencies":{"@tesseract.js-data/eng":"1.0.0","@tesseract.js-data/fas":"1.0.0","@tesseract.js-data/pus":"1.0.0","ajv":"8.20.0","fuse.js":"7.5.0","maplibre-gl":"6.23.1","mermaid":"13.0.0","pdfjs-dist":"6.5.438","tesseract.js":"7.0.0","tesseract.js-core":"6.1.2"}}
