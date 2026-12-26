@@ -1,0 +1,314 @@
+<style>
+@media screen {
+  [data-mu-workspace],#muDesk{color:var(--ink);font:inherit;min-width:0;font-variant-numeric:tabular-nums}
+  [data-mu-workspace] *,#muDesk *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+  [data-mu-workspace]{margin-block:0 12px;border:1px solid var(--line);background:var(--paper);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+  .mwBar,.mwTools,.mwLinks,.mwControls,.mwFoot,.mwChips{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  [data-mu-workspace] .mwBar{padding:9px 12px;justify-content:space-between}
+  [data-mu-workspace] :is(button,select),#muDesk :is(input,select,button){border:1px solid var(--line);border-radius:9px;background:var(--paper);color:inherit;font:inherit;text-align:start;min-height:40px;max-width:100%;line-height:1.5;padding:7px 11px;white-space:normal}
+  [data-mu-workspace] button,#muDesk button{cursor:pointer}
+  [data-mu-workspace] button:hover,#muDesk button:hover{border-color:var(--teal);background:#229e8d0d}
+  [data-mu-workspace] .mwMain,#muDesk .mwMain,#muDesk button[aria-pressed=true]{background:#11665f!important;color:white!important;border-color:#11665f!important}
+  [data-mu-workspace] .mwCount{display:inline-block;border-radius:5px;padding-inline:6px;margin-inline-start:6px;background:#459e9b1a}
+  [data-mu-workspace] .mwLate .mwCount{background:#ffe2cf;color:#94380b}
+  [data-mu-workspace] .mwNext{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding:9px 14px;background:linear-gradient(90deg,#328a8604,#328a8610)}
+  [data-mu-workspace] .mwNext>div{flex:1}
+  [data-mu-workspace] .mwNext b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  [data-mu-workspace] small,#muDesk small{display:block;color:var(--muted);line-height:1.65;font-size:13px}
+  [data-mu-workspace] .mwNext button{color:var(--teal);font-weight:650}
+  #muDesk{position:fixed;inset:0;margin:auto;padding:0;width:min(1100px,95vw);max-width:95vw;max-height:90dvh;border:1px solid var(--line);background:var(--paper);border-radius:18px;box-shadow:0 20px 80px #062e4833;overflow:auto;overscroll-behavior:contain}
+  #muDesk::backdrop{background:#091e34a6}
+  #muDesk .mwTop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px}
+  #muDesk .mwTop h2{margin:0;font-size:20px;color:inherit}
+  #muDesk .mwControls,#muDesk .mwChips{padding:0 18px 12px}
+  #muDesk .mwControls input{flex:2 1 220px;font-size:16px}
+  #muDesk .mwControls select{flex:1 1 120px;white-space:nowrap;text-overflow:ellipsis}
+  #muDesk .mwChips button{font-size:14px;min-height:36px;padding:5px 9px}
+  #muDesk .mwBody{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);border-block:1px solid var(--line);background:var(--bg)}
+  #muDesk .mwList{height:min(49dvh,480px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--paper)}
+  #muDesk .mwCase{display:block;width:100%;padding:10px 16px;border:0;border-bottom:1px solid var(--line);border-radius:0}
+  #muDesk .mwCase[aria-current=true]{border-inline-start:4px solid var(--teal);background:#13a89013!important}
+  #muDesk .mwCase b{display:block;line-height:1.7}
+  #muDesk .mwTag{display:inline-block;border-radius:6px;padding:1px 7px;background:#268c7814;color:var(--teal);font-size:13px}
+  #muDesk .mwTag[data-late=true]{background:#fce8dd;color:#933717}
+  #muDesk .mwDetail{padding:16px 20px;max-height:min(49dvh,480px);overflow:auto}
+  #muDesk .mwDetail h3{font-size:18px;margin:10px 0;line-height:1.65}
+  #muDesk .mwDetail p{margin:8px 0}
+  #muDesk .mwDetail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;line-height:1.65;margin:14px 0}
+  #muDesk dt{color:var(--muted)}#muDesk dd{margin:0}
+  #muDesk .mwRelated{display:grid;gap:5px;padding-inline-start:12px;border-inline-start:2px solid var(--teal);margin-top:7px}
+  #muDesk .mwFoot{justify-content:space-between;padding:10px 18px}
+  #muDesk .mwEmpty{padding:24px;text-align:center;color:var(--muted)}
+  #muDesk button:disabled{opacity:.55;cursor:default}
+  #muDesk [hidden]{display:none!important}
+  @media(max-width:760px){
+    [data-mu-workspace] .mwBar{padding:8px}
+    [data-mu-workspace] button{font-size:14px;padding:7px 9px}
+    [data-mu-workspace] .mwNext{padding:8px}
+    #muDesk{max-height:96dvh}
+    #muDesk .mwBody{grid-template-columns:1fr}
+    #muDesk .mwList{height:auto;max-height:28dvh}
+    #muDesk .mwDetail{max-height:40dvh;padding:12px}
+    #muDesk .mwTop,#muDesk .mwFoot{padding:9px 12px}
+    #muDesk .mwChips,#muDesk .mwControls{padding:0 10px 8px;gap:4px}
+    #muDesk .mwControls input{flex-basis:100%}
+    #muDesk .mwControls select{flex-basis:30%;font-size:14px}
+    #muDesk .mwChips{flex-wrap:nowrap;overflow-x:auto}
+    #muDesk .mwChips button{white-space:nowrap;flex:none}
+    #muDesk .mwCase{padding:7px 12px}
+  }
+}
+@media print{[data-mu-workspace],#muDesk{display:none!important}}
+</style>
+<script>
+window.MazarWorkspace=(()=>{
+  'use strict';
+  const text=v=>String(v??'');
+  const esc=v=>text(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const normalize=v=>text(v).toLowerCase().normalize('NFKC')
+    .replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15))
+    .replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u064b-\u065f\u200c]/g,'').trim();
+  const list=v=>Array.isArray(v)?v:[];
+  const ref=r=>r.k+'|'+r.id;
+  const confidential=r=>r.k==='complaints'||list(r.related).some(k=>text(k).startsWith('complaints|'));
+  const done=r=>r.sla==='closed'||r.phase==='finished'||['verified','archived','cancelled','canceled','closed','done','completed','rejected'].includes(r.state);
+  function records(api){
+    const {data,T,entryNames,L}=api;
+    if(!data||data.account?.role==='leadership')return [];
+    const account=data.account;
+    const names=new Map([...list(data.offices),...list(data.operational)].map(u=>[u.id,api.liveName(u)||u.fa||u.id]));
+    const flags=new Set(list(data.executive?.projects).filter(p=>list(p.risks).length).map(p=>p.id));
+    const end=data.urban?.forecast?.byDay?.at(-1)?.date;
+    const seen=new Set(),items=[];
+    for(const [index,r] of list(data.records).entries()){
+      if(!r.id||!r.k||seen.has(ref(r))||['deleted','draft'].includes(r.state)||
+         /demo|(?:^|[-_])(?:sample|preview|smoke|test)(?:[-_]|$)/i.test(r.id))continue;
+      const allowed=list(r.allowed);
+      const sameUnit=account.unit&&account.unit===r.unit;
+      const mine=r.owner===account.id||r.reviewer===account.id;
+      if(!api.manager&&!sameUnit&&!(account.role==='expert'&&(mine||allowed.length||r.k==='complaints')))continue;
+      seen.add(ref(r));
+      const safe=confidential(r);
+      const title=safe?T('پیگیری شکایت شهروندی','د شکایت تعقیب','Citizen complaint follow-up'):text(r.title||r.id);
+      const kind=entryNames[r.k]||r.k;
+      const unit=names.get(r.unit)||r.unit||T('اداره تعیین نشده','اداره نه ده ټاکل شوې','No department');
+      const zones=list(r.districts).filter(id=>/^N(0[1-9]|1[0-2])$/.test(id));
+      const closed=done(r),late=!closed&&r.sla==='overdue';
+      const unassigned=!closed&&(!r.owner||r.phase==='changed');
+      const risk=!closed&&r.k==='projects'&&flags.has(r.id);
+      const critical=late&&(unassigned||risk);
+      const today=!closed&&r.sla==='today';
+      const soon=!closed&&r.sla==='scheduled'&&r.due>data.today&&r.due<=end;
+      const filters={all:true,open:!closed,action:!closed&&!!allowed.length,mine:!closed&&mine,
+        late,today,soon,critical,risk,unassigned,closed,missing:!closed&&r.sla==='undated',
+        noProof:!closed&&!safe&&!list(r.evidence).length,linked:!!list(r.related).length};
+      const serial=safe?'':text(r.serial||r.id);
+      const haystack=normalize([title,serial,r.id,kind,unit,r.unit,r.due,L[r.phase],L[r.sla],...zones].join(' '));
+      const rank=closed?6:critical?0:late?1:today||risk?2:allowed.length?3:soon?4:5;
+      items.push({index,r,title,serial,kind,unit,zones,safe,filters,haystack,rank});
+    }
+    return items.sort((a,b)=>a.rank-b.rank||text(a.r.due||'~').localeCompare(text(b.r.due||'~'))||a.index-b.index);
+  }
+
+  function mount(api){
+    const {data,T,num,page,zone,L,groups,entryNames,scope}=api;
+    const view=document.getElementById('view');
+    document.getElementById('muDesk')?.remove();
+    document.getElementById('muBrief')?.close();
+    view.querySelector('[data-mu-workspace]')?.remove();
+    if(!data?.account||!view.querySelector('.titlebar'))return;
+    const mayor=data.account.role==='leadership';
+    const items=records(api);
+    const group=groups.find(g=>g.id===page);
+    const broad=group?list(group.kinds):({
+      forms:['inspections','findings'],eval:['inspections','findings','violations'],
+      documents:['letters'],map:[],districts:[],daily:[]
+    })[page]||[];
+    const kinds=broad.filter(k=>['projects','tasks','inspections','findings','letters','complaints','violations'].includes(k));
+    const local=items.filter(x=>(!kinds.length||kinds.includes(x.r.k))&&
+      (!zone||!['map','districts'].includes(page)||x.zones.includes('N'+String(zone).padStart(2,'0'))));
+    const labels={
+      all:T('همه','ټول','All'),open:T('باز','پرانیستي','Open'),action:T('قابل اجرا','د اجرا وړ','Actionable'),
+      mine:T('مربوط به من','زما اړوند','Assigned to me'),late:T('مهلت گذشته','وخت تېر','Overdue'),
+      today:T('مهلت امروز','نن','Today'),soon:T('هفت روز آینده','راتلونکې اووه ورځې','Next 7 days'),
+      unassigned:T('بدون مسئول','بې مسؤوله','Unassigned'),missing:T('بدون مهلت','بې نېټې','Undated'),
+      critical:T('فوری','بیړني','Critical'),risk:T('هشدار پروژه','د پروژې خطر','Project risk'),
+      noProof:T('بدون ضمیمه','بې ضمیمې','No attachments'),linked:T('دارای ارتباط','اړوند ثبتونه','Linked'),
+      closed:T('بسته','تړلي','Closed')
+    };
+    const deskTitle=T('میز پیگیری','د تعقیب مېز','Follow-up desk');
+    const brief=T('گزارش چاپی','چاپي راپور','Print briefing');
+    const search=T('جستجو','لټون','Search');
+    const allPages=T('تمام بخش‌ها','ټولې برخې','All sections');
+    const inPage=T('همین بخش','دا برخه','This section');
+    const next=T('اقدام بعدی','راتلونکی ګام','Next action');
+    const openCase=T('بازکردن دوسیه','دوسیه پرانیستل','Open case');
+    const proof=T('ضمیمه','ضمیمه','Attachments');
+    const showBrief=()=>window.MazarBrief.open(api);
+    const tools=document.createElement('section');
+    tools.dataset.muWorkspace=page;
+    tools.setAttribute('aria-label',deskTitle);
+    const quick=['late',page==='daily'?'mine':'action',kinds.includes('projects')?'risk':'today'];
+    const counts=quick.map(key=>({key,count:local.filter(x=>x.filters[key]).length})).filter(x=>x.count);
+    const preview=local.find(x=>x.filters.open&&(x.filters.action||x.filters.late||x.filters.risk));
+    const contextual=kinds.length||['daily','districts','map','units','people','tree','performance','kpi','reports','eval','admin'].includes(page);
+    tools.innerHTML=`<div class="mwBar">
+      <div class="mwTools">${mayor?'':`<button type="button" class="mwMain" data-desk="open">${deskTitle}</button>
+      ${counts.map(({key,count})=>`<button type="button" data-desk="${key}" class="${key==='late'?'mwLate':''}">${labels[key]}<bdi class="mwCount">${num(count)}</bdi></button>`).join('')}`}
+      ${mayor?`<button type="button" class="mwMain" data-reports>${T('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports')} · ${num(data.urban?.approved?.total??list(data.approved).length)}</button>`:''}</div>
+      <div class="mwTools">${!mayor&&api.canDaily(1)&&['home','daily','forms','eval'].includes(page)?`<button type="button" data-entry>${T('ثبت با شماره یا QR','د شمېرې یا QR له لارې ثبت','Enter by serial or QR')}</button>`:''}
+      ${data.urban?`<button type="button" data-brief>${brief}</button>`:''}</div></div>
+      ${contextual&&preview?`<div class="mwNext"><div><small>${next} · ${esc(preview.unit)} · ${esc(L[preview.r.sla]||'')} <bdi>${esc(preview.r.due)}</bdi></small><b dir="auto">${esc(preview.title)}</b></div>
+      <button type="button" data-next>${esc(L[preview.r.allowed?.[0]]||openCase)}</button></div>`:''}`;
+    view.querySelector('.titlebar').after(tools);
+    tools.onclick=e=>{
+      const b=e.target.closest('button');
+      if(!b)return;
+      if(b.hasAttribute('data-brief'))showBrief();
+      if(b.hasAttribute('data-reports'))api.go('reports');
+      if(b.hasAttribute('data-next'))api.open(preview.index);
+      if(b.hasAttribute('data-entry'))api.workflow(1);
+      if(b.dataset.desk)openDesk(b.dataset.desk,false);
+    };
+    if(mayor)return;
+    function openDesk(filter,global){
+      if(!tools.isConnected||api.modal.open||document.querySelector('dialog[open]')||ASI.inModule())return;
+      const modal=document.createElement('dialog');
+      modal.id='muDesk';
+      modal.dir=document.documentElement.dir;
+      modal.setAttribute('aria-labelledby','mwTitle');
+      const byRef=new Map(items.map(x=>[ref(x.r),x]));
+      const options=(entries,first)=>`<option value="">${first}</option>`+
+        [...entries].map(([key,value])=>`<option value="${esc(key)}">${esc(value)}</option>`).join('');
+      const kindOptions=new Map(items.map(x=>[x.r.k,x.kind]));
+      const units=new Map(items.filter(x=>x.r.unit).map(x=>[x.r.unit,x.unit]));
+      const zones=Array.from({length:12},(_,i)=>['N'+String(i+1).padStart(2,'0'),T('ناحیه','ناحیه','District')+' '+num(i+1)]);
+      const section=T('نوع ثبت','د ثبت ډول','Record type');
+      const department=T('اداره','اداره','Department');
+      const district=T('ناحیه','ناحیه','District');
+      const reset=T('پاک‌کردن فیلترها','چاڼ پاکول','Clear filters');
+      const empty=T('موردی با این مشخصات یافت نشد.','مورد ونه موندل شو.','No matching records.');
+      const links=T('ثبت‌های مرتبط','اړوند ثبتونه','Linked records');
+      const nav=T('رفتن به بخش','برخې ته لاړ شئ','Go to section');
+      const caseLabel=T('مشخصات دوسیه','د دوسیې معلومات','Case details');
+      const choose=T('عنوان، شماره، اداره یا ناحیه','سرلیک، شمېره، اداره یا ناحیه','Title, serial, department or district');
+      const pages=api.pages.filter(([id])=>id!=='admin'||api.manager);
+      modal.innerHTML=`<div class="mwTop"><h2 id="mwTitle">${deskTitle}</h2>
+        <div class="mwTools"><button type="button" data-catalog>${T('فهرست‌ها و شاخص‌ها','لړلیکونه او شاخصونه','Directory and KPIs')}</button>
+          <button type="button" data-close aria-label="${T('بستن','تړل','Close')}">×</button></div></div>
+        <div class="mwControls"><input data-query type="search" dir="auto" autocomplete="off" aria-label="${search}" placeholder="${choose}">
+          <select data-kind aria-label="${section}">${options(kindOptions,section)}</select>
+          <select data-unit aria-label="${department}">${options(units,department)}</select>
+          <select data-zone aria-label="${district}">${options(zones,district)}</select></div>
+        <div class="mwChips" data-chips></div>
+        <div class="mwBody"><div class="mwList"></div><div class="mwDetail" aria-label="${caseLabel}"></div></div>
+        <div class="mwFoot"><small data-total aria-live="polite"></small><div class="mwTools">
+          <button type="button" data-back>${T('قبلی','مخکینی','Previous')}</button>
+          <button type="button" data-forward>${T('بعدی','بل','Next')}</button>
+          <button type="button" data-clear>${reset}</button></div></div>`;
+      const el=q=>modal.querySelector(q);
+      const query=el('[data-query]'),kind=el('[data-kind]'),unit=el('[data-unit]'),area=el('[data-zone]');
+      const rows=el('.mwList'),detail=el('.mwDetail');
+      let current,offset=0,results=[],history=[];
+      let scoped=!global&&local.length!==items.length;
+      const pageSize=30;
+      const run=callback=>{modal.close();callback()};
+      const showDetail=x=>{
+        current=x;
+        detail.hidden=!x;
+        rows.parentElement.style.gridTemplateColumns=x?'':'1fr';
+        if(!x){detail.replaceChildren();return}
+        for(const b of rows.querySelectorAll('[data-pick]')) b.setAttribute('aria-current',String(+b.dataset.pick===x.index));
+        const r=x.r;
+        const related=[...new Set(list(r.related))].map(key=>byRef.get(key)).filter(o=>o&&o!==x);
+        const op=list(r.allowed)[0];
+        const statuses=[x.filters.critical&&labels.critical,x.filters.risk&&labels.risk,x.filters.unassigned&&labels.unassigned,x.filters.missing&&labels.missing].filter(Boolean);
+        detail.innerHTML=`<small>${esc(x.kind)} · <bdi>${esc(x.serial)}</bdi></small>
+          <h3 dir="auto">${esc(x.title)}</h3>
+          <div class="mwLinks">${statuses.map(s=>`<span class="mwTag" data-late="${x.filters.late}">${s}</span>`).join('')}</div>
+          <dl><dt>${department}</dt><dd>${esc(x.unit)}</dd><dt>${district}</dt><dd dir="ltr">${esc(x.zones.join(', ')||'—')}</dd>
+            <dt>${T('مهلت','مهلت','Deadline')}</dt><dd>${esc(L[r.sla]||'')} <bdi>${esc(r.due||'—')}</bdi></dd>
+            <dt>${T('مرحلۀ کار','د کار پړاو','Stage')}</dt><dd>${esc(L[r.phase]||'—')}</dd>
+            ${x.safe?'':`<dt>${proof}</dt><dd>${num(list(r.evidence).length)}</dd>`}</dl>
+          <div class="mwLinks"><button type="button" class="mwMain" data-case>${openCase}</button>
+            ${history.length?`<button type="button" data-parent>${T('برگشت','شاته','Back')}</button>`:''}</div>
+          ${op?`<p>${next} · ${esc(L[op]||op)}</p>`:''}
+          ${related.length?`<p>${links} · ${num(related.length)}</p><div class="mwRelated">${related.map(a=>`<button type="button" data-link="${a.index}"><small>${esc(a.kind)} · ${esc(L[a.r.sla])}</small>${esc(a.title)}</button>`).join('')}</div>`:''}`;
+        detail.scrollTop=0;
+      };
+      function draw(){
+        const q=normalize(query.value),terms=q.split(/\s+/).filter(Boolean);
+        const filtered=(scoped?local:items).filter(x=>(!kind.value||kind.value===x.r.k)&&(!area.value||x.zones.includes(area.value))&&
+          (!unit.value||unit.value===x.r.unit)&&terms.every(term=>x.haystack.includes(term)));
+        const keys=Object.keys(labels).filter(key=>key===filter||['all','open','late','today','action'].includes(key)||filtered.some(x=>x.filters[key]));
+        el('[data-chips]').innerHTML=(local.length!==items.length?`<button type="button" data-scope aria-pressed="${scoped}">${scoped?inPage:allPages}</button>`:'')+
+          keys.map(key=>`<button type="button" data-state="${key}" aria-pressed="${filter===key}">${labels[key]} · ${num(filtered.filter(x=>x.filters[key]).length)}</button>`).join('');
+        results=filtered.filter(x=>x.filters[filter]);
+        const visible=results.slice(offset,offset+pageSize);
+        const routes=global&&q&&!offset?pages.filter(([id,name])=>terms.every(term=>normalize(id+' '+name).includes(term))).slice(0,5):[];
+        rows.innerHTML=routes.map(([id,name])=>`<button type="button" class="mwCase" data-go="${esc(id)}"><small>${nav}</small>${esc(name)}</button>`).join('')+
+          visible.map(x=>`<button type="button" class="mwCase" data-pick="${x.index}"><span class="mwTag" data-late="${x.filters.late}">${esc(L[x.r.sla]||x.kind)}</span>
+            <b dir="auto">${esc(x.title)}</b><small>${esc(x.unit)} · ${esc(x.kind)} <bdi>${esc(x.r.due)}</bdi></small></button>`).join('')+
+          (routes.length||visible.length?'':`<div class="mwEmpty">${empty}</div>`);
+        rows.scrollTop=0;
+        el('[data-total]').textContent=results.length?num(offset+1)+' – '+num(offset+visible.length)+' / '+num(results.length):num(0);
+        el('[data-back]').disabled=offset===0;
+        el('[data-forward]').disabled=offset+pageSize>=results.length;
+        history=[];
+        showDetail(visible[0]);
+      }
+      const restart=()=>{offset=0;draw()};
+      query.oninput=restart;
+      kind.onchange=unit.onchange=area.onchange=restart;
+      query.onkeydown=e=>{
+        if(e.isComposing)return;
+        if(e.key==='ArrowDown'){e.preventDefault();rows.querySelector('button')?.focus()}
+        if(e.key==='Enter'){
+          e.preventDefault();
+          const route=rows.querySelector('[data-go]');
+          if(route)route.click();else if(current)run(()=>api.open(current.index));
+        }
+      };
+      modal.onclick=e=>{
+        const b=e.target.closest('button');
+        if(!b||b.disabled)return;
+        const d=b.dataset;
+        if('close' in d)return modal.close();
+        if('catalog' in d)return run(api.searchAll);
+        if('go' in d)return run(()=>api.go(d.go));
+        if('scope' in d){scoped=!scoped;return restart()}
+        if('state' in d){filter=d.state;return restart()}
+        if('clear' in d){query.value=unit.value=kind.value=area.value='';scoped=false;filter='all';return restart()}
+        if('back' in d||'forward' in d){offset+=('back' in d?-1:1)*pageSize;return draw()}
+        if('case' in d&&current)return run(()=>api.open(current.index));
+        if('parent' in d&&history.length)return showDetail(history.pop());
+        if('pick' in d||'link' in d){
+          const target=items.find(x=>x.index===Number(d.pick??d.link));
+          if(!target)return;
+          if('link' in d)history.push(current);else history=[];
+          showDetail(target);
+        }
+      };
+      modal.onclose=()=>modal.remove();
+      document.body.appendChild(modal);
+      draw();
+      modal.showModal();
+      query.focus();
+    }
+    const bar=document.querySelector('#bar .search');
+    if(bar)bar.onclick=()=>ASI.inModule()?api.searchAll():openDesk('all',true);
+    // Only the current localized renderer handles the shortcut. Leave open editors in control.
+    const shortcut=e=>{
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!ASI.inModule()){
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if(!document.querySelector('dialog[open]'))openDesk('all',true);
+      }
+    };
+    document.addEventListener('keydown',shortcut,{capture:true,signal:scope.signal});
+    cleanup=()=>document.removeEventListener('keydown',shortcut,true);
+  }
+  let cleanup;
+  return {mount(api){cleanup?.();cleanup=null;mount(api)}};
+})();
+</script>

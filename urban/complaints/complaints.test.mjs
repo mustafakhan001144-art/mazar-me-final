@@ -37,11 +37,15 @@ const fixture = () => {
   function batchUpdate({requests},id) {
     assert.equal(id,target); assert.ok(f.locked);
     log.push(requests);
-    for (const {addSheet,appendCells} of requests) {
+    for (const {addSheet,appendCells,updateCells} of requests) {
       if (addSheet) {
         const {title,sheetId} = addSheet.properties;
-        assert.equal(title,'Complaint_Revisions');assert.ok(!Object.values(ids).includes(sheetId));
+        assert.ok(['Complaint_Revisions','QR_Inbox'].includes(title));assert.ok(!Object.values(ids).includes(sheetId));
         ids[title]=sheetId;dest[title]=[];
+      } else if (updateCells) {
+        const {sheetId,rowIndex,columnIndex}=updateCells.start;
+        assert.equal(sheetId,ids.QR_Inbox);assert.equal(columnIndex,5);
+        dest.QR_Inbox[rowIndex][columnIndex]=updateCells.rows[0].values[0].userEnteredValue.stringValue;
       } else {
         const name = Object.keys(ids).find(k=>ids[k]===appendCells.sheetId);
         for (const item of appendCells.rows) {
@@ -125,7 +129,7 @@ test('lock contention, false success and lost acknowledgement recover without du
   f.after=null;assert.equal(f.c.muComplaintsSync_().complaints,2);assert.equal(f.dest.complaints.length,3);
 });
 
-test('overlay verifies target, applies exact five hooks once and refuses drift before writing',()=>{
+test('overlay verifies target, applies private intake and staff hooks once and refuses drift before writing',()=>{
   const dir = mkdtempSync(join(tmpdir(),'mu-complaints-'));
   try {
     const files = ['.clasp.json','AsiV136.js','Code.js','AdminRecordCleanup.js','WorkflowHubServer.js'];
@@ -142,46 +146,103 @@ test('overlay verifies target, applies exact five hooks once and refuses drift b
     writeFileSync(join(dir,'WorkflowHubServer.js'),workflow);
     const changed = applyComplaints(dir), first=changed.map(read);
     assert.equal(first[0],src);
-    assert.deepEqual(first.slice(1).map(body=>body.match(/muComplaintCommitted_\(/g).length),[1,1,1,2]);
+    assert.deepEqual(first.slice(1).map(body=>body.match(/muComplaintCommitted_\(/g).length),[2,1,1,2]);
     applyComplaints(dir); assert.deepEqual(changed.map(read),first);
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
-test('real QR submission hook mirrors only after atomic complaint and audit commit and preserves rate limits',()=>{
+const token='a'.repeat(32), ticket='CMP-1405-'+token.toUpperCase();
+const received='2026-12-25T22:45:00.000Z';
+const submission={details:'private story',address:'private place',phone:'0700000000',gps:{lat:36,lng:67},
+  photoId:'photo-secret',language:'fa'};
+function intake(){
+  const f=fixture(), {c,source,dest,cache}=f;
+  source.complaints.splice(1);
+  const db = {complaints:[],units:[{id:'U08-12'}],users:[{id:'admin',role:'admin',active:'yes'}],audit:[]};
+  const batch=c.Sheets.Spreadsheets.batchUpdate;
+  const store=c.CacheService.getScriptCache();
+  store.remove=k=>cache.delete(k);
+  c.CacheService.getScriptCache=()=>store;
+  Object.assign(c,{
+    props_:()=>({getProperty:()=> '1'}),check_:(ok,code)=>{if(!ok)throw Error(code);},
+    Utilities:{getUuid:()=>token,formatDate:()=> '2026-12-26'},readDb_:()=>({db,indexes:{}}),
+    time_:()=>({today:'2026-12-26',now:received}),MZCAL:{fromISO:()=>({solar:'1405'})},
+    uuid_:()=> 'audit-fixture',batchRequests_:(cfg,idx,changes)=>changes
+  });
+  c.Sheets.Spreadsheets.batchUpdate=(body,id)=>{
+    if(id!==master) return batch(body,id);
+    assert.ok(dest.QR_Inbox && dest.QR_Inbox[1][5]==='pending');
+    if(f.offline)throw Error('master offline');
+    const [newCase,event]=body.requests;
+    assert.equal(event.row.record,newCase.row.id);
+    assert.equal(body.requests.length,2);
+    db.audit.push(event.row);db.complaints.push(newCase.row);
+    source.complaints.push(columns.map(k=>k==='snapshot'?JSON.stringify(newCase.row[k]):newCase.row[k]));
+    if(f.afterMaster)throw Error('lost acknowledgement');
+  };
+  return Object.assign(f,{db});
+}
+
+test('guest tickets survive master acknowledgement loss, sync once and never restore deleted cases',()=>{
+  const f=intake(), {c,dest,db,cache}=f;
+  c.ASI136_CATEGORIES_={roads:'سرک'};
+  f.locked=true;
+  c.muQrSave_(c.muQrPrivate_(f.options),ticket,received,'12','roads',submission);
+  assert.deepEqual(dest.QR_Inbox[0],['Ticket','Received','District','Category','Payload','Status']);
+  assert.equal(dest.QR_Inbox[1][5],'pending');
+  f.afterMaster=true;
+  assert.equal(c.muComplaintsSync_().ok,false);
+  assert.equal(db.complaints.length,1);assert.equal(dest.QR_Inbox[1][5],'pending');
+  f.afterMaster=false;
+  assert.equal(c.muComplaintsSync_().incoming,1);
+  assert.equal(db.complaints[0].id,'CMP-'+token.toUpperCase());
+  assert.equal(db.complaints[0].date,'2026-12-26');
+  assert.equal(dest.QR_Inbox[1][5],'open');
+  assert.doesNotMatch(JSON.stringify([db,[...cache.values()]]),/private story|private place|photo-secret|0700000000|latitude|longitude|gps/);
+  db.complaints[0].state='deleted';f.source.complaints[1][1]='deleted';
+  assert.equal(c.muComplaintsSync_().complaints,0);
+  assert.equal(dest.QR_Inbox[1][5],'deleted');
+  db.complaints.splice(0);f.source.complaints.splice(1);
+  c.muComplaintsSync_();
+  assert.equal(db.complaints.length,0);assert.equal(db.audit.length,1);
+});
+
+test('private workbook permission or save failures cannot fall back to master storage',()=>{
+  const f=intake(), {c,db}=f;
+  f.locked=true;
+  f.drive.getSharingAccess=()=> 'PUBLIC';
+  assert.throws(()=>c.muQrPrivate_(f.options));
+  f.drive.getSharingAccess=()=> 'PRIVATE';
+  const dest=c.muQrPrivate_(f.options);
+  c.Sheets.Spreadsheets.batchUpdate=()=>{throw Error('private offline');};
+  assert.throws(()=>c.muQrSave_(dest,ticket,received,'12','roads',submission));
+  assert.equal(db.complaints.length,0);assert.equal(db.audit.length,0);
+});
+
+test('real signed-in QR saves privately before projecting only allowed fields and keeps its rate limits',()=>{
   const dir = mkdtempSync(join(tmpdir(),'mu-qr-'));
   try {
     for (const name of ['.clasp.json','AsiV136.js','Code.js','AdminRecordCleanup.js','WorkflowHubServer.js'])
       copyFileSync(join(candidate,name),join(dir,name));
     applyComplaints(dir);
-    const {c,source,dest,cache,log} = fixture();
-    source.complaints.splice(1);
-    const db = {complaints:[],units:[{id:'U08-12'}],users:[{id:'admin',role:'admin',active:'yes'}]}, audit=[];
-    const token = 'a'.repeat(32), input = {token,district:'12',details:'fixture',category:'roads'};
-    const batch = c.Sheets.Spreadsheets.batchUpdate;
-    const store = c.CacheService.getScriptCache();
-    store.remove=k=>cache.delete(k);
-    c.CacheService.getScriptCache=()=>store;
-    Object.assign(c,{
-      props_:()=>({getProperty:()=> '1'}),check_:(ok,code)=>{if(!ok) throw Error(code);},
-      Utilities:{getUuid:()=>token},readDb_:()=>({db,indexes:{}}),time_:()=>({today:'2026-12-25',now:'now'}),
-      MZCAL:{fromISO:()=>({solar:'1405'})},uuid_:()=> 'audit-fixture',batchRequests_:(cfg,idx,changes)=>changes
-    });
+    const f=intake(), {c,db,dest,cache}=f;
+    const input = {token,district:'12',details:'private story',category:'roads',phone:'0700000000',address:'private place'};
     vm.runInContext(readFileSync(join(dir,'AsiV136.js'),'utf8'),c);
     assert.equal(c.asi136PublicBootstrap().token,token);
-    c.Sheets.Spreadsheets.batchUpdate=()=>{throw Error('master offline');};
-    assert.throws(()=>c.asi136SubmitComplaint(input),/master offline/);assert.equal(log.length,0);
-    c.Sheets.Spreadsheets.batchUpdate=(body,id)=>{
-      if(id!==master) return batch(body,id);
-      const [newCase,event]=body.requests;
-      assert.equal(event.row.record,newCase.row.id);
-      audit.push(event);db.complaints.push(newCase.row);
-      source.complaints.push(columns.map(k=>k==='snapshot'?JSON.stringify(newCase.row[k]):newCase.row[k]));
-    };
+    f.offline=true;
     const saved = c.asi136SubmitComplaint(input);
-    assert.equal(saved.ticket,'CMP-1405-'+token.toUpperCase());
+    assert.equal(saved.ticket,ticket);
     assert.deepEqual(Object.keys(saved),['ticket']);assert.equal(cache.has('asi136-public-'+token),false);
-    assert.equal(c.asi136SubmitComplaint(input).ticket,saved.ticket);assert.equal(audit.length,1);
-    assert.equal(log.length,1);assert.equal(dest.complaints[1][2],'U08-12');
+    assert.equal(db.complaints.length,0);assert.equal(dest.QR_Inbox[1][5],'pending');
+    assert.equal(JSON.parse(dest.QR_Inbox[1][4]).details,'private story');
+    assert.equal(c.asi136SubmitComplaint(input).ticket,ticket);
+    assert.equal(dest.QR_Inbox.length,2);
+    f.offline=false;
+    assert.equal(c.muComplaintsSync_().incoming,1);
+    assert.equal(dest.QR_Inbox[1][5],'open');
+    assert.equal(c.asi136SubmitComplaint(input).ticket,ticket);
+    assert.equal(db.audit.length,1);assert.equal(db.complaints.length,1);
+    assert.doesNotMatch(JSON.stringify(db),/private story|0700000000|private place/);
     assert.equal(c.muComplaintsHealth_().districts[11],1);
     assert.throws(()=>c.asi136SubmitComplaint({...input,token:'b'.repeat(32)}),/access/);
   } finally {rmSync(dir,{recursive:true,force:true});}

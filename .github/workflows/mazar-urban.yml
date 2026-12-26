@@ -13,8 +13,8 @@ jobs:
     if: >-
       github.repository == 'mustafakhan001144-art/mazar-me-final' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'integration/muic-spatial-146' && github.base_ref == 'main') ||
-      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-spatial-146' || github.event.ref == 'rollback/muic-spatial-146')))
+      github.head_ref == 'integration/muic-workspace-147' && github.base_ref == 'main') ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-workspace-147' || github.event.ref == 'rollback/muic-workspace-147')))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -57,26 +57,31 @@ jobs:
           echo "LATEST=$latest" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
-      - name: Build on immutable V145 and run isolated regression tests
-        if: github.event.ref != 'rollback/muic-spatial-146'
+      - name: Build on immutable V146 and run isolated regression tests
+        if: github.event.ref != 'rollback/muic-workspace-147'
         run: |
           set -euo pipefail
-          test "$PINNED" = 145
-          [[ "$LATEST" == 145 || "$LATEST" == 146 ]]
+          test "$PINNED" = 146
+          [[ "$LATEST" == 146 || "$LATEST" == 147 ]]
           node urban/build.mjs "$V139_CANDIDATE"
-          diff -qr --exclude=MazarOperations.js --exclude=MazarUrbanUI.html "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
-          if [[ "$LATEST" == 146 ]]; then
+          files=(AsiModule.html MazarUrbanUI.html Asifa.html Asips.html Asien.html AsiV136.js MazarComplaints.js)
+          for file in "${files[@]}"; do
+            test -f "$PRIVATE_ROOT/base/$file"
+            test -s "$V139_CANDIDATE/$file" && test ! -L "$V139_CANDIDATE/$file" || exit 1
+          done
+          diff -qr "${files[@]/#/--exclude=}" "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
+          if [[ "$LATEST" == 147 ]]; then
             diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$V139_CANDIDATE"
           fi
           if ! diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null; then
-            test "$LATEST" = 145
+            test "$LATEST" = 146
             diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
           fi
-          node --test urban/tests/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
+          node --test urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
           python unity/authority-ocr.test.py
           node --test tests/*.mjs
       - name: Exercise three workspaces and prior flows in isolated Chromium
-        if: github.event.ref != 'rollback/muic-spatial-146'
+        if: github.event.ref != 'rollback/muic-workspace-147'
         run: |
           set -euo pipefail
           python -m pip install playwright==1.51.0
@@ -85,7 +90,7 @@ jobs:
           python urban/tests/live.py
           python urban/tests/browser.py
           python urban/tests/regression.py
-      - name: Promote tested immutable V146 at existing endpoint or return to V145
+      - name: Promote tested immutable V147 at existing endpoint or return to V146
         if: github.event_name == 'create'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -115,44 +120,44 @@ jobs:
           fallback(){
             local current
             current="$(live)"
-            [[ "$current" == 145 || "$current" == 146 ]] || return 1
-            echo 'Restoring immutable version 145'
-            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 145 -d 'Mazar Urban release rollback V145' >/dev/null
-            verify 145
+            [[ "$current" == 146 || "$current" == 147 ]] || return 1
+            echo 'Restoring immutable version 146'
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 146 -d 'Mazar Urban release rollback V146' >/dev/null
+            verify 146
           }
-          if [[ "$RELEASE_REF" == rollback/muic-spatial-146 ]]; then
-            test "$(live)" = 146
+          if [[ "$RELEASE_REF" == rollback/muic-workspace-147 ]]; then
+            test "$(live)" = 147
             fallback
             exit
           fi
-          test "$RELEASE_REF" = release/muic-spatial-146
-          test "$(live)" = 145
+          test "$RELEASE_REF" = release/muic-workspace-147
+          test "$(live)" = 146
           test "$(latest)" = "$LATEST"
           clasp pull >/dev/null
           diff -qr --exclude='.clasp*' . ../editor
           diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
           diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
-          if [[ "$LATEST" == 145 ]]; then
+          if [[ "$LATEST" == 146 ]]; then
             if ! diff -qr --exclude='.clasp*' . "$V139_CANDIDATE" >/dev/null; then
               diff -qr --exclude='.clasp*' . ../base
               (cd "$V139_CANDIDATE" && clasp push >/dev/null)
             fi
             (cd ../readback && clasp pull >/dev/null)
             diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE"
-            test "$(latest)" = 145
-            clasp create-version "Municipal spatial operations V146 $GITHUB_SHA"
+            test "$(latest)" = 146
+            clasp create-version "Municipal workspace V147 $GITHUB_SHA"
             # Version listings may lag creation. Never repeat create-version in this loop.
             for n in {1..15}; do
-              if [[ "$(latest)" == 146 ]]; then break; fi
+              if [[ "$(latest)" == 147 ]]; then break; fi
               sleep 3
             done
           fi
-          test "$(latest)" = 146
-          (cd ../immutable && clasp pull --versionNumber 146 >/dev/null)
+          test "$(latest)" = 147
+          (cd ../immutable && clasp pull --versionNumber 147 >/dev/null)
           diff -qr --exclude='.clasp*' ../immutable "$V139_CANDIDATE"
-          test "$(live)" = 145
-          echo "Verified V146 readback, promoting at original endpoint"
-          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 146 -d "Mazar Urban Intelligence Centre V146" >/dev/null || ! verify 146; then
+          test "$(live)" = 146
+          echo "Verified V147 readback, promoting at original endpoint"
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 147 -d "Mazar Urban Intelligence Centre V147" >/dev/null || ! verify 147; then
             fallback; exit 1
           fi
           rm -f "$HOME/.clasprc.json"
@@ -161,9 +166,60 @@ jobs:
             fallback; exit 1
           fi
           authenticate
-          verify 146
+          verify 147
           echo "Production source matches the tested immutable build"
       - name: Clean up private source
         if: always()
         run: |
           if [[ "${PRIVATE_ROOT:-}" == /tmp/tmp.* ]]; then rm -rf "$PRIVATE_ROOT"; fi
+  citizen:
+    if: >-
+      github.repository == 'mustafakhan001144-art/mazar-me-final' &&
+      github.event_name == 'create' && github.event.ref_type == 'branch' &&
+      github.event.ref == 'release/muic-citizen-147'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CITIZEN_SCRIPT_ID: 1GXrTsEL3ZCYD_poBKF8oUuNcjK7vEIKmrnt_AOJ3qFWbEcZ5O8aGdCa8
+      STAFF_SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      STAFF_DEPLOYMENT: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @google/clasp@3.4.1
+      - run: node --test urban/guest/guest.test.mjs
+      - name: Validate isolated project and stage only citizen code
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          unset GH_TOKEN
+          test "$CITIZEN_SCRIPT_ID" != "$STAFF_SCRIPT_ID"
+          test -n "$CLASPRC_JSON" && test ! -e "$HOME/.clasprc.json"
+          w="$(mktemp -d)"
+          trap 'rm -f "$HOME/.clasprc.json"; rm -rf "$w"' EXIT
+          mkdir "$w"/{staff,guest,readback}
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$STAFF_SCRIPT_ID" > "$w/staff/.clasp.json"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$CITIZEN_SCRIPT_ID" > "$w/guest/.clasp.json"
+          cp "$w/guest/.clasp.json" "$w/readback/"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          cd "$w/staff"
+          clasp list-deployments --json | jq -e --arg id "$STAFF_DEPLOYMENT" 'any(.[]; .deploymentId==$id and .versionNumber==147)' >/dev/null
+          clasp pull --versionNumber 147 >/dev/null
+          cd "$w/guest"
+          clasp pull >/dev/null
+          clasp list-deployments --json | jq -e 'all(.[]; .versionNumber==null)' >/dev/null
+          node "$GITHUB_WORKSPACE/urban/guest/assemble.mjs" "$w/staff" "$w/guest"
+          clasp push --force >/dev/null
+          cd "$w/readback"
+          clasp pull >/dev/null
+          diff -qr --exclude='.clasp*' "$w/guest" "$w/readback"
+          echo 'Verified isolated citizen source. Publish via the project owner session.'

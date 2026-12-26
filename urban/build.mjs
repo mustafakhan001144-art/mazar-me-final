@@ -18,7 +18,8 @@ const replace=(file,anchor,target)=>{
   pending.set(file,body.replace(anchor,()=>target));
 };
 const source=f=>readFileSync(new URL('./src/'+f,import.meta.url),'utf8');
-const ui=assembleUrbanUI(read('AsiLibraries.html'));
+const spatial=assembleUrbanUI(read('AsiLibraries.html'));
+const ui=[spatial,source('MazarWorkspace.html'),source('MazarBrief.html')].join('\n');
 if (existsSync(join(dir,'MazarUrbanUI.html'))) {
   // An installed V145 already owns the routing, authorization and daily hooks.
   const baseline={
@@ -30,7 +31,8 @@ if (existsSync(join(dir,'MazarUrbanUI.html'))) {
   for (const [file,hash] of Object.entries(baseline)) {
     const current=read(file), next=file==='MazarUrbanUI.html' ? ui : source(file);
     if (current===next) continue;
-    assert.equal(createHash('sha256').update(current).digest('hex'),hash,'Unexpected installed '+file);
+    if (file!=='MazarUrbanUI.html'||current!==spatial)
+      assert.equal(createHash('sha256').update(current).digest('hex'),hash,'Unexpected installed '+file);
     pending.set(file,next);
   }
 } else {
@@ -59,11 +61,32 @@ for(const lang of ['fa','ps','en']){
   replace(path,"if(page==='home')return liveTotals()+mapped()",`if(page==='home')return '<div id="muicRoot"></div>'+liveTotals()+mapped()`);
   replace(path,"if(embedded&&data&&window.ASI136){",mount+"\nif(embedded&&data&&window.ASI136){");
 }
-applyComplaints(dir);
 const daily=read('Code.js').match(/function runDaily_\(\) \{\s+const config = config_\(\);\s+requireOwner_\(config, true\);/g);
 if (daily?.length!==1)throw Error('Daily owner hook mismatch');
 replace('Code.js',daily[0],daily[0]+'\n  muDailyBootstrap_(config);');
 }
+// Each language owns its renderer. Keep its original authorization and route handlers.
+const dashboard="if(embedded&&data&&page==='home'&&$('muicRoot')&&window.MazarUrban) {";
+const workspace=`if(embedded&&window.MazarWorkspace) {
+  window.MazarWorkspace.mount({data,page,zone,lang,T,num,L,pages,groups,entryNames,go,openRows,
+    open:caseOpen,drill,liveName,iName,scope,show,modal,searchAll,workflow,canDaily,
+    manager:isAdmin(),district:i=>ASI.district(i,data)});
+ }`;
+for (const lang of ['fa','ps','en']) {
+  const file='Asi'+lang+'.html';
+  const content=pending.get(file)??read(file);
+  if (!content.includes(workspace)) replace(file,dashboard,workspace+'\n'+dashboard);
+  const applyLoad='if(!modal.open&&!busy){data=d;';
+  const guardedLoad="if(!modal.open&&!busy&&!document.querySelector('#muDesk[open],#muBrief[open]')){data=d;";
+  if(!content.includes(guardedLoad)) replace(file,applyLoad,guardedLoad);
+}
+const moduleTools=source('MazarModuleTools.html');
+const moduleBase=read('AsiModule.html');
+if (!moduleBase.endsWith(moduleTools)) {
+  assert(!moduleBase.includes('muModuleTools'),'Unexpected module utilities');
+  pending.set('AsiModule.html',moduleBase+'\n'+moduleTools);
+}
+applyComplaints(dir);
 const js=[...new Set([...readdirSync(dir),...pending.keys()])].filter(f=>f.endsWith('.js'));
 new Script(js.map(file=>pending.get(file)??read(file)).join('\n'),{filename:'Apps Script'});
 for (const [file,body] of pending)if(file.endsWith('.html'))for(const match of body.matchAll(/<script>([\s\S]*?)<\/script>/gi))new Script(match[1],{filename:file});

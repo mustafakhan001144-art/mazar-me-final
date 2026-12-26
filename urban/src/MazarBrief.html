@@ -1,0 +1,223 @@
+<style>
+#muBrief{position:fixed;inset:0;margin:auto;width:min(820px,96vw);max-width:96vw;height:auto;max-height:92dvh;padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line,#d0dddf);border-radius:18px;background:var(--paper,#fff);color:var(--ink,#133348);font:inherit;box-shadow:0 24px 84px #09263d33}
+#muBrief::backdrop{background:rgb(10 35 53 / 52%)}
+#muBrief .mbTools{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 20px;background:inherit;border-bottom:1px solid var(--line,#d0dddf)}
+#muBrief .mbTools button{min-height:42px;padding:7px 16px;border:1px solid var(--line,#d0dddf);border-radius:9px;background:transparent;color:inherit;cursor:pointer;font:inherit}
+#muBrief .mbTools button[data-brief-print]{background:#00665f;color:#fff;border-color:#00665f}
+#muBrief button:focus-visible{outline:3px solid #c98c27;outline-offset:2px}
+.mbSheet{padding:22px 28px;font:inherit;line-height:1.6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.mbSheet .mbHead{border-bottom:3px solid #19897e;padding-bottom:12px;margin-bottom:14px}
+.mbSheet h2,.mbSheet h3{font-family:inherit;color:inherit;margin:0;line-height:1.45}
+.mbSheet h2{font-size:23px;margin-top:4px}
+.mbSheet h3{font-size:16px;margin:17px 0 5px}
+.mbSheet .mbMeta{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-size:14px;color:var(--muted,#4a6372)}
+.mbSheet .mbStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}
+.mbStats div{padding:9px 12px;border-radius:10px;background:#448f880e;border:1px solid var(--line,#d0dddf);font-size:14px}
+.mbStats bdi{display:block;font-size:24px;line-height:1.4;font-weight:750}
+.mbSheet p{font-size:14px;line-height:1.65;margin:6px 0}
+.mbSheet table{display:table;width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:14px;color:inherit}
+.mbSheet th,.mbSheet td{height:auto;white-space:normal;text-align:center;padding:5px;border-bottom:1px solid var(--line,#d0dddf);vertical-align:middle;overflow-wrap:anywhere;color:inherit}
+.mbSheet th{background:#58909313;font-weight:650}
+.mbSheet :is(td,th):first-child{width:40%;text-align:start;padding-inline-start:8px}
+.mbSheet .mbDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;direction:ltr;text-align:center;padding:8px 0;border-block:1px solid var(--line,#d0dddf)}
+.mbSheet .mbDays time{display:block;font-size:13px}
+.mbSheet .mbDays strong{font-size:18px}
+.mbSheet .mbFoot{color:var(--muted,#4a6372);font-size:13px;margin-top:16px}
+@media screen and (max-width:560px){
+  .mbSheet{padding:14px}.mbSheet h2{font-size:19px}.mbSheet .mbStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mbSheet table,.mbSheet .mbDays time{font-size:12px}.mbSheet th,.mbSheet td{padding:5px 2px}
+  #muBrief .mbTools{padding:8px 12px}
+}
+#muBriefPaper{display:none}
+@media print{
+  html:has(#muBrief[open]),body:has(>#muBrief[open]){display:block!important;position:static!important;width:auto!important;height:auto!important;overflow:visible!important;background:#fff!important;margin:0!important;padding:0!important}
+  body:has(>#muBrief[open])>:not(#muBrief,#muBriefPaper),#muBrief .mbTools,body:has(>#muBriefPaper) #muBrief{display:none!important}
+  #muBrief::backdrop{background:transparent}
+  #muBrief[open],body>#muBriefPaper{display:block;position:static!important;inset:auto!important;overflow:visible!important;border:0!important;box-shadow:none!important;width:auto!important;max-width:none!important;max-height:none!important;margin:0!important}
+  .mbSheet,.mbSheet *{color:#132f42!important;background:#fff!important;box-shadow:none!important;max-height:none!important}
+  .mbSheet{padding:0;font-size:10pt}
+  .mbSheet h2{font-size:15pt}.mbSheet h3{font-size:11pt;margin-top:9pt;break-after:avoid}
+  .mbSheet table,.mbSheet p,.mbSheet .mbStats div,.mbSheet .mbMeta,.mbSheet .mbDays time{font-size:9pt}
+  .mbSheet .mbStats bdi{font-size:14pt}
+  .mbSheet tr,.mbSheet .mbStats,.mbSheet .mbDays{break-inside:avoid}
+  .mbSheet th,.mbSheet td{padding:3pt}
+}
+</style>
+<script>
+window.MazarBrief=(()=>{
+  function open(api){
+    const {data,T,num,lang}=api;
+    const m=data?.urban;
+    if(!m||!['manager','staff','mayor'].includes(m.role)||document.getElementById('muBrief'))return;
+    const dialog=document.createElement('dialog');
+    dialog.id='muBrief';
+    dialog.dir=lang==='en'?'ltr':'rtl';
+    dialog.setAttribute('aria-labelledby','muBriefTitle');
+    dialog.dataset.briefRole=m.role;
+    const add=(parent,tag,text,css)=>{
+      const node=document.createElement(tag);
+      if(text!=null)node.textContent=text;
+      if(css)node.className=css;
+      parent.appendChild(node);
+      return node;
+    };
+    const number=n=>Number.isSafeInteger(n)?num(n):'—';
+    const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s:'—';
+    const tools=add(dialog,'div',null,'mbTools');
+    const print=add(tools,'button',T('چاپ / ذخیره به PDF','چاپ / PDF خوندي کول','Print / Save PDF'));
+    const close=add(tools,'button',T('بستن','تړل','Close'));
+    print.type=close.type='button';
+    print.dataset.briefPrint='';
+    close.dataset.briefClose='';
+    print.onclick=()=>window.print();
+    close.onclick=()=>dialog.close();
+    const sheet=add(dialog,'article',null,'mbSheet');
+    const head=add(sheet,'div',null,'mbHead');
+    const meta=add(head,'div',null,'mbMeta');
+    add(meta,'span',T('شاروالی مزارشریف · آمریت نظارت و ارزیابی','مزارشریف ښاروالۍ · د څارنې او ارزونې آمریت','Mazar-i-Sharif Municipality · Monitoring & Evaluation'));
+    add(meta,'bdi',date(m.asOf));
+    const titles={
+      manager:T('خلاصۀ اجراآت و موارد نیازمند تصمیم','د کړنو او پرېکړې ته د اړو مواردو لنډیز','Operations and decisions'),
+      staff:T('برنامۀ کار و مهلت‌ها','کاري پلان او ټاکلې نېټې','Work plan and deadlines'),
+      mayor:T('خلاصۀ گزارش تأییدشده برای مقام شاروالی','ښاروال ته د تایید شوي راپور لنډیز','Mayor’s approved briefing')
+    };
+    add(head,'h2',titles[m.role]).id='muBriefTitle';
+    const stats=items=>{
+      const grid=add(sheet,'div',null,'mbStats');
+      for(const [label,value] of items)add(add(grid,'div',label),'bdi',number(value));
+    };
+    const table=(kind,caption,labels,rows)=>{
+      if(!rows.length)return;
+      const grid=add(sheet,'table');
+      grid.dataset.briefTable=kind;
+      const title=add(grid,'caption');
+      title.style.textAlign='start';
+      add(title,'h3',caption);
+      const headers=add(add(grid,'thead'),'tr');
+      for(const label of labels)add(headers,'th',label).scope='col';
+      const body=add(grid,'tbody');
+      for(const [name,...values] of rows){
+        const row=add(body,'tr');
+        add(row,'th',name).scope='row';
+        for(const value of values)add(add(row,'td'),'bdi',value);
+      }
+    };
+    const pending=T('باز','پرانیستي','Open');
+    const late=T('مهلت گذشته','وخت تېر','Overdue');
+    const today=T('مهلت امروز','نن ختمېږي','Due today');
+    const week=T('هفت روز آینده','راتلونکې اووه ورځې','Next 7 days');
+    const unassigned=T('بدون مسئول فعال','بې مسؤوله','No active owner');
+    const critical=T('نیازمند مداخلۀ فوری','بیړنۍ پاملرنه','Critical');
+    function leadership(){
+      const s=m.approved?.snapshot;
+      if(!s){
+        add(sheet,'p',T('گزارش تأییدشده برای نمایش موجود نیست.','تایید شوی راپور نشته.','No approved snapshot is available.'));
+        return;
+      }
+      const scope=s.scope==='city'?T('تمام شهر','ټول ښار','Citywide'):T('گزارش با محدودۀ مشخص','محدود راپور','Filtered report');
+      const period=add(sheet,'p',scope+' · ');
+      add(period,'bdi',date(s.from)+' – '+date(s.to));
+      stats([[T('در انتظار','په تمه','Pending'),s.pending],[late,s.overdue],
+        [T('مکاتیب معطل','ځنډېدلي مکتوبونه','Overdue letters'),s.overdueLetters],
+        [T('یافته‌های حل‌نشده','ناحل شوې موندنې','Unresolved findings'),s.unresolvedFindings]]);
+      const labels={
+        letters:T('مکاتیب','مکتوبونه','Letters'),receipts:T('اسناد دریافتی','ترلاسه شوي اسناد','Receipts'),
+        activities:T('اجراآت','کړنې','Activities'),inspections:T('بازدیدها','کتنې','Inspections'),
+        findings:T('یافته‌ها','موندنې','Findings'),violations:T('تخلفات','سرغړونې','Violations'),tasks:T('وظایف','دندې','Tasks')
+      };
+      table('comparison',T('مقایسۀ دو دوره','د دوو دورو پرتله','Period comparison'),
+        [T('شاخص','شاخص','Metric'),T('جاری','اوسنۍ','Current'),T('قبلی','تېره','Previous'),T('تغییر','بدلون','Change')],
+        s.stats.filter(x=>Object.hasOwn(labels,x.kind)).map(x=>[labels[x.kind],number(x.current),number(x.previous),
+          (x.change>0?'+':'')+number(x.change)]));
+    }
+    function decisions(){
+      const s=m.spatial,c=m.coverage;
+      stats([[pending,s.open],[late,s.overdue],[critical,s.critical],[T('در انتظار تأیید','تایید ته منتظر','Awaiting approval'),m.totals.approvals]]);
+      add(sheet,'p',T('موارد فوری از مهلت گذشته‌اند و مسئول فعال ندارند یا مربوط به پروژه‌های دارای هشدار اند.',
+        'بیړني موارد د وخت له تېرېدو سره فعال مسؤل نه لري یا له خطر لرونکو پروژو سره تړلي دي.',
+        'Critical cases are overdue and either lack an active owner or concern a flagged project.'));
+      add(sheet,'p',[
+        [unassigned,s.unassigned],[T('پروژه‌های دارای هشدار','د خطر پروژې','Flagged projects'),s.riskProjects],
+        [T('بدون مهلت','بې نېټې','No deadline'),s.undated],[today,s.today]
+      ].map(([label,n])=>label+' '+number(n)).join('  ·  '));
+      const units=new Map((data.operational||[]).map(u=>[u.id,u]));
+      const unitName=d=>{
+        const u=units.get(d.id);
+        return u?.[lang]||u?.fa||T('اداره مشخص نیست','اداره ناڅرګنده ده','Unit unavailable');
+      };
+      table('units',T('ادارات دارای بیشترین موارد معطل','د ډېرو ځنډېدلو مواردو ادارې','Units with the most overdue work'),
+        [T('ادارۀ مسئول','مسؤله اداره','Responsible unit'),pending,late,unassigned],
+        m.departments.filter(d=>d.overdue>0).slice(0,4).map(d=>[unitName(d),number(d.open),number(d.overdue),number(d.unassigned)]));
+      const hotspots=m.districts.filter(d=>d.overdue>0).sort((a,b)=>b.critical-a.critical||b.overdue-a.overdue).slice(0,4);
+      table('districts',T('نواحی دارای اولویت پیگیری','د تعقیب لومړیتوب لرونکې ناحیې','Priority districts'),
+        [T('ناحیه','ناحیه','District'),pending,late,critical],
+        hotspots.map(d=>[d.id,number(d.open),number(d.overdue),number(d.critical)]));
+      add(sheet,'h3',T('پوشش گزارش‌دهی نواحی','د ناحیو د راپور ورکولو پوښښ','District reporting coverage'));
+      const coverage=add(sheet,'p');
+      const missing=c.reported==null?null:12-c.reported;
+      for(const [label,value] of [[T('پاسخ ثبت‌شده','ثبت شوي ځوابونه','Reported'),c.reported],
+        [T('بدون پاسخ','بې ځوابه','Missing'),missing],[T('تأییدشده','تایید شوي','Verified'),c.verified]]){
+        add(coverage,'span',label+' ');
+        add(coverage,'bdi',number(value)+' / '+number(12)).dir='ltr';
+        coverage.lastChild.style.marginInlineEnd='1em';
+      }
+      add(sheet,'p',T('موارد باز بدون ناحیه','پرانیستي موارد بې ناحیې','Open without a district')+' '+number(s.open-c.located)+' · '+
+        T('هر مورد مشترک در مجموع شهر یک‌بار حساب می‌شود.','ګډ موارد د ښار په ټوله شمېره کې یو ځل حسابېږي.','Shared cases count once citywide.'));
+    }
+    function deadlines(){
+      const days=m.forecast.byDay;
+      if(m.role==='staff'){
+        add(sheet,'h3',T('موارد مربوط به شما و ادارۀ شما','ستاسې او ستاسې د ادارې موارد','Your work and unit queue'));
+        stats([[pending,m.totals.open],[late,m.totals.overdue],[today,m.totals.today],[week,m.totals.soon]]);
+        if(data.account.role==='expert'){
+          const assigned=data.records.filter(r=>r.owner===data.account.id&&r.sla!=='closed'&&
+            !/demo|(?:^|[-_])(?:sample|preview|smoke|test)(?:[-_]|$)/i.test(r.id)&&
+            r.phase!=='changed'&&r.phase!=='finished'&&r.state!=='draft'&&r.state!=='deleted');
+          const personal=assigned.filter(r=>r.sla==='scheduled'&&r.due<=days.at(-1).date);
+          table('calendar',T('وظایف سپرده‌شده به شما','تاسې ته سپارل شوې دندې','Assigned directly to you'),
+            [T('وضعیت','حالت','Status'),late,today,week],
+            [[T('تعداد موارد','د مواردو شمېر','Cases'),number(assigned.filter(r=>r.sla==='overdue').length),
+              number(assigned.filter(r=>r.sla==='today').length),number(personal.length)]]);
+          add(sheet,'p',T('وظایف شخصی بدون مهلت','له نېټې پرته شخصي دندې','Your assignments without deadlines')+' '+
+            number(assigned.filter(r=>r.sla==='undated').length));
+        }
+      }
+      add(sheet,'h3',T('مهلت‌های هفت روز آینده','د راتلونکو اوو ورځو نېټې','Deadlines in the next seven days')+' · '+number(m.forecast.next7));
+      const calendar=add(sheet,'div',null,'mbDays');
+      for(const day of days){
+        const cell=add(calendar,'div');
+        add(cell,'time',date(day.date).slice(5)).dateTime=day.date;
+        add(cell,'strong',number(day.count));
+      }
+    }
+    if(m.role==='mayor')leadership();
+    else{
+      if(m.role==='manager')decisions();
+      deadlines();
+    }
+    add(sheet,'p',T('خط تیره نشان‌دهندۀ نبود معلومات کافی است.','کرښه د کافي معلوماتو نشتوالی ښيي.','A dash indicates insufficient data.'),'mbFoot');
+    // Chromium can clip a modal in the top layer. Print just the static report in normal flow.
+    function clearPaper(){document.getElementById('muBriefPaper')?.remove()}
+    function preparePaper(){
+      clearPaper();
+      if(!dialog.open)return;
+      const paper=sheet.cloneNode(true);
+      paper.id='muBriefPaper';
+      paper.dir=dialog.dir;
+      paper.querySelector('h2').removeAttribute('id');
+      document.body.appendChild(paper);
+    }
+    dialog.onclose=()=>{
+      window.removeEventListener('beforeprint',preparePaper);
+      window.removeEventListener('afterprint',clearPaper);
+      clearPaper();
+      dialog.remove();
+    };
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    window.addEventListener('beforeprint',preparePaper);
+    window.addEventListener('afterprint',clearPaper);
+  }
+  return {open};
+})();
+</script>
