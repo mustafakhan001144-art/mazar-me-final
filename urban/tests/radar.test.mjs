@@ -94,3 +94,12 @@ test('daily clock installs once, requests use only fixed public addresses withou
   const packed=c.mzRadarPack_({...first,items:Array(70).fill({...first.items[0],title:'ز'.repeat(165)})});
   assert.ok(Buffer.byteLength(packed)<=8200);
 });
+test('public comment links retain only public numeric IDs and never names or quoted comments',()=>{
+  const c=mock(),f=c.mzRadarSources_().find(s=>s.kind==='comments');
+  const raw={hits:[{objectID:'123',author:'example',comment_text:'Mazar-i-Sharif water crisis from John',created_at:row.date},{objectID:'bad'}]};
+  const items=c.mzRadarParse_(f,JSON.stringify(raw));
+  assert.equal(items.length,1);
+  const item=c.mzRadarSignal_(f,items[0],now);
+  assert.equal(item.url,'https://news.ycombinator.com/item?id=123');
+  assert.doesNotMatch(JSON.stringify(item),/John|example/);
+});

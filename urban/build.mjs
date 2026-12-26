@@ -21,7 +21,6 @@ for(const f of ['MazarUrban.js','MazarOperations.js','MazarRadar.js','MazarUrban
 }
 replace('AsiWorkspace.js',"'AsiRouter',","'AsiRouter','MazarUrbanUI',");
 replace('UnityCore.js',"unCheck_(JSON.stringify(result).length<4800000,'SIZE');","muAttach_(ctx,result);\n  unCheck_(JSON.stringify(result).length<4800000,'SIZE');");
-replace('UnityCore.js',"...UN_OPS_].includes(request.op)","'urbanIntelligence','urbanRefresh',...UN_OPS_].includes(request.op)");
 replace('UnityCore.js','function unityRpc(request){','function unityRpc(request){\n  if(request && typeof request===\'object\' && !Array.isArray(request) && [\'urbanIntelligence\',\'urbanRefresh\'].includes(request.op))return muIntel_(request);');
 const mount=`if(embedded&&data&&page==='home'&&$('muicRoot')&&window.MazarUrban) {
  window.MazarUrban.mount($('muicRoot'),{data,lang,T,num,L,go,openRows,rpc:rpcLive,open:caseOpen,
@@ -39,6 +38,9 @@ for(const lang of ['fa','ps','en']){
   replace(path,"if(embedded&&data&&window.ASI136){",mount+"\nif(embedded&&data&&window.ASI136){");
 }
 applyComplaints(dir);
+const daily=read('Code.js').match(/function runDaily_\(\) \{\s+const config = config_\(\);\s+requireOwner_\(config, true\);/g);
+if (daily?.length!==1)throw Error('Daily owner hook mismatch');
+replace('Code.js',daily[0],daily[0]+'\n  muDailyBootstrap_(config);');
 for(const [file,body] of pending)writeFileSync(join(dir,file),body);
 const js=readdirSync(dir).filter(f=>f.endsWith('.js'));
 new Script(js.map(read).join('\n'),{filename:'Apps Script'});

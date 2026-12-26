@@ -8,7 +8,7 @@ await Promise.all(ctx.mzRadarSources_().map(async f=>{
     const res=await fetch(f.url,{redirect:'manual',signal:AbortSignal.timeout(9000)});
     const raw=await res.text();
     const usable=res.ok&&Buffer.byteLength(raw)<=700000&&
-      (f.kind==='social'?Array.isArray(JSON.parse(raw).posts):/<channel[\s>]/i.test(raw)&&!/<!(DOCTYPE|ENTITY)/i.test(raw));
+      (f.kind==='comments'?Array.isArray(JSON.parse(raw).hits):f.kind==='social'?Array.isArray(JSON.parse(raw).posts):/<channel[\s>]/i.test(raw)&&!/<!(DOCTYPE|ENTITY)/i.test(raw));
     console.log('Public source',f.source,res.status,usable?'has feed structure':'unavailable');
   }catch{console.log('Public source',f.source,'transport or format unavailable')}
 }));

@@ -37,3 +37,16 @@ function muIntel_(request) {
     return {ok:true,value:{authority,complaints:muComplaintsHealth_(),radar:mzRadarView_(ctx)}};
   } catch (_) {return {ok:false,code:'SERVICE'};}
 }
+
+// An existing authorized daily job can start the radar before the first manager visit.
+// Keep the new network calls outside its transaction and never block its own work on a feed error.
+function muDailyBootstrap_(config) {
+  if (config.mode!=='live'||!config.book)return;
+  try {
+    const saved=JSON.parse(PropertiesService.getScriptProperties().getProperty('MZ_RADAR_V1_'+config.book)||'null');
+    if (!saved || !saved.scheduled || Date.now()-Date.parse(saved.asOf)>32*3600000) {
+      muComplaintsSync_();
+      mzRadarWorker_(config,false);
+    }
+  } catch (_) {console.warn('MUIC scheduled refresh unavailable');}
+}

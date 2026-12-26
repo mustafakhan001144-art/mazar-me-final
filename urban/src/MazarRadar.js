@@ -9,12 +9,14 @@ function mzRadarSources_() {
     url:'https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?limit=40&sort=latest&q='+encodeURIComponent(q)});
   return [
     {source:'UN News',kind:'direct',host:'news.un.org',url:'https://news.un.org/feed/subscribe/en/news/region/asia-pacific/feed/rss.xml'},
-    {source:'Pajhwok',kind:'direct',host:'pajhwok.com',url:'https://pajhwok.com/feed/'},
-    {source:'TOLOnews',kind:'direct',host:'tolonews.com',url:'https://www.tolonews.com/rss.xml'},
+    news('Pajhwok','(Mazar OR Balkh OR مزارشریف) site:pajhwok.com','press'),
+    news('TOLOnews','(Mazar OR Balkh OR مزارشریف) site:tolonews.com','press'),
     news('اعلانات دولتی','("Mazar-i-Sharif" OR "Mazar-e-Sharif" OR "مزارشریف" OR Balkh) site:gov.af','government'),
     news('اخبار شهری','"Mazar-i-Sharif" OR "Mazar-e-Sharif" OR "شاروالی مزارشریف" OR "مزار ښاروالۍ"','press'),
     news('فراخوان‌های بین‌المللی','("call for proposals" OR "municipal grants" OR "call for applications") (urban OR city OR climate) (site:un.org OR site:undp.org OR site:unhabitat.org OR site:worldbank.org OR site:adb.org OR site:greenclimate.fund)','funding'),
-    social('مزارشریف'),social('Mazar-i-Sharif')
+    social('مزارشریف'),social('Mazar-i-Sharif'),
+    {source:'Hacker News · public discussion',kind:'comments',host:'news.ycombinator.com',
+      url:'https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage=30&query=Mazar-i-Sharif'}
   ];
 }
 
@@ -33,7 +35,7 @@ function mzRadarHost_(url) {
 }
 function mzRadarPublisher_(feed,row) {
   if(mzRadarHost_(row.url)!==feed.host)return '';
-  if(feed.kind==='direct'||feed.kind==='social')return feed.source;
+  if(feed.kind==='direct'||feed.kind==='social'||feed.kind==='comments')return feed.source;
   if(!/^https:\/\/news\.google\.com\/rss\/articles\/[A-Za-z0-9_-]+(?:[?][A-Za-z0-9_=&%.-]+)?$/.test(row.url))return '';
   const publisher=mzRadarHost_(row.publisher);
   if(!publisher)return '';
@@ -44,6 +46,12 @@ function mzRadarPublisher_(feed,row) {
 
 function mzRadarParse_(feed,body) {
   if(typeof body!=='string'||body.length>700000)throw Error('SIZE');
+  if(feed.kind==='comments'){
+    const list=JSON.parse(body).hits;
+    if(!Array.isArray(list))throw Error('FORMAT');
+    return list.filter(x=>/^[0-9]{1,15}$/.test(x.objectID)).slice(0,30).map(x=>({
+      title:x.comment_text,date:x.created_at,reply:true,url:'https://news.ycombinator.com/item?id='+x.objectID}));
+  }
   if(feed.kind==='social'){
     const p=JSON.parse(body);
     if(!Array.isArray(p.posts))throw Error('FORMAT');
@@ -78,7 +86,7 @@ function mzRadarSignal_(feed,row,now) {
     ['خدمات شهری',/(?:شاروالی|شهرداری|شهری|شهروند|ښاروال|ښاري|\b(?:municipal(?:ity|ities)?|urban|city|cities|mayor|infrastructure|local government)\b)/]
   ].find(t=>t[1].test(text))?.[0]||'';
   if(!text||!(local&&(topic||issue||hazard||opportunity)||regional&&(topic||hazard)&&(issue||hazard||opportunity||feed.kind==='government')||feed.kind==='funding'&&topic&&opportunity))return null;
-  const social=feed.kind==='social';
+  const social=feed.kind==='social'||feed.kind==='comments';
   const category=hazard?'هشدار محلی':opportunity?'فرصت و فراخوان':issue?'مشکل گزارش‌شده':social?'دیدگاه عمومی':'خبر و اطلاعیه';
   const priority=local&&(hazard||issue)?'عاجل':local||hazard||opportunity?'مهم':'عادی';
   const sentiment=issue||hazard?'نشانهٔ نگرانی':/(?:رضایت|استقبال|خوشحال|بریا|\b(?:welcome|praise|satisfied|success)\b)/.test(text)?'نشانهٔ رضایت':'نامشخص';
@@ -86,7 +94,7 @@ function mzRadarSignal_(feed,row,now) {
   const action=hazard?'گزارش را با مرجع مسئول اضطرار بررسی کنید.':opportunity?'شرایط اشتراک، مهلت و مرجع اصلی را بررسی کنید.':
     issue?'با گزارش ناحیه و شواهد ساحوی مقایسه کنید.':'ارتباط با برنامه‌های شاروالی را بررسی کنید.';
   const direct=feed.kind==='direct';
-  const reason=social?'گفت‌وگوی عمومی، تأییدنشده. پیوند به جستجوی عمومی است.':direct?'عنوان از خوراک ناشر است. محتوا نیاز به تأیید دارد.':'دامنهٔ ناشر در خبرخوان درج شده است. اصل خبر را بررسی کنید.';
+  const reason=feed.kind==='comments'?'نظر عمومی، تأییدنشده.':social?'گفت‌وگوی عمومی، تأییدنشده. پیوند به جستجوی عمومی است.':direct?'عنوان از خوراک ناشر است. محتوا نیاز به تأیید دارد.':'دامنهٔ ناشر در خبرخوان درج شده است. اصل خبر را بررسی کنید.';
   return {title:social?(row.reply?'پاسخ عمومی':'نشر عمومی')+' در مورد '+(topic||category):cleaned.replace(/[^\s@]+@[^\s@]+|(?:[+۰-۹٠-٩0-9][۰-۹٠-٩0-9 .()-]{6,}[۰-۹٠-٩0-9])/g,'…').slice(0,165),
     url:row.url,source,date:new Date(stamp).toISOString().slice(0,10),category,topic:topic||'رویداد محلی',priority,confidence:direct?'متوسط':'پایین',
     sentiment,action,reason:scope+' — '+reason};

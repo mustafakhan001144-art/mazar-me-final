@@ -2,8 +2,7 @@ name: Mazar Urban Intelligence Centre
 on:
   pull_request:
     paths: ['urban/**', '.github/workflows/mazar-urban.yml', 'unity/urban-*']
-  push:
-    branches: ['release/muic-20261226', 'rollback/muic-20261226']
+  create:
 permissions:
   contents: read
 concurrency:
@@ -15,7 +14,7 @@ jobs:
       github.repository == 'mustafakhan001144-art/mazar-me-final' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref == 'integration/mazar-urban-20261226') ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/release/muic-20261226' || github.ref == 'refs/heads/rollback/muic-20261226')))
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-20261226' || github.event.ref == 'rollback/muic-20261226')))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -59,6 +58,7 @@ jobs:
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
       - name: Build on immutable V144 and run isolated regression tests
+        if: github.event.ref != 'rollback/muic-20261226'
         run: |
           set -euo pipefail
           test "$PINNED" = 144 && test "$LATEST" = 144 || exit 1
@@ -69,6 +69,7 @@ jobs:
           python unity/authority-ocr.test.py
           node --test tests/*.mjs
       - name: Exercise three workspaces and prior flows in isolated Chromium
+        if: github.event.ref != 'rollback/muic-20261226'
         run: |
           set -euo pipefail
           python -m pip install playwright==1.51.0
@@ -76,7 +77,67 @@ jobs:
           node urban/tests/external.mjs
           python urban/tests/live.py
           python urban/tests/browser.py
-          python unity/unified-letters-v142-browser.py
+          python urban/tests/regression.py
+      - name: Promote tested immutable version at existing endpoint or return to V144
+        if: github.event_name == 'create'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REF: ${{ github.event.ref }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$(git remote get-url origin)" =~ ^https://github\.com/mustafakhan001144-art/mazar-me-final(\.git)?$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          unset GH_TOKEN
+          cd "$PRIVATE_ROOT"
+          mkdir audit readback immutable
+          for d in audit readback immutable; do cp base/.clasp.json "$d/"; done
+          (cd base && tar -czf ../pinned-before-release.tgz .)
+          tar -tzf pinned-before-release.tgz >/dev/null
+          cd audit
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          live(){ clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end'; }
+          latest(){ clasp list-versions --json | jq -er 'map(.versionNumber)|max'; }
+          verify(){ for n in {1..5}; do if [[ "$(live)" == "$1" ]]; then echo "LIVE VERSION $1"; return 0; fi; sleep 3; done; return 1; }
+          fallback(){
+            echo 'Restoring immutable version 144'
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 144 -d 'Mazar Urban release rollback V144' >/dev/null
+            verify 144
+          }
+          if [[ "$RELEASE_REF" == rollback/muic-20261226 ]]; then
+            test "$(live)" = 145
+            fallback
+            exit
+          fi
+          test "$RELEASE_REF" = release/muic-20261226
+          test "$(live)" = 144
+          test "$(latest)" = 144
+          clasp pull >/dev/null
+          diff -qr --exclude='.clasp*' . ../base >/dev/null
+          diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
+          diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
+          # No credentials are available to browser scripts, and no source is uploaded as an artifact.
+          (cd "$V139_CANDIDATE" && clasp push)
+          (cd ../readback && clasp pull >/dev/null)
+          diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE" >/dev/null
+          test "$(latest)" = 144
+          clasp create-version "Municipal intelligence V145 $GITHUB_SHA"
+          test "$(latest)" = 145
+          (cd ../immutable && clasp pull --versionNumber 145 >/dev/null)
+          diff -qr --exclude='.clasp*' ../immutable "$V139_CANDIDATE" >/dev/null
+          test "$(live)" = 144
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 145 -d "Mazar Urban Intelligence Centre V145" >/dev/null || ! verify 145; then
+            fallback; exit 1
+          fi
+          if ! python "$GITHUB_WORKSPACE/urban/tests/live.py" --candidate || ! verify 145; then
+            fallback; exit 1
+          fi
+          echo "Production source matches the tested immutable build"
       - name: Clean up private source
         if: always()
         run: |
