@@ -1,0 +1,144 @@
+<style id="muRadarSkin">
+#muicRoot .muGrid button.muStat{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;text-align:start}
+#muicRoot .muMeter{display:flex;align-items:end;justify-content:space-between;gap:8px}
+#muicRoot .muMeter svg{width:68px;height:auto;max-width:47%;stroke-width:5;filter:drop-shadow(0 0 4px #35dac755)}
+#muicRoot [data-filter=late] .muMeter svg{stroke:var(--mu-gold,#be5020);filter:drop-shadow(0 0 5px #e9ac4c66)}
+#muicRoot .muGrid [data-filter=open] small{color:var(--mu-aqua,#dcfff9)}
+#muicRoot [data-alert-shortcut]{display:flex;align-items:center;gap:10px;background:var(--mu-panel,var(--paper,#fff));color:var(--teal);padding:10px 16px;border-radius:15px;box-shadow:var(--mu-ring)}
+#muicRoot [data-alert-shortcut] svg{width:29px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;filter:drop-shadow(0 0 5px #29b2a766)}
+#muicRoot [data-alert-shortcut] b{margin-inline-start:auto;font-size:13px;color:var(--mu-gold,#915015);text-align:end}
+#muicRoot [data-radar]{display:grid;gap:14px;padding:0 0 18px;border:0;border-bottom:1px solid var(--line);margin-bottom:10px}
+#muicRoot [data-radar] .mrLead{padding:16px 18px;border-radius:14px;background:radial-gradient(ellipse at top left,#45c8ce1c,transparent 68%),var(--mu-well,#eef8fa);border:1px solid var(--line)}
+#muicRoot .mrLead h3{font-size:19px}
+#muicRoot .mrLead p{font-weight:600;margin:8px 0}
+#muicRoot .mrBars{display:flex;height:5px;margin:10px 0;gap:3px;direction:ltr}
+#muicRoot .mrBars i{border-radius:3px;background:var(--teal);flex:1;box-shadow:0 0 6px #57e6cb44}
+#muicRoot .mrBars i[data-down]{background:var(--mu-stroke,#b3bfc4);box-shadow:none}
+#muicRoot [data-radar] :is(.mrControls,.mrFields){display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#muicRoot [data-radar] .mrControls button{padding:6px 11px;font-size:14px;min-height:37px}
+#muicRoot [data-radar] button[aria-pressed=true]{background:var(--mu-selected,#e3f8f6)!important;color:var(--mu-gold,#09605a)!important;border-color:currentColor!important}
+#muicRoot [data-radar] select{max-width:100%;background:var(--mu-well,var(--paper));color:var(--ink);font:inherit;border:1px solid var(--line);padding:7px 10px;border-radius:9px;min-height:42px}
+#muicRoot [data-radar] .mrFields select[data-rel]{flex:1 1 240px;width:0}
+#muicRoot .mrCard{display:grid;gap:7px;padding-block:15px;border-top:1px solid var(--line)}
+#muicRoot .mrCard h4{font-size:16px;line-height:1.65;margin:0;letter-spacing:normal;color:var(--ink);text-align:start}
+#muicRoot .mrCard .mrAct{color:var(--teal);font-size:14px}
+#muicRoot .mrCard :is(.mrUrgent,[data-warning]),#muicRoot [data-radar] .mrWarning{color:var(--mu-gold,#93450d)}
+#muicRoot .mrCard summary{color:var(--teal);font-size:14px;width:fit-content;padding-block:4px}
+#muicRoot [data-radar] [data-apply]{background:var(--teal)!important;color:var(--mu-well,white)!important}
+#muicRoot [data-radar] [data-apply]:disabled{opacity:.7;cursor:wait}
+#muicRoot [data-radar] [data-mr-next]{width:100%;text-align:center}
+@container (width<530px){
+ #muicRoot .muMeter svg{width:46px}
+ #muicRoot .muGrid button.muStat small{font-size:11px}
+ #muicRoot [data-radar] .mrLead{padding:12px}
+ #muicRoot [data-radar] .mrFields select[data-rel]{width:100%}
+}
+</style>
+<script>
+window.MazarRadarUI=(()=>{
+  'use strict';
+  function mount(box,v,api,esc,num,pulse){
+    const {T,data}=api;
+    const states={new:T('بررسی نشده','نه دی کتل شوی','Unreviewed'),watch:T('زیر نظر','تر څار لاندې','Watch'),reviewed:T('بررسی شد','وکتل شو','Reviewed'),dismissed:T('نامرتبط','بې تړاوه','Dismissed')};
+    const kinds={press:T('رسانه‌ها','رسنۍ','News'),government:T('ادارات دولتی','دولت','Government'),organization:T('ملل متحد و نهادها','ملګري ملتونه او بنسټونه','UN & partners'),funding:T('تمویل و تدارکات','تمویل او تدارکات','Funding'),social:T('شبکه‌های اجتماعی','ټولنیزې رسنۍ','Social'),comments:T('دیدگاه‌ها','نظرونه','Comments')};
+    const options=(o,value)=>Object.entries(o).map(([key,label])=>`<option value="${esc(key)}" ${value===key?'selected':''}>${esc(label)}</option>`).join('');
+    const clock=iso=>Number.isFinite(Date.parse(iso))?new Date(Date.parse(iso)+16200000).toISOString().slice(0,16).replace('T',' '):'—';
+    const records=data.records.map((r,i)=>({r,i,k:r.k+'|'+r.id})).filter(a=>a.r.k!=='complaints'&&!['deleted','draft'].includes(a.r.state));
+    const state=x=>Object.hasOwn(states,x.review?.state)?x.review.state:'new';
+    const active=x=>state(x)==='new'||state(x)==='watch';
+    const fresh=x=>!v.stale&&!v.retainedFrom&&!x.retained;
+    let filter='active',kind='',show=6,busy=false;
+    const tests={active,urgent:x=>x.priority==='عاجل',risk:x=>x.risk,emerging:x=>x.emerging,opportunity:x=>x.opportunity,social:x=>x.social,watch:x=>state(x)==='watch',all:()=>true};
+    const names={active:T('در انتظار پیگیری','د تعقیب وړ','To review'),urgent:T('عاجل','بیړني','Urgent'),risk:T('خطر اعتباری','د اعتبار خطر','Reputation'),emerging:T('رو به افزایش','مخ پر زیاتېدو','Emerging'),opportunity:T('فرصت‌ها','فرصتونه','Opportunities'),social:T('دیدگاه‌های عمومی','عامه نظرونه','Public discussion'),watch:states.watch,all:T('همه','ټول','All')};
+    function relations(x){
+      const district=x.district;
+      const rank=a=>district&&a.r.districts?.includes(district)?1:0;
+      const candidates=records.slice().sort((a,b)=>rank(b)-rank(a));
+      const selected=x.review?.related||'';
+      const missing=selected&&!records.some(a=>a.k===selected);
+      return `<select data-rel aria-label="${T('دوسیۀ مرتبط','اړونده دوسیه','Related case')}"><option value="">${T('بدون ارتباط با دوسیه','پرته له اړیکې','No case link')}</option>
+      ${missing?' <option selected disabled value="">'+T('دوسیه در دسترس نیست','دوسیه نشته','Case unavailable')+'</option>':''}
+      ${candidates.map(a=>`<option value="${a.i}" ${selected===a.k?'selected':''}>${rank(a)?esc(district)+' · ':''}${esc(a.r.title)} · ${esc(a.r.serial||a.r.id)}</option>`).join('')}</select>`;
+    }
+    function card(x,i){
+      const linked=records.find(a=>a.k===x.review?.related);
+      const old=!fresh(x),status=state(x);
+      const source=/^https:\/\/[a-z0-9.-]+\/[^\s"'<>\\]*$/i.test(x.url||'')?
+        `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><bdi>${esc(x.source)}</bdi> ↗</a>`:esc(x.source);
+      return `<article class="mrCard" data-signal="${i}">
+       <div class="muLine"><b class="${x.priority==='عاجل'||x.risk?'mrUrgent':''}">${[x.priority,x.topic,x.district||x.scope,x.emerging&&!old?names.emerging:'',x.risk?names.risk:''].filter(Boolean).map(esc).join(' · ')}</b>
+       <small>${source} · <bdi>${esc(x.date)}</bdi></small></div>
+       <h4 dir="auto">${esc(x.title)}</h4>
+       <small>${esc(x.verification)} · ${T('سطح اطمینان','باور','Confidence')} ${esc(x.confidence)} · ${esc(x.sentiment)}${old?' · '+T('از بررسی پیشین','پخوانۍ کتنه','Earlier scan'):''}</small>
+       <div class="mrAct">${esc(x.action)}</div>
+       ${linked?`<button type="button" data-open="${linked.i}">${T('دوسیۀ مرتبط','اړونده دوسیه','Related case')} · ${esc(linked.r.title)}</button>`:''}
+       <details><summary>${states[status]} · ${T('دلیل اولویت و پیوند با دوسیه','لومړیتوب او تړاو','Basis & case link')}</summary>
+        <small>${esc(x.reason)}</small>
+        ${!v.persisted||v.reviewError||!x.id?'':`<div class="mrFields">
+        <select data-decision aria-label="${T('نتیجۀ بررسی','پایله','Decision')}">${options(states,status)}</select>
+        <span data-candidates></span><button type="button" data-apply>${T('ثبت نظر','ثبتول','Save review')}</button><small role="status"></small></div>`}
+       </details></article>`;
+    }
+    function list(){
+      const entries=v.items.map((x,i)=>({x,i})).filter(a=>!kind||a.x.kind===kind);
+      const filtered=entries.filter(a=>tests[filter](a.x));
+      box.querySelector('.mrControls').innerHTML=Object.keys(names).map(k=>`<button type="button" data-topic="${k}" aria-pressed="${filter===k}">${names[k]} · ${num(entries.filter(a=>tests[k](a.x)).length)}</button>`).join('')+
+       `<select aria-label="${T('گروه منبع','سرچینې','Channel')}" data-channel>${options({'':T('تمام منابع','ټولې سرچینې','All sources'),...kinds},kind)}</select>`;
+      const feed=box.querySelector('[data-stories]');
+      feed.innerHTML=filtered.slice(0,show).map(({x,i})=>card(x,i)).join('')||`<small>${!v.asOf?T('نخستین بررسی تکمیل نشده است.','لومړنۍ کتنه نه ده شوې.','First scan pending.'):!v.healthy?T('هیچ منبعی پاسخ قابل استفاده نداد.','سرچینه نشته.','No reachable sources.'):v.items.length?T('مطابق این انتخاب موردی یافت نشد.','سمون نشته.','No matches for this selection.'):T('در منابع قابل دسترس مورد مرتبطی یافت نشد.','په شته سرچینو کې اړوند خبر نشته.','No matches in available sources.')}</small>`;
+      if(filtered.length>show)feed.insertAdjacentHTML('beforeend',`<button type="button" data-mr-next>${T('موارد بیشتر','نور','More')} · ${num(filtered.length-show)}</button>`);
+      feed.querySelectorAll('details').forEach(el=>el.ontoggle=()=>{
+        const holder=el.querySelector('[data-candidates]');
+        if(el.open&&holder)holder.outerHTML=relations(v.items[+el.closest('[data-signal]').dataset.signal]);
+      });
+    }
+    function render(){
+      if(!box.isConnected)return;
+      if(!v){box.textContent=T('رادار در دسترس نیست.','رادار نشته.','Radar unavailable.');pulse.textContent='—';return}
+      const current=v.items.filter(fresh),pending=current.filter(active),urgent=pending.filter(tests.urgent).length,lead=pending[0];
+      const schedule=[v.interval?T('هر چهار ساعت','هر څلور ساعته','Every four hours'):'',v.scheduled?T('روزانه حوالی شش صبح کابل','هره ورځ د کابل شاوخوا شپږ بجې','Daily around 06:00 Kabul'):''].filter(Boolean).join(' · ');
+      pulse.textContent=!v.asOf?T('در حال بررسی','کتل کېږي','Checking'):v.stale?T('نیازمند تازه‌سازی','تازه کول','Stale'):urgent?num(urgent)+' '+names.urgent:num(pending.length)+' '+names.active;
+      const summary=lead?num(pending.length)+' '+names.active+' · '+T('اولویت نخست','لومړیتوب','Top priority')+' — '+[lead.topic,lead.district||lead.scope,lead.action].filter(Boolean).map(esc).join(' · '):'';
+      box.innerHTML=`<div class="mrLead">
+       <div class="muLine"><h3>${T('رادار جهانی هوشمندی شهری','د ښاري ځیرکتیا نړیوال رادار','Global municipal intelligence radar')}</h3>
+       <b>${num(v.healthy)} / ${num(v.checked)} ${T('منبع در دسترس','شته سرچینې','sources responding')}</b></div>
+       <div class="mrBars" aria-hidden="true">${v.feeds.map(f=>`<i ${f.status==='OK'?'':'data-down'}></i>`).join('')}</div>
+       <small>${esc(schedule)||T('زمان‌بندی تأیید نشده','مهالوېش نامعلوم','Schedule unconfirmed')} · <bdi>${clock(v.asOf)}</bdi> ${T('کابل','کابل','Kabul')}</small>
+       ${summary?' <p>'+summary+'</p>':''}
+       <small>${T('تحلیل ابتدایی عنوان‌ها و دیدگاه‌های عمومی است. برای اقدام رسمی، اصل خبر و شواهد را بررسی کنید.','د عامه خبرونو او نظرونو لومړنۍ شننه ده. شواهد وګورئ.','Preliminary classification of public headlines and comments. Verify evidence before acting.')}</small>
+       ${v.asOf&&v.stale?`<small class="mrWarning">${T('بررسی تازه در دسترس نیست.','نوې کتنه نشته.','Fresh scan unavailable.')}</small>`:''}
+       ${v.limited?`<small>${T('فقط موارد دارای اولویت بالاتر نمایش داده می‌شود.','یوازې لومړني موارد','Top results only.')}</small>`:''}
+       <details data-health><summary>${T('وضعیت منابع و ثبت در دیتابیس','سرچینې او ثبت','Sources & database')} · ${v.persisted?'✓': '—'}</summary>
+       <small>${v.persisted?T('ثبت بررسی در دیتابیس مرکزی تأیید شد.','کتنه ثبت شوه.','Scan saved in the master database.'):T('ثبت بررسی در دیتابیس تأیید نشد.','ثبت نه دی تایید شوی.','Database save unconfirmed.')} ${v.reviewError?T('دریافت نظرها ممکن نشد.','نظرونه نشته.','Reviews unavailable.'):''}</small>
+       ${v.feeds.map(f=>`<div class="muLine muItem"><bdi>${esc(f.source)}</bdi><small>${esc(kinds[f.kind])} · ${f.status==='OK'?T('دریافت شد','ترلاسه شو','Received')+' · '+num(f.count):'<bdi class="mrWarning">'+esc(f.status)+'</bdi>'}</small></div>`).join('')}</details></div>
+       <div class="mrControls"></div><div data-stories></div>`;
+      list();
+    }
+    box.onchange=e=>{if(e.target.matches('[data-channel]')&&!busy){kind=e.target.value;show=6;list()}};
+    box.onclick=async e=>{
+      const b=e.target.closest('button');if(!b||busy)return;
+      if(b.dataset.topic){filter=b.dataset.topic;show=6;list();return}
+      if(b.hasAttribute('data-mr-next')){show+=6;list();return}
+      if(!b.hasAttribute('data-apply'))return;
+      const article=b.closest('[data-signal]'),x=v.items[+article.dataset.signal],rel=article.querySelector('[data-rel]');
+      if(!rel)return;
+      const related=rel.value===''?'':records.find(a=>a.i===Number(rel.value))?.k;
+      const decision=article.querySelector('[data-decision]').value;
+      busy=true;b.disabled=true;
+      try{
+        x.review=await api.rpc({op:'urbanRadarReview',id:x.id,state:decision,related,version:x.review?.version||0});
+        if(!active(x)&&filter==='active')filter='all';
+        render();
+      }catch(_){article.querySelector('[role=status]').textContent=T('ثبت نشد. معلومات را تازه کنید.','ثبت نه شو.','Save failed. Reload the register.')}
+      finally{busy=false;b.disabled=false}
+    };
+    render();
+    if(v?.needsRefresh){
+      api.rpc({op:'urbanRefresh'}).then(result=>{if(!busy){v=result.radar;render()}}).catch(()=>{
+        if(box.isConnected)box.insertAdjacentHTML('beforeend','<small>'+T('تازه‌سازی تأیید نشد.','تازه نه شو.','Refresh not confirmed.')+'</small>');
+      });
+    }
+  }
+  return {mount};
+})();
+</script>

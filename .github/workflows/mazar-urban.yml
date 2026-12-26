@@ -13,8 +13,8 @@ jobs:
     if: >-
       github.repository == 'mustafakhan001144-art/mazar-me-final' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'integration/muic-dashboard-149' && github.base_ref == 'main') ||
-      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-dashboard-149' || github.event.ref == 'rollback/muic-dashboard-149')))
+      github.head_ref == 'integration/muic-dashboard-150' && github.base_ref == 'main') ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-dashboard-150' || github.event.ref == 'rollback/muic-dashboard-150')))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -57,31 +57,34 @@ jobs:
           echo "LATEST=$latest" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
-      - name: Build on immutable V148 and run isolated regression tests
-        if: github.event.ref != 'rollback/muic-dashboard-149'
+      - name: Build on immutable V149 and run isolated regression tests
+        if: github.event.ref != 'rollback/muic-dashboard-150'
         run: |
           set -euo pipefail
-          test "$PINNED" = 148
-          [[ "$LATEST" == 148 || "$LATEST" == 149 ]]
+          test "$PINNED" = 149
+          [[ "$LATEST" == 149 || "$LATEST" == 150 ]]
           node urban/build.mjs "$V139_CANDIDATE"
-          files=(MazarUrbanUI.html)
+          cp -a "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          node urban/build.mjs "$PRIVATE_ROOT/check"
+          diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          files=(MazarUrbanUI.html MazarRadar.js MazarUrban.js AsiModule.html AsiRouter.html UnityCore.js)
           for file in "${files[@]}"; do
             test -f "$PRIVATE_ROOT/base/$file"
             test -s "$V139_CANDIDATE/$file" && test ! -L "$V139_CANDIDATE/$file" || exit 1
           done
           diff -qr "${files[@]/#/--exclude=}" "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
-          if [[ "$LATEST" == 149 ]]; then
+          if [[ "$LATEST" == 150 ]]; then
             diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$V139_CANDIDATE"
           fi
           if ! diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null; then
-            test "$LATEST" = 148
+            test "$LATEST" = 149
             diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
           fi
           node --test urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
           python unity/authority-ocr.test.py
           node --test tests/*.mjs
       - name: Exercise three workspaces and prior flows in isolated Chromium
-        if: github.event.ref != 'rollback/muic-dashboard-149'
+        if: github.event.ref != 'rollback/muic-dashboard-150'
         run: |
           set -euo pipefail
           python -m pip install playwright==1.51.0
@@ -90,7 +93,7 @@ jobs:
           python urban/tests/live.py
           python urban/tests/browser.py
           python urban/tests/regression.py
-      - name: Promote tested immutable V149 at existing endpoint or return to V148
+      - name: Promote tested immutable V150 at existing endpoint or return to V149
         if: github.event_name == 'create'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -122,57 +125,57 @@ jobs:
             for n in {1..15}; do
               version="$(latest)" || version=''
               case "$version" in
-                149)
+                150)
                   dir="$(mktemp -d "$PRIVATE_ROOT/immutable.XXXXXX")"
                   cp .clasp.json "$dir/"
-                  if (cd "$dir" && clasp pull --versionNumber 149 >/dev/null); then
+                  if (cd "$dir" && clasp pull --versionNumber 150 >/dev/null); then
                     diff -qr --exclude='.clasp*' "$dir" "$V139_CANDIDATE" || return 1
                     return 0
                   fi
                   ;;
-                148|'') ;;
+                149|'') ;;
                 *) echo "Unexpected Apps Script version. Stopping before promotion."; return 1 ;;
               esac
               sleep 3
             done
-            echo "V149 immutable readback unavailable. Stopping before promotion."
+            echo "V150 immutable readback unavailable. Stopping before promotion."
             return 1
           }
           fallback(){
             local current
             current="$(live)"
-            [[ "$current" == 148 || "$current" == 149 ]] || return 1
-            echo 'Restoring immutable version 148'
-            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 148 -d 'Mazar Urban release rollback V148' >/dev/null
-            verify 148
+            [[ "$current" == 149 || "$current" == 150 ]] || return 1
+            echo 'Restoring immutable version 149'
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 149 -d 'Mazar Urban release rollback V149' >/dev/null
+            verify 149
           }
-          if [[ "$RELEASE_REF" == rollback/muic-dashboard-149 ]]; then
-            test "$(live)" = 149
+          if [[ "$RELEASE_REF" == rollback/muic-dashboard-150 ]]; then
+            test "$(live)" = 150
             fallback
             exit
           fi
-          test "$RELEASE_REF" = release/muic-dashboard-149
-          test "$(live)" = 148
+          test "$RELEASE_REF" = release/muic-dashboard-150
+          test "$(live)" = 149
           test "$(latest)" = "$LATEST"
           clasp pull >/dev/null
           diff -qr --exclude='.clasp*' . ../editor
           diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
           diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
-          if [[ "$LATEST" == 148 ]]; then
+          if [[ "$LATEST" == 149 ]]; then
             if ! diff -qr --exclude='.clasp*' . "$V139_CANDIDATE" >/dev/null; then
               diff -qr --exclude='.clasp*' . ../base
               (cd "$V139_CANDIDATE" && clasp push >/dev/null)
             fi
             (cd ../readback && clasp pull >/dev/null)
             diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE"
-            test "$(latest)" = 148
+            test "$(latest)" = 149
             # A network error can follow a successful creation. Retry only the reads.
-            clasp create-version "Municipal dashboard V149 $GITHUB_SHA" || echo "Checking whether Google saved V149"
+            clasp create-version "Municipal dashboard V150 $GITHUB_SHA" || echo "Checking whether Google saved V150"
           fi
           verify_candidate
-          verify 148
-          echo "Verified V149 readback, promoting at original endpoint"
-          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 149 -d "Mazar Urban Intelligence Centre V149" >/dev/null || ! verify 149; then
+          verify 149
+          echo "Verified V150 readback, promoting at original endpoint"
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 150 -d "Mazar Urban Intelligence Centre V150" >/dev/null || ! verify 150; then
             fallback; exit 1
           fi
           rm -f "$HOME/.clasprc.json"
@@ -181,7 +184,7 @@ jobs:
             fallback; exit 1
           fi
           authenticate
-          verify 149
+          verify 150
           echo "Production source matches the tested immutable build"
       - name: Clean up private source
         if: always()

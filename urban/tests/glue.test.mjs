@@ -20,6 +20,7 @@ test('actual RPC denies spoofed identities, staff, inactive managers and leaders
   assert.equal(c.unityRpc({op:'urbanIntelligence',admin:true}).code,'INVALID');
   for(const [role,active] of [['admin','no'],['expert','yes'],['department','yes'],['leadership','yes']]){
     Object.assign(ctx.user,{role,active});
+    assert.equal(c.unityRpc({op:'urbanRadarReview',state:'watch',version:0,id:'SIG-'+'a'.repeat(32),related:''}).code,'ACCESS');
     for(const op of ['urbanIntelligence','urbanRefresh'])assert.equal(c.unityRpc({op}).code,'ACCESS');
   }
   assert.equal(calls,0);

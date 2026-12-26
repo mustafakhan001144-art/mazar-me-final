@@ -75,6 +75,8 @@ with sync_playwright() as playwright:
             frame=page.frame_locator('#workspace iframe')
             frame.locator('#app').get_by_text('P1 · QA',exact=True).first.wait_for()
             assert frame.locator('#app').inner_text().count('AFN')>=2
+            assert frame.locator('style#muModuleTheme').count()==1
+            assert frame.locator('html').get_attribute('data-mz-theme')=='dark'
             finder=frame.locator('#muModuleTools [data-mu-find]')
             finder.fill('AFN')
             frame.locator('#muModuleTools [data-mu-next]').wait_for()
