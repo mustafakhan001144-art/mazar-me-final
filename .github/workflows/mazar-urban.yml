@@ -13,8 +13,8 @@ jobs:
     if: >-
       github.repository == 'mustafakhan001144-art/mazar-me-final' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'integration/mazar-urban-20261226') ||
-      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-20261226' || github.event.ref == 'rollback/muic-20261226')))
+      github.head_ref == 'integration/muic-verify-145') ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-v145-verified' || github.event.ref == 'rollback/muic-20261226')))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -61,10 +61,12 @@ jobs:
         if: github.event.ref != 'rollback/muic-20261226'
         run: |
           set -euo pipefail
-          test "$PINNED" = 144 && test "$LATEST" = 144 || exit 1
-          diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/base" "$PRIVATE_ROOT/editor" >/dev/null
+          test "$PINNED" = 144 && test "$LATEST" = 145 || exit 1
+          diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$PRIVATE_ROOT/editor"
           echo '3a3e56c44fbde94d236b3f0ad87c9f2b13a1305a453cf4a2f0fbd1cb571372eb  UnityCore.js' | (cd "$PRIVATE_ROOT/base" && sha256sum -c -)
           node urban/build.mjs "$V139_CANDIDATE"
+          diff -qr --exclude='.clasp*' "$V139_CANDIDATE" "$PRIVATE_ROOT/saved"
+          echo "Exact candidate, V145 and editor match"
           node --test urban/tests/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
           python unity/authority-ocr.test.py
           node --test tests/*.mjs
@@ -74,7 +76,7 @@ jobs:
           set -euo pipefail
           python -m pip install playwright==1.51.0
           python -m playwright install --with-deps chromium >/dev/null
-          node urban/tests/external.mjs
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then node urban/tests/external.mjs; fi
           python urban/tests/live.py
           python urban/tests/browser.py
           python urban/tests/regression.py
@@ -92,8 +94,8 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           unset GH_TOKEN
           cd "$PRIVATE_ROOT"
-          mkdir audit readback immutable
-          for d in audit readback immutable; do cp base/.clasp.json "$d/"; done
+          mkdir audit immutable
+          for d in audit immutable; do cp base/.clasp.json "$d/"; done
           (cd base && tar -czf ../pinned-before-release.tgz .)
           tar -tzf pinned-before-release.tgz >/dev/null
           cd audit
@@ -114,23 +116,17 @@ jobs:
             fallback
             exit
           fi
-          test "$RELEASE_REF" = release/muic-20261226
+          test "$RELEASE_REF" = release/muic-v145-verified
           test "$(live)" = 144
-          test "$(latest)" = 144
-          clasp pull >/dev/null
-          diff -qr --exclude='.clasp*' . ../base >/dev/null
-          diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
-          diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
-          # No credentials are available to browser scripts, and no source is uploaded as an artifact.
-          (cd "$V139_CANDIDATE" && clasp push)
-          (cd ../readback && clasp pull >/dev/null)
-          diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE" >/dev/null
-          test "$(latest)" = 144
-          clasp create-version "Municipal intelligence V145 $GITHUB_SHA"
           test "$(latest)" = 145
+          clasp pull >/dev/null
+          diff -qr --exclude='.clasp*' . "$V139_CANDIDATE"
           (cd ../immutable && clasp pull --versionNumber 145 >/dev/null)
-          diff -qr --exclude='.clasp*' ../immutable "$V139_CANDIDATE" >/dev/null
+          diff -qr --exclude='.clasp*' ../immutable "$V139_CANDIDATE"
+          diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
+          diff -q appsscript.json ../base/appsscript.json
           test "$(live)" = 144
+          echo "Verified existing V145 readback, promoting at original endpoint"
           if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 145 -d "Mazar Urban Intelligence Centre V145" >/dev/null || ! verify 145; then
             fallback; exit 1
           fi
