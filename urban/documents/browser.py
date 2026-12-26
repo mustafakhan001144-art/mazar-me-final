@@ -5,6 +5,7 @@ import base64, json, os, re
 base=Path(__file__).parent
 ui=(Path(os.environ['V139_CANDIDATE'])/'MazarUrbanUI.html').read_text()
 ui=ui[ui.index('<style id="mzDocSkin">'):]
+ui=ui[:ui.index('</script>')+9]
 manifest=json.loads(re.search(r'const assets=(\{.*?\}),pending=new Map',ui)[1])
 deps=json.loads((base/'package.json').read_text())['dependencies']
 assets={}

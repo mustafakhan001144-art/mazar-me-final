@@ -27,11 +27,11 @@ let ui=load('MazarUrbanUI.html'),router=load('AsiRouter.html');
 assert(ui.includes('MZ_MANAGER_AGENT_V1'));
 if(!ui.includes('MZ_DOC_TOOLS_V1')){
  ui=once(ui,'if(manager) showMap();','if(manager){showMap();window.MZDocs?.dashboard(root,api);}');
- ui+='\n'+once(read(asset('tools.html'),'utf8'),'/*MANIFEST*/',JSON.stringify(manifest));
+ ui=once(read(asset('tools.html'),'utf8'),'/*MANIFEST*/',JSON.stringify(manifest))+'\n'+ui;
 }
 if(!router.includes('MZDocs?.register(')){
  const anchor='     function render(){\n       body.replaceChildren();dossier.hidden=true;dossier.replaceChildren();';
- router=once(router,anchor,`     const documentTools=window.MZDocs?.register({el,controls,charts,wrap,dossier,cols,showDossier,pUnit,iUnit,relatedInstructions,unitMap,department,search,render,tr,norm});
+ router=once(router,anchor,`     const documentTools=globalThis.MZDocs?.register({el,controls,charts,wrap,dossier,cols,showDossier,pUnit,iUnit,relatedInstructions,unitMap,department,search,render,tr,norm});
 ${anchor}`);
  router=once(router,'const records=filtered();chartsRender(records);','const records=filtered();chartsRender(records);documentTools?.update(records);');
  router=once(router,'relation.append(chain);dossier.append(relation);','relation.append(chain);dossier.append(relation);documentTools?.graph(relation,p,(kind,id)=>open("center",{kind,id}));');
