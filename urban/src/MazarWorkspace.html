@@ -158,8 +158,8 @@ window.MazarWorkspace=(()=>{
       ${mayor?`<button type="button" class="mwMain" data-reports>${T('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports')} · ${num(data.urban?.approved?.total??list(data.approved).length)}</button>`:''}</div>
       <div class="mwTools">${!mayor&&api.canDaily(1)&&['home','daily','forms','eval'].includes(page)?`<button type="button" data-entry>${T('ثبت با شماره یا QR','د شمېرې یا QR له لارې ثبت','Enter by serial or QR')}</button>`:''}
       ${data.urban?`<button type="button" data-brief>${brief}</button>`:''}</div></div>
-      ${contextual&&preview?`<div class="mwNext"><div><small>${next} · ${esc(preview.unit)} · ${esc(L[preview.r.sla]||'')} <bdi>${esc(preview.r.due)}</bdi></small><b dir="auto">${esc(preview.title)}</b></div>
-      <button type="button" data-next>${esc(L[preview.r.allowed?.[0]]||openCase)}</button></div>`:''}`;
+      ${contextual&&preview?`<div class="mwNext"><div><small>${esc(L[preview.r.allowed?.[0]]||next)} · ${esc(preview.unit)} · ${esc(L[preview.r.sla]||'')} <bdi>${esc(preview.r.due)}</bdi></small><b dir="auto">${esc(preview.title)}</b></div>
+      <button type="button" data-next>${openCase}</button></div>`:''}`;
     view.querySelector('.titlebar').after(tools);
     tools.onclick=e=>{
       const b=e.target.closest('button');
@@ -266,7 +266,7 @@ window.MazarWorkspace=(()=>{
         if(e.key==='Enter'){
           e.preventDefault();
           const route=rows.querySelector('[data-go]');
-          if(route)route.click();else if(current)run(()=>api.open(current.index));
+          if(current)run(()=>api.open(current.index));else route?.click();
         }
       };
       modal.onclick=e=>{
