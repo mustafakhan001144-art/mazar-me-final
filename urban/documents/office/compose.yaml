@@ -1,0 +1,58 @@
+name: mazar-review
+# Inactive on iPad. Requires an existing isolated Paperless-ngx and local Ollama network.
+services:
+  paperless-ai:
+    profiles: [office]
+    image: ghcr.io/clusterzx/paperless-ai:4.12.0
+    environment:
+      TZ: Asia/Kabul
+      PAPERLESS_API_URL: http://paperless:8000
+      PAPERLESS_API_TOKEN: ${MZ_AI_TOKEN:?Use a dedicated restricted Paperless token}
+      PAPERLESS_AI_ADMIN_USERNAME: mz-review
+      PAPERLESS_AI_ADMIN_PASSWORD_FILE: /run/secrets/admin
+      AI_PROVIDER: ollama
+      OLLAMA_API_URL: http://ollama:11434
+      OLLAMA_MODEL: ${MZ_LOCAL_MODEL:-qwen3:8b}
+      PROCESS_PREDEFINED_DOCUMENTS: "yes"
+      TAGS: mz-ai-review
+      DISABLE_AUTOMATIC_PROCESSING: "yes"
+      OVERWRITE_CORRESPONDENT: "no"
+      OCR_WRITE_BACK: "no"
+      EXTERNAL_API_ENABLED: "no"
+      RAG_ENABLED: "no"
+    volumes: [ai:/app/data]
+    secrets: [admin]
+    ports: ["127.0.0.1:3100:3000"]
+    networks: [private]
+    restart: unless-stopped
+  paperless-gpt:
+    profiles: [office]
+    image: ghcr.io/icereed/paperless-gpt:v0.31.0
+    environment:
+      TZ: Asia/Kabul
+      PAPERLESS_BASE_URL: http://paperless:8000
+      PAPERLESS_API_TOKEN: ${MZ_GPT_TOKEN:?Use a separate restricted Paperless token}
+      LLM_PROVIDER: ollama
+      LLM_MODEL: ${MZ_LOCAL_MODEL:-qwen3:8b}
+      OLLAMA_HOST: http://ollama:11434
+      MANUAL_TAG: mz-gpt-review
+      AUTO_TAG: mz-gpt-approved-queue
+      AUTO_OCR_TAG: mz-ocr-approved-queue
+      AUTO_TAG_MAX_RETRIES: "2"
+      OCR_PROVIDER: llm
+      VISION_LLM_PROVIDER: ollama
+      VISION_LLM_MODEL: ${MZ_LOCAL_VISION_MODEL:-minicpm-v}
+    volumes: [prompts:/app/prompts]
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [private]
+    restart: unless-stopped
+networks:
+  private:
+    external: true
+    name: ${MZ_PRIVATE_NETWORK:?Existing internal Docker network}
+secrets:
+  admin:
+    file: ${MZ_AI_ADMIN_FILE:?Absolute path to the private admin password file}
+volumes:
+  ai: {}
+  prompts: {}

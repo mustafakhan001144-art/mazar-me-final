@@ -200,8 +200,18 @@ window.MZDocs=(()=>{
        const [js,core,language]=await Promise.all([bytes('worker'),bytes('core'),bytes(code),lib('ocr')]);
        if(cancelled)return;
        let page=1;
-       worker=await window.Tesseract.createWorker([{code,data:language}],1,{workerPath:blob(js),workerBlobURL:false,corePath:blob(core)+'#core.js',cacheMethod:'none',
-         errorHandler:()=>{},logger:m=>{if(m.status==='recognizing text')progress(page+' · '+Math.round(100*m.progress)+'%')}});
+       // Feed a language code to the native API and serve the checked bytes from a blob.
+       // The OCR worker cannot issue HTTP requests for source files or trained data.
+       const lang=blob(language);
+       const prelude='const localFetch=self.fetch.bind(self);self.fetch=()=>localFetch('+JSON.stringify(lang)+');\n';
+       const script=new Blob([prelude,js],{type:'text/javascript'});
+       let timer,fail;
+       const timeout=new Promise((_,reject)=>{fail=reject;timer=setTimeout(()=>reject(Error('worker')),45000)});
+       try{
+         const task=window.Tesseract.createWorker(code,1,{workerPath:blob(script),workerBlobURL:false,corePath:blob(core)+'#core.js',cacheMethod:'none',
+           errorHandler:err=>fail(Error(String(err))),logger:m=>{if(m.status==='recognizing text')progress(page+' · '+Math.round(100*m.progress)+'%')}});
+         worker=await Promise.race([task,timeout]);
+       }finally{clearTimeout(timer)}
        if(cancelled)return;
        if(input.type==='application/pdf'||/\.pdf$/i.test(input.name)){
          const [main,helper]=await Promise.all([bytes('pdf'),bytes('pdf.worker')]);

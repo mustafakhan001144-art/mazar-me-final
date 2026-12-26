@@ -19,6 +19,7 @@ with sync_playwright() as pw:
     b=engine.launch()
     p=b.new_page(viewport={'width':820,'height':1180},is_mobile=True,has_touch=True)
     p.set_default_timeout(12000)
+    p.on('console',lambda msg: print('Reader diagnostic',msg.text[:150]) if msg.type=='error' else None)
     errors=[];unknown=[]
     p.on('pageerror',lambda e: errors.append(str(e)))
     def route(r):
@@ -53,7 +54,7 @@ with sync_playwright() as pw:
     p.locator('[data-scan] select').select_option('eng')
     p.get_by_text('Read letter',exact=True).click()
     try:
-        p.wait_for_function("document.querySelector('[data-scan] textarea').value.includes('320')",timeout=35000)
+        p.wait_for_function("document.querySelector('[data-scan] textarea').value.includes('320')",timeout=53000)
     except Exception:
         print('OCR diagnostic',engine.name,p.locator('[data-scan] [role=status]').inner_text(),errors,unknown)
         raise

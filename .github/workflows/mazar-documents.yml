@@ -13,7 +13,7 @@ jobs:
       github.head_ref == 'integration/document-tools' && github.base_ref == 'main') ||
       (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/document-tools' || github.event.ref == 'rollback/document-tools')))
     concurrency:
-      group: muic-versioned-release
+      group: muic-document-tools-production
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -59,12 +59,12 @@ jobs:
           echo "LATEST=$latest" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
-      - name: Build on immutable V154 and run isolated regression tests
+      - name: Build on immutable V155 and run isolated regression tests
         if: github.event.ref != 'rollback/document-tools'
         run: |
           set -euo pipefail
-          test "$PINNED" = 154
-          [[ "$LATEST" == 154 || "$LATEST" == 155 ]]
+          test "$PINNED" = 155
+          [[ "$LATEST" == 155 || "$LATEST" == 156 ]]
           node urban/documents/overlay.mjs "$V139_CANDIDATE"
           cp -a "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
           node urban/documents/overlay.mjs "$PRIVATE_ROOT/check"
@@ -75,14 +75,14 @@ jobs:
             test -s "$V139_CANDIDATE/$file" && test ! -L "$V139_CANDIDATE/$file" || exit 1
           done
           diff -qr "${files[@]/#/--exclude=}" "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
-          if [[ "$LATEST" == 155 ]]; then
+          if [[ "$LATEST" == 156 ]]; then
             diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$V139_CANDIDATE"
           fi
           if ! diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null; then
-            test "$LATEST" = 154
+            test "$LATEST" = 155
             diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
           fi
-          node --test urban/agent/*.test.mjs urban/radar/*.test.mjs urban/correspondence/*.test.mjs urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
+          node --test urban/print/*.test.mjs urban/agent/*.test.mjs urban/radar/*.test.mjs urban/correspondence/*.test.mjs urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
           python unity/authority-ocr.test.py
           node --test tests/*.mjs
       - name: Exercise three workspaces and prior flows in isolated Chromium
@@ -97,8 +97,9 @@ jobs:
           python urban/tests/browser.py
           python urban/radar/browser.py
           python urban/agent/browser.py
+          python urban/print/browser.py
           python urban/tests/regression.py
-      - name: Promote tested immutable V155 at existing endpoint or return to V154
+      - name: Promote tested immutable V156 at existing endpoint or return to V155
         if: github.event_name == 'create'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -130,57 +131,57 @@ jobs:
             for n in {1..15}; do
               version="$(latest)" || version=''
               case "$version" in
-                155)
+                156)
                   dir="$(mktemp -d "$PRIVATE_ROOT/immutable.XXXXXX")"
                   cp .clasp.json "$dir/"
-                  if (cd "$dir" && clasp pull --versionNumber 155 >/dev/null); then
+                  if (cd "$dir" && clasp pull --versionNumber 156 >/dev/null); then
                     diff -qr --exclude='.clasp*' "$dir" "$V139_CANDIDATE" || return 1
                     return 0
                   fi
                   ;;
-                154|'') ;;
+                155|'') ;;
                 *) echo "Unexpected Apps Script version. Stopping before promotion."; return 1 ;;
               esac
               sleep 3
             done
-            echo "V155 immutable readback unavailable. Stopping before promotion."
+            echo "V156 immutable readback unavailable. Stopping before promotion."
             return 1
           }
           fallback(){
             local current
             current="$(live)"
-            [[ "$current" == 154 || "$current" == 155 ]] || return 1
-            echo 'Restoring immutable version 154'
-            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 154 -d 'Mazar Document Tools rollback V154' >/dev/null
-            verify 154
+            [[ "$current" == 155 || "$current" == 156 ]] || return 1
+            echo 'Restoring immutable version 155'
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 155 -d 'Mazar Document Tools rollback V155' >/dev/null
+            verify 155
           }
           if [[ "$RELEASE_REF" == rollback/document-tools ]]; then
-            test "$(live)" = 155
+            test "$(live)" = 156
             fallback
             exit
           fi
           test "$RELEASE_REF" = release/document-tools
-          test "$(live)" = 154
+          test "$(live)" = 155
           test "$(latest)" = "$LATEST"
           clasp pull >/dev/null
           diff -qr --exclude='.clasp*' . ../editor
           diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
           diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
-          if [[ "$LATEST" == 154 ]]; then
+          if [[ "$LATEST" == 155 ]]; then
             if ! diff -qr --exclude='.clasp*' . "$V139_CANDIDATE" >/dev/null; then
               diff -qr --exclude='.clasp*' . ../base
               (cd "$V139_CANDIDATE" && clasp push >/dev/null)
             fi
             (cd ../readback && clasp pull >/dev/null)
             diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE"
-            test "$(latest)" = 154
+            test "$(latest)" = 155
             # A network error can follow a successful creation. Retry only the reads.
-            clasp create-version "Municipal Document Tools V155 $GITHUB_SHA" || echo "Checking whether Google saved V155"
+            clasp create-version "Municipal Document Tools V156 $GITHUB_SHA" || echo "Checking whether Google saved V156"
           fi
           verify_candidate
-          verify 154
-          echo "Verified V155 readback, promoting at original endpoint"
-          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 155 -d "Mazar Document Tools V155" >/dev/null || ! verify 155; then
+          verify 155
+          echo "Verified V156 readback, promoting at original endpoint"
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 156 -d "Mazar Document Tools V156" >/dev/null || ! verify 156; then
             fallback; exit 1
           fi
           rm -f "$HOME/.clasprc.json"
@@ -189,7 +190,7 @@ jobs:
             fallback; exit 1
           fi
           authenticate
-          verify 155
+          verify 156
           echo "Production source matches the tested immutable build"
       - name: Clean up private source
         if: always()
