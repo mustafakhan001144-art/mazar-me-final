@@ -1,0 +1,228 @@
+<style>
+#muicRoot .muSpatial{padding:14px 18px;border-block-end:1px solid var(--line)}
+#muicRoot .muSpatial h3{margin:0}
+#muicRoot .muSpatial select{width:auto;max-width:100%;min-height:40px;border:1px solid var(--line);border-radius:9px;background:var(--paper,#fff);color:inherit;padding:5px 10px;font:inherit}
+#muicRoot .muSpatialGrid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);gap:16px;margin-block:10px}
+#muicRoot .muCanvas{height:354px;border:1px solid #cad9d9;border-radius:13px;isolation:isolate;background-color:#eff5f3;background-image:linear-gradient(#cfdfdd66 1px,transparent 1px),linear-gradient(90deg,#cfdfdd66 1px,transparent 1px);background-size:32px 32px;font-family:inherit;color:#113c45;overflow-wrap:normal}
+#muicRoot .muCanvas .leaflet-overlay-pane svg{max-width:none;max-height:none}
+#muicRoot .muCanvas .leaflet-control-zoom a{text-decoration:none;color:#123d42;background:#fff}
+#muicRoot .muCanvas .leaflet-control-attribution{color:#485f63;font:11px system-ui;background:#ffffffe0}
+#muicRoot .muLabel{background:#ffffffed;border:1px solid #9ab7b6;color:#123b41;border-radius:6px;text-align:center;line-height:1.3;font:bold 12px/1.5 system-ui;box-shadow:0 1px 3px #19384414;white-space:nowrap}
+#muicRoot .muLabel.chosen{background:#133b4b;color:#fff;border-color:white}
+#muicRoot .muLegend{display:flex;align-items:center;gap:6px;font-size:12px;margin-block-start:6px;flex-wrap:wrap}
+#muicRoot .muLegend i{width:20px;height:9px;border-radius:2px;border:1px solid #123e4812}
+#muicRoot .muRanks{max-height:301px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#muicRoot .muRank{display:flex;align-items:center;border-block-end:1px solid var(--line)}
+#muicRoot .muRank button{min-height:41px;border:1px solid transparent;background:transparent;padding:5px 6px}
+#muicRoot .muRank button:hover{border-color:var(--teal,#008074)}
+#muicRoot .muRank button[aria-pressed=true]{color:#fff;background:#124c55}
+#muicRoot .muPick{display:grid;grid-template-columns:minmax(60px,1fr) minmax(30px,1fr) minmax(34px,auto);flex:1;align-items:center;gap:8px;font-size:14px}
+#muicRoot .muPick strong{text-align:end;font-variant-numeric:tabular-nums}
+#muicRoot .muTrack{height:7px;border-radius:6px;background:#92bcb732;overflow:hidden}
+#muicRoot .muTrack i{display:block;height:100%;border-radius:inherit}
+#muicRoot .muRank button[data-district]{font-size:12px;text-decoration:underline;text-underline-offset:3px}
+#muicRoot .muFocus{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;background:#38807b0a}
+#muicRoot .muFocus button{background:#115957;color:white}
+#muicRoot .muSpatialNote{margin-block-start:8px}
+#muicRoot .muControl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#muicRoot .muControl button{min-height:40px;padding:5px 9px}
+#muicRoot .muTrend{height:6px;width:100%;margin-top:5px;background:#829f9f26;border-radius:6px;overflow:hidden}
+#muicRoot .muTrend i{background:#117e77;display:block;height:100%;border-radius:inherit}
+@media(max-width:850px){#muicRoot .muSpatialGrid{grid-template-columns:1fr;gap:8px}#muicRoot .muRanks{max-height:191px}#muicRoot .muCanvas{height:285px}#muicRoot .muSpatial{padding:12px}}
+@media print{#muicRoot .muRanks{max-height:none}#muicRoot .muSpatial{break-inside:avoid}#muicRoot .muSpatial .leaflet-control-zoom{display:none}}
+</style>
+<script>
+window.MazarSpatial=(()=>{
+  const geography=/*DISTRICT_DATA*/;
+  function loadLeaflet(){
+    if(window.L?.version==='1.9.4') return window.L;
+    /*LEAFLET_LIBRARY*/
+    return window.L.noConflict();
+  }
+  let library;
+  let dispose;
+  function clear(){
+    if(dispose) dispose();
+    dispose=null;
+  }
+  function mount(host,api,esc,number){
+    clear();
+    const {data,T}=api;
+    const m=data.urban;
+    if(!host||!m.spatial||m.districts.length!==12) return;
+    const manager=m.role==='manager';
+    const labels={
+      overdue:T('مهلت گذشته','وخت تېر','Overdue'),
+      critical:T('نیازمند مداخلۀ فوری','بیړنۍ پاملرنه','Critical cases'),
+      today:T('مهلت امروز','نن ختمېږي','Due today'),
+      soon:T('هفت روز آینده','راتلونکې اووه ورځې','Due in seven days'),
+      open:T('تمام موارد باز','ټول پرانیستي موارد','Open cases'),
+      unassigned:T('بدون مسئول فعال','بې مسؤوله','No active owner'),
+      undated:T('بدون مهلت','بې نېټې','No deadline'),
+      missingPlan:T('بدون مسئول و مهلت','بې مسؤوله او بې نېټې','No owner or deadline'),
+      changed:T('سند تغییریافته','بدل شوی سند','Revised source'),
+      complaints:T('شکایات باز','پرانیستي شکایتونه','Open complaints'),
+      riskProjects:T('پروژه‌های دارای هشدار','د خطر پروژې','Flagged projects'),
+      overduePct:T('فیصدی تأخیر','د ځنډ سلنه','Overdue rate'),
+      maxDaysOverdue:T('بیشترین تأخیر به روز','د ځنډ تر ټولو ډېرې ورځې','Longest delay in days')
+    };
+    const definitions={
+      critical:T('مهلت گذشته و مسئول فعال ندارد یا پروژه دارای هشدار است.','وخت تېر دی او فعال مسؤل نه لري یا پروژه له خطر سره مخ ده.','Overdue and either missing an active owner or flagged for project risk.'),
+      overduePct:T('سهم موارد معطل از موارد باز دارای مهلت.','د نېټې لرونکو پرانیستو مواردو د ځنډ سلنه.','Share of dated open cases past their deadline.'),
+      maxDaysOverdue:T('بیشترین تعداد روز پس از مهلت در میان موارد باز.','په پرانیستو مواردو کې تر ټولو اوږد ځنډ.','Days past the oldest missed deadline among open cases.')
+    };
+    const byId=new Map(m.districts.map(z=>[z.id,z]));
+    const areas=geography.map(g=>({...g,zone:byId.get('N'+String(g.n).padStart(2,'0'))}));
+    if(areas.some(g=>!g.zone)) return;
+    let selected=null;
+    let layer=m.spatial.critical?'critical':m.spatial.overdue?'overdue':'open';
+    const city=T('تمام شهر','ټول ښار','Whole city');
+    const scope=manager?city:T('موارد مربوط به شما','ستاسې اړوند موارد','Your records');
+    const reset=T('نمای تمام شهر','د ټول ښار لید','Fit city');
+    const dossier=T('دوسیه','دوسیه','Dossier');
+    const title=T('نقشۀ عملیاتی نواحی','د ناحیو عملیاتي نقشه','District operations');
+    const choose=T('شاخص نقشه','د نقشې شاخص','Map metric');
+    const panel=document.createElement('div');
+    panel.className='muSpatial';
+    panel.innerHTML=`<div class="muLine"><h3>${title}</h3><div class="muControl">
+      <select aria-label="${choose}">${Object.entries(labels).filter(([k])=>m.spatial[k]!==null||k!=='riskProjects')
+        .map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+      <button type="button" data-reset>${reset}</button></div></div>
+      <div class="muSpatialGrid"><div><div class="muCanvas" dir="ltr" role="region" aria-label="${title}"></div>
+        <div class="muLegend"></div></div>
+        <div><div class="muLine"><b data-caption></b><small>${scope}</small></div>
+        <div class="muRanks" aria-label="${title}"></div></div></div>
+      <div class="muFocus" aria-live="polite"></div>
+      <small class="muSpatialNote">${T('حدود تقریبی بر اساس نقشۀ ۲۰۲۲ مؤسسات MSF و REACH است. حدود نواحی ۱۱ و ۱۲ به تثبیت ساحوی نیاز دارد.','د ۲۰۲۲ کال د MSF او REACH نقشې اټکلي پولې دي. د ۱۱ او ۱۲ ناحیو پولې ساحوي تایید ته اړتیا لري.','Approximate MSF / REACH boundaries, 2022. Dashed districts 11 and 12 have low confidence and need field verification.')}</small>
+      <small>${T('موارد باز بدون ناحیه','له ناحیې پرته پرانیستي موارد','Open without district')} · ${number(m.spatial.open-m.coverage.located)} · ${T('موارد مشترک در مجموع فقط یک‌بار حساب می‌شود.','ګډ موارد په ټولیزه شمېره کې یو ځل شمېرل کېږي.','Shared cases count once in the total.')}</small>`;
+    const select=panel.querySelector('select');
+    select.value=layer;
+    const canvas=panel.querySelector('.muCanvas');
+    const ranks=panel.querySelector('.muRanks');
+    const focus=panel.querySelector('.muFocus');
+    const legend=panel.querySelector('.muLegend');
+    const original=[...host.childNodes];
+    host.replaceChildren(panel);
+    let map,resize,removal;
+    dispose=()=>{
+      removal?.disconnect();
+      resize?.disconnect();
+      map?.remove();
+    };
+    try{
+      const L=library ||= loadLeaflet();
+      map=L.map(canvas,{zoomSnap:0.1,zoomDelta:0.5,maxZoom:16,scrollWheelZoom:false,
+        zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,attributionControl:false});
+      L.control.attribution({prefix:false}).addAttribution('Leaflet · MSF / REACH 2022').addTo(map);
+      const bounds=L.latLngBounds(areas.flatMap(g=>g.rings[0]));
+      const fit=()=>map.fitBounds(selected?selected.shape.getBounds():bounds,{padding:[14,14],animate:false});
+      fit();
+      map.setMinZoom(map.getZoom()-0.5);
+      map.setMaxBounds(bounds.pad(0.4));
+      const format=v=>Number.isFinite(v)?number(v)+(layer==='overduePct'?'%':''):'—';
+      const palette=['#dbe7e6','#98ccbf','#48a79b','#197772','#075857'];
+      const alertColors=['#dbe7e6','#f4d4a1','#e99b61','#ce5c36','#962e27'];
+      const colors=()=>['open','soon','today','complaints'].includes(layer)?palette:alertColors;
+      const peak=()=>Math.max(0,...areas.map(g=>g.zone[layer]??0));
+      const color=(v,max)=>v===null?'#f7f8f6':colors()[v?Math.ceil(4*v/max):0];
+      function placeLabels(){
+        const occupied=[];
+        const sorted=[...areas].sort((a,b)=>Number(b===selected)-Number(a===selected)||
+          (b.zone[layer]||0)-(a.zone[layer]||0)||a.n-b.n);
+        for(const area of sorted){
+          const point=map.latLngToContainerPoint(area.center);
+          const el=area.marker.getElement();
+          if(!el) continue;
+          const hidden=occupied.some(p=>Math.abs(point.x-p.x)<34&&Math.abs(point.y-p.y)<23);
+          el.style.visibility=hidden?'hidden':'visible';
+          if(!hidden) occupied.push(point);
+        }
+      }
+      for(const area of areas){
+        area.shape=L.polygon(area.rings,{smoothFactor:0.4}).addTo(map);
+        area.shape.on('click',()=>pick(area));
+        area.marker=L.marker(area.center,{keyboard:false,interactive:false,icon:L.divIcon({
+          html:String(area.n).padStart(2,'0'),className:'muLabel',iconSize:[30,20]
+        })}).addTo(map);
+      }
+      map.on('zoomend moveend',placeLabels);
+      function render(){
+        const max=peak();
+        const current=selected?.zone||m.spatial;
+        const key=layer==='overduePct'||layer==='maxDaysOverdue'?'overdue':layer;
+        const ref=current.focusBy[key];
+        const index=ref?data.records.findIndex(x=>x.k===ref.kind&&x.id===ref.id):-1;
+        const name=selected?esc(current.name):scope;
+        const open=T('بازکردن مورد اولویت‌دار','لومړنی مورد پرانیستل','Open priority case');
+        focus.innerHTML=`<div><b>${name} · ${labels[layer]} · ${format(current[layer])}</b>
+          <small>${labels.open} · ${number(current.open)} &nbsp; ${labels.overdue} · ${number(current.overdue)} &nbsp; ${labels.unassigned} · ${number(current.unassigned)}</small>
+          ${definitions[layer]?`<small>${definitions[layer]}</small>`:''}</div>
+          ${index>=0?`<button type="button" data-open="${index}">${open}</button>`:''}`;
+        panel.querySelector('[data-caption]').textContent=labels[layer]+' · '+format(m.spatial[layer]);
+        const levels=max ? colors() : colors().slice(0,1);
+        legend.innerHTML=`<span>${format(0)}</span>${levels.map(c=>`<i style="background:${c}"></i>`).join('')}
+          ${max?format(max):''} ${areas.some(g=>g.zone[layer]===null)?' · — '+T('معلومات ناکافی','ناکافي معلومات','Insufficient data'):''}`;
+        const ranked=[...areas].sort((a,b)=>(b.zone[layer]??-1)-(a.zone[layer]??-1)||a.n-b.n);
+        ranks.innerHTML=ranked.map(g=>{
+          const z=g.zone,value=z[layer];
+          const width=max?100*(value||0)/max:0;
+          return `<div class="muRank"><button type="button" class="muPick" data-zone="${g.n}" aria-pressed="${g===selected}">
+            <bdi>${esc(z.name)}</bdi><span class="muTrack"><i style="width:${width}%;background:${color(value,max)}"></i></span>
+            <strong>${format(value)}</strong></button>
+            ${manager?`<button type="button" data-district="${g.n}" aria-label="${dossier} ${esc(z.name)}">${dossier}</button>`:''}</div>`;
+        }).join('');
+        for(const area of areas){
+          const active=area===selected;
+          const z=area.zone;
+          area.shape.setStyle({fillColor:color(z[layer],max),fillOpacity:selected&&!active?0.47:0.92,
+            color:active?'#0d263d':'#486867',weight:active?3:1,dashArray:area.low?'5 4':null});
+          const tooltip=document.createElement('span');
+          tooltip.dir='auto';
+          tooltip.textContent=z.name+' · '+labels[layer]+' '+format(z[layer]);
+          area.shape.bindTooltip(tooltip,{sticky:true});
+          area.marker.getElement()?.classList.toggle('chosen',active);
+        }
+        selected?.shape.bringToFront();
+        placeLabels();
+      }
+      function pick(area){
+        selected=area;
+        fit();
+        render();
+        const active=ranks.querySelector('[aria-pressed=true]');
+        if(active) ranks.scrollTop=active.offsetTop-ranks.firstElementChild.offsetTop;
+        else ranks.scrollTop=0;
+      }
+      ranks.addEventListener('click',event=>{
+        const button=event.target.closest('button[data-zone]');
+        if(!button) return;
+        const n=Number(button.dataset.zone);
+        pick(areas[n-1]);
+        ranks.querySelector('[data-zone="'+n+'"]').focus({preventScroll:true});
+      });
+      select.addEventListener('change',()=>{
+        layer=select.value;
+        render();
+        ranks.scrollTop=0;
+      });
+      panel.querySelector('[data-reset]').onclick=()=>pick(null);
+      render();
+      resize=new ResizeObserver(()=>{
+        if(!canvas.isConnected) return;
+        map.setMinZoom(0);
+        map.invalidateSize({pan:false});
+        map.setMinZoom(map.getBoundsZoom(bounds,false,[28,28])-0.5);
+        fit();
+      });
+      resize.observe(canvas);
+      removal=new MutationObserver(()=>{if(!canvas.isConnected) clear()});
+      removal.observe(document.body,{childList:true,subtree:true});
+    }catch(error){
+      clear();
+      host.replaceChildren(...original);
+      console.warn('District map unavailable',error.name);
+    }
+  }
+  return {mount,clear};
+})();
+</script>

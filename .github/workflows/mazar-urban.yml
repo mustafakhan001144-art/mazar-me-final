@@ -1,7 +1,7 @@
 name: Mazar Urban Intelligence Centre
 on:
   pull_request:
-    paths: ['urban/**', '.github/workflows/mazar-urban.yml', 'unity/urban-*']
+    paths: ['urban/**', 'data/mazar_districts_approx_reach.geojson', '.github/workflows/mazar-urban.yml', 'unity/urban-*']
   create:
 permissions:
   contents: read
@@ -13,8 +13,8 @@ jobs:
     if: >-
       github.repository == 'mustafakhan001144-art/mazar-me-final' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'integration/muic-verify-145') ||
-      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-v145-verified' || github.event.ref == 'rollback/muic-20261226')))
+      github.head_ref == 'integration/muic-spatial-146' && github.base_ref == 'main') ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/muic-spatial-146' || github.event.ref == 'rollback/muic-spatial-146')))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -57,21 +57,26 @@ jobs:
           echo "LATEST=$latest" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
-      - name: Build on immutable V144 and run isolated regression tests
-        if: github.event.ref != 'rollback/muic-20261226'
+      - name: Build on immutable V145 and run isolated regression tests
+        if: github.event.ref != 'rollback/muic-spatial-146'
         run: |
           set -euo pipefail
-          test "$PINNED" = 144 && test "$LATEST" = 145 || exit 1
-          diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$PRIVATE_ROOT/editor"
-          echo '3a3e56c44fbde94d236b3f0ad87c9f2b13a1305a453cf4a2f0fbd1cb571372eb  UnityCore.js' | (cd "$PRIVATE_ROOT/base" && sha256sum -c -)
+          test "$PINNED" = 145
+          [[ "$LATEST" == 145 || "$LATEST" == 146 ]]
           node urban/build.mjs "$V139_CANDIDATE"
-          diff -qr --exclude='.clasp*' "$V139_CANDIDATE" "$PRIVATE_ROOT/saved"
-          echo "Exact candidate, V145 and editor match"
+          diff -qr --exclude=MazarOperations.js --exclude=MazarUrbanUI.html "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
+          if [[ "$LATEST" == 146 ]]; then
+            diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$V139_CANDIDATE"
+          fi
+          if ! diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null; then
+            test "$LATEST" = 145
+            diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
+          fi
           node --test urban/tests/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
           python unity/authority-ocr.test.py
           node --test tests/*.mjs
       - name: Exercise three workspaces and prior flows in isolated Chromium
-        if: github.event.ref != 'rollback/muic-20261226'
+        if: github.event.ref != 'rollback/muic-spatial-146'
         run: |
           set -euo pipefail
           python -m pip install playwright==1.51.0
@@ -80,7 +85,7 @@ jobs:
           python urban/tests/live.py
           python urban/tests/browser.py
           python urban/tests/regression.py
-      - name: Promote tested immutable version at existing endpoint or return to V144
+      - name: Promote tested immutable V146 at existing endpoint or return to V145
         if: github.event_name == 'create'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -94,45 +99,69 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           unset GH_TOKEN
           cd "$PRIVATE_ROOT"
-          mkdir audit immutable
-          for d in audit immutable; do cp base/.clasp.json "$d/"; done
+          mkdir audit readback immutable
+          for d in audit readback immutable; do cp base/.clasp.json "$d/"; done
           (cd base && tar -czf ../pinned-before-release.tgz .)
           tar -tzf pinned-before-release.tgz >/dev/null
           cd audit
           test ! -e "$HOME/.clasprc.json"
-          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
-          unset CLASPRC_JSON
+          export -n CLASPRC_JSON
+          authenticate(){ printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; }
           trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          authenticate
           live(){ clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end'; }
           latest(){ clasp list-versions --json | jq -er 'map(.versionNumber)|max'; }
           verify(){ for n in {1..5}; do if [[ "$(live)" == "$1" ]]; then echo "LIVE VERSION $1"; return 0; fi; sleep 3; done; return 1; }
           fallback(){
-            echo 'Restoring immutable version 144'
-            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 144 -d 'Mazar Urban release rollback V144' >/dev/null
-            verify 144
+            local current
+            current="$(live)"
+            [[ "$current" == 145 || "$current" == 146 ]] || return 1
+            echo 'Restoring immutable version 145'
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 145 -d 'Mazar Urban release rollback V145' >/dev/null
+            verify 145
           }
-          if [[ "$RELEASE_REF" == rollback/muic-20261226 ]]; then
-            test "$(live)" = 145
+          if [[ "$RELEASE_REF" == rollback/muic-spatial-146 ]]; then
+            test "$(live)" = 146
             fallback
             exit
           fi
-          test "$RELEASE_REF" = release/muic-v145-verified
-          test "$(live)" = 144
-          test "$(latest)" = 145
+          test "$RELEASE_REF" = release/muic-spatial-146
+          test "$(live)" = 145
+          test "$(latest)" = "$LATEST"
           clasp pull >/dev/null
-          diff -qr --exclude='.clasp*' . "$V139_CANDIDATE"
-          (cd ../immutable && clasp pull --versionNumber 145 >/dev/null)
-          diff -qr --exclude='.clasp*' ../immutable "$V139_CANDIDATE"
+          diff -qr --exclude='.clasp*' . ../editor
           diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
-          diff -q appsscript.json ../base/appsscript.json
-          test "$(live)" = 144
-          echo "Verified existing V145 readback, promoting at original endpoint"
-          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 145 -d "Mazar Urban Intelligence Centre V145" >/dev/null || ! verify 145; then
+          diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
+          if [[ "$LATEST" == 145 ]]; then
+            if ! diff -qr --exclude='.clasp*' . "$V139_CANDIDATE" >/dev/null; then
+              diff -qr --exclude='.clasp*' . ../base
+              (cd "$V139_CANDIDATE" && clasp push >/dev/null)
+            fi
+            (cd ../readback && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE"
+            test "$(latest)" = 145
+            clasp create-version "Municipal spatial operations V146 $GITHUB_SHA"
+            # Version listings may lag creation. Never repeat create-version in this loop.
+            for n in {1..15}; do
+              if [[ "$(latest)" == 146 ]]; then break; fi
+              sleep 3
+            done
+          fi
+          test "$(latest)" = 146
+          (cd ../immutable && clasp pull --versionNumber 146 >/dev/null)
+          diff -qr --exclude='.clasp*' ../immutable "$V139_CANDIDATE"
+          test "$(live)" = 145
+          echo "Verified V146 readback, promoting at original endpoint"
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 146 -d "Mazar Urban Intelligence Centre V146" >/dev/null || ! verify 146; then
             fallback; exit 1
           fi
-          if ! python "$GITHUB_WORKSPACE/urban/tests/live.py" --candidate || ! verify 145; then
+          rm -f "$HOME/.clasprc.json"
+          if ! python "$GITHUB_WORKSPACE/urban/tests/live.py" --candidate; then
+            authenticate
             fallback; exit 1
           fi
+          authenticate
+          verify 146
           echo "Production source matches the tested immutable build"
       - name: Clean up private source
         if: always()

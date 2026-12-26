@@ -17,15 +17,22 @@ function muOperations_(live) {
   const byDay = Array.from({length:7}, (_, i) => ({
     date:new Date(base + (i+1)*day).toISOString().slice(0,10), count:0
   }));
-  const totals = {total:0,open:0,overdue:0,today:0,soon:0,undated:0,unassigned:0,complaints:0,approvals:0,projects:0};
-  const board = new Map(list(live.districtBoard?.rows).map(row => ['N'+row.key,row]));
+  const totals = {total:0,approvals:0,projects:0};
+  const boardRows = list(live.districtBoard?.rows);
+  const board = new Map(boardRows.filter(row => row && /^(0[1-9]|1[0-2])$/.test(row.key))
+    .map(row => ['N'+row.key,row]));
+  const projectData = Array.isArray(live.executive?.projects);
+  const counters = () => ({
+    open:0,overdue:0,today:0,soon:0,undated:0,unassigned:0,complaints:0,
+    riskProjects:projectData ? 0 : null,critical:0,changed:0,missingPlan:0,maxDaysOverdue:null,focusBy:{}
+  });
+  const spatial = counters();
   const districts = Array.from({length:12}, (_, i) => {
     const id = 'N'+String(i+1).padStart(2,'0'), row = board.get(id);
-    return {id, name:row?.name || 'ناحیه '+(i+1), open:0, overdue:0, soon:0,
-      complaints:0, quality:row?.quality || 'ناموجود'};
+    return {id, name:row?.name || 'ناحیه '+(i+1), quality:row?.quality || 'ناموجود',...counters()};
   });
   const zones = new Map(districts.map(d => [d.id,d]));
-  const source = live.districtBoard?.ready === true && board.size === 12;
+  const source = live.districtBoard?.ready === true && boardRows.length === 12 && board.size === 12;
   const coverage = {
     reported:source ? districts.filter(d => board.get(d.id)?.status === 'جواب ثبت شده').length : null,
     verified:source ? districts.filter(d => d.quality === 'تأیید شده').length : null,
@@ -38,7 +45,6 @@ function muOperations_(live) {
     user.role === 'expert' ? ['start','submit','review','return','follow'] : [];
   const reasons = {approve:'در انتظار تأیید مدیر',finish:'بررسی سند اختتام',assign:'تعیین مسئول',
     start:'آغاز کار',submit:'ثبت سند اجرا',review:'بررسی سند اجرا',follow:'تعقیب پس از تأیید'};
-  let riskProjects = Array.isArray(live.executive?.projects) ? 0 : null;
   for (const r of list(live.records)) {
     if (!UN_KINDS_.includes(r.k) || !r.id || unDemo_(r.id) || ['deleted','draft'].includes(r.state)) continue;
     const key = unKey_(r.k,r.id);
@@ -50,36 +56,37 @@ function muOperations_(live) {
       (allowed.length || r.owner === user.id || r.reviewer === user.id || r.k === 'complaints'))) continue;
     totals.total++;
     if (r.sla === 'closed' || UN_CLOSE_.includes(r.state) || r.phase === 'finished') continue;
-    totals.open++;
     const due = unDate_(r.due) ? r.due : '';
     const days = due ? (Date.parse(due+'T00:00:00Z') - base)/day : null;
     const late = days !== null && days < 0, soon = days > 0 && days <= 7;
     const pending = allowed.includes('approve');
-    const unassigned = !r.owner || r.phase === 'changed';
+    const changed = r.phase === 'changed';
+    const unassigned = !r.owner || changed;
     const risky = r.k === 'projects' && risks.has(r.id);
-    if (risky) riskProjects++;
+    // An overdue item with stale ownership or a reported project risk needs intervention.
+    const critical = late && (unassigned || risky);
     if (r.k === 'projects') totals.projects++;
-    if (r.k === 'complaints') totals.complaints++;
-    if (unassigned) totals.unassigned++;
     if (pending) totals.approvals++;
-    if (!due) totals.undated++;
-    if (days === 0) totals.today++;
     if (soon) byDay[days-1].count++;
     const count = target => {
       target.open++;
       if (late) target.overdue++;
       if (soon) target.soon++;
     };
-    if (late) totals.overdue++;
-    if (soon) totals.soon++;
     // A multi-Nahia item counts locally in every linked district but only once citywide.
     const locations = new Set(list(r.districts).filter(id => zones.has(id)));
     if (locations.size) coverage.located++;
-    for (const id of locations) {
-      const zone = zones.get(id);
-      count(zone);
-      if (r.k === 'complaints') zone.complaints++;
-    }
+    const flags = {
+      open:true,overdue:late,today:days === 0,soon,undated:!due,unassigned,complaints:r.k === 'complaints',
+      riskProjects:risky,critical,changed,missingPlan:unassigned && !due
+    };
+    const layers = Object.keys(flags).filter(key => flags[key]);
+    const countSpatial = zone => {
+      for (const layer of layers) zone[layer]++;
+      if (due) zone.maxDaysOverdue = Math.max(zone.maxDaysOverdue ?? 0,-days);
+    };
+    countSpatial(spatial);
+    for (const id of locations) countSpatial(zones.get(id));
     const id = r.unit || '', unit = names.get(id) || id || 'اداره تعیین نشده';
     if (!departments.has(id)) departments.set(id,{id,name:unit,open:0,overdue:0,soon:0,unassigned:0});
     count(departments.get(id));
@@ -93,20 +100,38 @@ function muOperations_(live) {
     const sensitive = r.k === 'complaints' || list(r.related).some(s => String(s).startsWith('complaints|'));
     const title = sensitive ? 'پیگیری شکایت شهروندی' : String(r.title || r.id).slice(0,120);
     const signals = [late ? 'مهلت گذشته' : days === 0 ? 'مهلت امروز' : soon ? 'مهلت در هفت روز آینده' : '',
-      risky ? 'هشدار پروژه' : '', r.phase === 'changed' ? 'سند تغییر کرده' : '',
+      risky ? 'هشدار پروژه' : '', changed ? 'سند تغییر کرده' : '',
+      unassigned && allowed[0] !== 'assign' ? 'نیازمند تعیین مسئول' : '',
       allowed[0] === 'assign' && !unassigned ? '' : reasons[allowed[0]],
       !due ? 'فاقد مهلت ثبت‌شده' : ''].filter(Boolean);
     const priority = late || pending ? 1 : days === 0 || risky || unassigned || allowed.includes('review') ? 2 : 3;
     actions.push({kind:r.k,id:r.id,title,due,days,phase:r.phase,allowed,unit,priority,
+      districts:[...locations],critical,risky,layers,
       reason:signals.join(' · ') || 'پیگیری وضعیت اجرا'});
   }
+  for (const key of ['open','overdue','today','soon','undated','unassigned','complaints']) totals[key] = spatial[key];
   const rank = (a,b) => b.overdue-a.overdue || b.soon-a.soon || b.open-a.open;
-  actions.sort((a,b) => a.priority-b.priority || (a.days ?? Infinity)-(b.days ?? Infinity) ||
+  actions.sort((a,b) => a.priority-b.priority || Number(b.critical)-Number(a.critical) ||
+    (a.days ?? Infinity)-(b.days ?? Infinity) ||
     Number(b.allowed.includes('approve'))-Number(a.allowed.includes('approve')) ||
     unKey_(a.kind,a.id).localeCompare(unKey_(b.kind,b.id)));
+  // Resolve district links from the complete authorized queue before the citywide display limit.
+  for (const action of actions) {
+    const ref = {kind:action.kind,id:action.id};
+    const link = zone => {
+      for (const key of action.layers) if (!zone.focusBy[key]) zone.focusBy[key] = ref;
+    };
+    link(spatial);
+    for (const id of action.districts) link(zones.get(id));
+  }
+  for (const zone of [spatial,...districts]) {
+    const dated = zone.open-zone.undated;
+    zone.overduePct = dated ? Math.round(100*zone.overdue/dated) : null;
+    zone.focus = zone.focusBy.open || null;
+  }
   // End-of-window backlog IF nothing closes. Undated and later items are not assumed late.
   const forecast = {next7:totals.soon, exposed:totals.overdue+totals.today+totals.soon, byDay};
-  return {role:manager?'manager':'staff',asOf,totals,forecast,districts,coverage,riskProjects,
+  return {role:manager?'manager':'staff',asOf,totals,forecast,districts,coverage,spatial,riskProjects:spatial.riskProjects,
     departments:[...departments.values()].sort(rank),workload:[...workload.values()].sort(rank),
     actions:actions.slice(0,24)};
 }

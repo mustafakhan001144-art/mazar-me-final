@@ -92,6 +92,8 @@ test('mayor uses only latest city snapshot without summing overlapping periods o
       {...source,id:'R4',state:'draft',to:'2028-02-25'}, {...source,id:'R5',snapshot:null}]};
   const out = project(data);
   assert.equal(out.role,'mayor');
+  assert.equal(out.spatial,undefined);
+  assert.deepEqual(out.districts,[]);
   assert.equal(out.totals,null);
   assert.equal(out.coverage,null);
   assert.deepEqual(out.actions,[]);
@@ -127,9 +129,89 @@ test('invalid context fails closed and missing authorized measurements stay unkn
 test('bounded queue does not truncate aggregate counts',()=>{
   const data = load(Array.from({length:10000},(_,i)=>row('R'+i,'2028-02-29',{districts:['N05']})));
   data.records.push(row('urgent','2028-02-27'));
+  data.records.push(row('outside-queue','2028-04-01',{districts:['N12']}));
   const out=project(data);
   assert.equal(out.actions.length,24);
   assert.equal(out.actions[0].id,'urgent');
   assert.equal(out.districts[4].open,10000);
   assert.equal(out.forecast.exposed,10001);
+  assert.equal(out.actions.some(a=>a.id==='outside-queue'),false);
+  assert.deepEqual(out.districts[11].focusBy.open,{kind:'tasks',id:'outside-queue'});
+  assert.equal(out.spatial.open,10002);
+  assert.ok(JSON.stringify(out).length<175000);
+});
+
+test('spatial anomalies use dated cases, distinguish stale assignments and link the top case per layer',()=>{
+  const shared = row('P1','2028-02-27',{k:'projects',districts:['N01','N12','N01','N99']});
+  const rows = [
+    shared,shared,
+    row('ordinary','2028-02-20',{districts:['N01']}),
+    row('stale','2028-02-26',{phase:'changed',districts:['N12']}),
+    row('no-plan','',{owner:'',districts:['N12']}),
+    row('today','2028-02-28',{districts:['N01']}),
+    row('C1','2028-03-06',{k:'complaints',districts:['N01'],title:'PRIVATE'}),
+    row('unknown','2028-02-30',{districts:['N02']}),
+    row('unlocated','2028-03-07',{districts:['N13']}),
+    row('closed','2028-01-01',{state:'closed',districts:['N01']})
+  ];
+  const data = load(rows), before = structuredClone(data);
+  const {spatial:s,districts,actions,coverage} = project(data);
+  assert.deepEqual(data,before);
+  assert.equal(s.open,8);
+  assert.equal(s.overdue,3);
+  assert.equal(s.overduePct,50);
+  assert.equal(s.maxDaysOverdue,8);
+  assert.equal(s.critical,2);
+  assert.equal(s.changed,1);
+  assert.equal(s.missingPlan,1);
+  assert.equal(coverage.located,7);
+  assert.deepEqual(s.focus,{kind:'tasks',id:'stale'});
+  assert.equal(s.focusBy.missingPlan.id,'no-plan');
+  assert.deepEqual(actions.slice(0,3).map(a=>a.id),['stale','P1','ordinary']);
+  assert.deepEqual(actions[1].districts,['N01','N12']);
+  assert.equal(actions[1].risky,true);
+  assert.equal(actions[1].critical,true);
+  const first=districts[0], last=districts[11];
+  assert.equal(first.open,4);
+  assert.equal(first.today,1);
+  assert.equal(first.soon,1);
+  assert.equal(first.critical,1);
+  assert.equal(first.maxDaysOverdue,8);
+  assert.equal(first.riskProjects,1);
+  assert.equal(first.focusBy.today.id,'today');
+  assert.deepEqual(first.focusBy.complaints,{kind:'complaints',id:'C1'});
+  assert.deepEqual(first.focusBy.critical,{kind:'projects',id:'P1'});
+  assert.equal(last.open,3);
+  assert.equal(last.unassigned,2);
+  assert.equal(last.undated,1);
+  assert.equal(last.overduePct,100);
+  assert.equal(last.maxDaysOverdue,2);
+  assert.equal(last.focusBy.changed.id,'stale');
+  assert.equal(last.focusBy.riskProjects.id,'P1');
+  assert.equal(last.focusBy.today,undefined);
+  assert.equal(districts[1].overduePct,null);
+  assert.equal(districts[1].maxDaysOverdue,null);
+  assert.doesNotMatch(JSON.stringify({s,districts,actions}),/PRIVATE|N99/);
+});
+
+test('missing risk data, malformed coverage and restricted staff cases cannot create map drill-downs',()=>{
+  const data = load([
+    row('PRIVATE','2028-01-01',{unit:'U02',owner:'',districts:['N01']}),
+    row('P1','2028-02-28',{k:'projects',districts:['N02']})
+  ],'department');
+  delete data.executive;
+  data.districtBoard=structuredClone(districtBoard);
+  data.districtBoard.rows[11].key='13';
+  const {spatial,districts,coverage}=project(data);
+  assert.equal(coverage.reported,null);
+  assert.equal(coverage.verified,null);
+  assert.equal(spatial.riskProjects,null);
+  assert.equal(spatial.open,1);
+  assert.equal(spatial.critical,0);
+  assert.equal(districts[0].focus,null);
+  assert.deepEqual(districts[0].focusBy,{});
+  assert.equal(districts[1].riskProjects,null);
+  assert.equal(districts[1].maxDaysOverdue,0);
+  assert.equal(districts[1].overduePct,0);
+  assert.doesNotMatch(JSON.stringify({spatial,districts}),/PRIVATE/);
 });
