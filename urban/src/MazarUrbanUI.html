@@ -40,6 +40,71 @@ html[data-mz-theme=dark] #muicRoot .muWarn{color:#ffb088}
 @media(max-width:1040px){#muicRoot .muZones{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:780px){#muicRoot .muGrid{grid-template-columns:1fr 1fr}#muicRoot .muBody{grid-template-columns:1fr}#muicRoot .muZones{grid-template-columns:repeat(3,minmax(0,1fr))}#muicRoot .muBody,#muicRoot .muHead,#muicRoot .muArea{padding:12px}#muicRoot .muDays{gap:2px}#muicRoot .muDays small{font-size:11px}#muicRoot .muStat{padding:8px 12px}}
 @media print{#muicRoot .muNav,#muicRoot .muApprove{display:none}#muicRoot .muHead,#muicRoot .muHead small{color:black;background:white}}
+#view:has([data-city-home])>.titlebar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-block-end:12px}
+#view:has([data-city-home])>.titlebar h1{font-size:clamp(19px,2vw,25px);margin-block:0 3px;line-height:1.5}
+#view:has([data-city-home])>.titlebar p{margin:0}
+#view:has([data-city-home])>.content{gap:10px}
+#view:has([data-city-home]) #syncLine:not(.caution){background:transparent;padding:0 3px;min-height:0;margin:0;color:var(--muted)}
+#muicRoot{container-type:inline-size}
+#muicRoot .mu{border:0;background:transparent;border-radius:0;overflow:visible}
+#muicRoot .muGrid{gap:10px;border:0;margin-bottom:12px}
+#muicRoot .muGrid .muStat{border-radius:13px;background:var(--paper,#fff);border:1px solid var(--line);padding:12px 16px;box-shadow:0 2px 6px #0a2a4405;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#muicRoot .muGrid .muStat span{display:flex;align-items:center;gap:7px;font-weight:600}
+#muicRoot .muStat svg{width:19px;height:19px;stroke:var(--teal,#007668);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#muicRoot .muGrid button.muStat:hover{border-color:var(--teal)}
+#muicRoot .muGrid .muStat[data-filter=open]{color:#fff;background:linear-gradient(120deg,#103651,#095b59);border-color:transparent}
+#muicRoot .muStat[data-filter=open] svg{stroke:#83e1cf}
+#muicRoot .muStat[data-filter=late] svg{stroke:#d0764a}
+#muicRoot .muStat[data-filter=late] strong{color:#be4a23}
+#muicRoot .muStat strong{font-size:29px;line-height:1.25}
+#muicRoot .muTabs{display:flex;flex-wrap:wrap;gap:3px;border-block-end:1px solid var(--line);margin-block-end:14px}
+#muicRoot .muTabs button{flex:none;background:transparent;padding:8px 16px;color:var(--muted);font-weight:600;border:0;border-block-end:3px solid transparent;border-radius:0}
+#muicRoot .muTabs button:is(:hover,[aria-pressed=true]){color:var(--teal);border-color:currentColor}
+#muicRoot [hidden]{display:none!important}
+#muicRoot .muSplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.13fr);gap:14px;align-items:start}
+#muicRoot :is(.muSplit>div,.muPane:not([data-pane=today]),[data-registers],[data-extensions],#asi136Mount){display:grid;gap:12px}
+#muicRoot :is(.muPriority,.muMapCard,.muForecast,.muPane:not([data-pane=today]),.mu[data-role=mayor] [data-pane=today]){padding:16px 18px;background:var(--paper,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 3px 12px #0a2a4405}
+#muicRoot .muMapCard{padding:0;overflow:hidden}
+#muicRoot .muSpatial{border-bottom:0}
+#muicRoot .muMapFoot{padding:8px 16px;border-top:1px solid var(--line)}
+#muicRoot .muLine h3{margin:0;font-size:17px}
+#muicRoot .muLine>button[data-filter],#muicRoot .muMapFoot button{font-size:14px;background:transparent;border:0;color:var(--teal);font-weight:650;min-height:34px;padding:3px}
+#muicRoot .muLine>button[data-filter]:hover,#muicRoot .muMapFoot button:hover{text-decoration:underline}
+#muicRoot .muRow{padding-block:5px}
+#muicRoot .muRow .muOpen{padding:6px 3px;line-height:1.55}
+#muicRoot .muRow .muOpen:hover{background:#48898509}
+#muicRoot .muRow .muOpen b{font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-block:5px}
+#muicRoot .muDue{display:inline-block;font-size:12px;border-radius:6px;background:#24958a16;color:var(--teal);padding:1px 7px;font-weight:650}
+#muicRoot .muDue[data-late=true]{background:#fff0e6;color:#9f3c14}
+#muicRoot .muQuick,#muicRoot .muDock{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#muicRoot .muQuick{border-top:1px solid var(--line);padding-top:12px}
+#muicRoot .muQuick button{font-size:13px;min-height:36px;padding:5px 9px;color:var(--teal)}
+#muicRoot .muDock>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#muicRoot [data-intel]{display:grid;gap:8px}
+#muicRoot [data-radar]{padding-top:14px;border-top:1px solid var(--line)}
+#muicRoot .alien-dashboard{margin:0;padding:0;border:0;box-shadow:none}
+#muicRoot .alien-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#muicRoot .alien-tools{display:flex;flex-wrap:wrap;gap:7px}
+#muicRoot .muDock:empty,#muicRoot [data-registers]:empty,#muicRoot [data-extensions]:empty,#muicRoot .muQuick:empty{display:none}
+html[data-mz-theme=dark] #muicRoot .muStat[data-filter=late] strong{color:#ffb088}
+@container (max-width:850px){
+ #muicRoot .muSplit{grid-template-columns:1fr}
+ #muicRoot .muTabs button{padding-inline:8px;font-size:14px}
+ #muicRoot .muGrid .muStat{padding:10px;display:block}
+ #muicRoot .muStat strong{display:block;margin-top:5px;font-size:24px}
+}
+@container (max-width:580px){
+ #muicRoot .muGrid,#muicRoot .alien-metrics{grid-template-columns:1fr 1fr;gap:7px}
+ #muicRoot .muGrid .muStat{padding:10px 12px}
+ #muicRoot .muTabs{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+ #muicRoot .muTabs button{padding:5px;text-align:center;min-height:38px}
+ #muicRoot .muTabs button[aria-pressed=true]{background:#0e8a7a0d}
+ #muicRoot .muGrid .muStat span{font-size:13px;gap:4px}
+ #muicRoot .muStat svg{width:16px}
+ #muicRoot :is(.muPriority,.muForecast,.muPane:not([data-pane=today])){padding:12px}
+ #muicRoot .muZones{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media print{#muicRoot .muTabs,#muicRoot .muQuick{display:none}}
 </style>
 <script>
 window.MazarUrban=(()=>{
@@ -53,8 +118,6 @@ window.MazarUrban=(()=>{
   const button=(key,name)=>`<button type="button" data-nav="${key}">${name}</button>`;
   const open=T('باز','پرانیستي','Open'),late=T('مهلت گذشته','ناوخته','Overdue'),soon=T('هفت روز آینده','راتلونکې اووه ورځې','Next seven days'),complaints=T('شکایات','شکایتونه','Complaints');
   const title=T('مرکز هوشمندی شهری مزارشریف','د مزارشریف د ښاري ځیرکتیا مرکز','Mazar Urban Intelligence Centre');
-  const role=manager?T('میز تصمیم آمر','د آمر پرېکړې','Manager decisions'):mayor?T('گزارش مقام شاروالی','د ښاروال راپور','Mayor briefing'):T('میز کار امروز','د نن کارونه','Today’s work');
-  const head=`<header class="muHead"><div><small>${role} · <bdi>${esc(m.asOf)}</bdi></small><h2>${title}</h2></div><div class="muNav">${mayor?button('reports',L.reports||'گزارش‌ها'):manager?button('map',T('نقشه','نقشه','GIS'))+button('documents',T('مکاتیب','مکتوبونه','Letters')):button('daily',T('ثبت اجراآت','د کړنو ثبت','Daily log'))}</div></header>`;
   function executive(){
     const a=m.approved,s=a.snapshot;
     const labels={
@@ -72,37 +135,112 @@ window.MazarUrban=(()=>{
       ${s.stats.map(x=>`<div class="muItem"><div class="muLine"><span>${esc(labels[x.kind])}</span><bdi>${number(x.current)} / ${number(x.previous)} / ${x.change>0?'+':''}${number(x.change)}</bdi></div>
         ${x.current===null?'':`<div class="muTrend" aria-hidden="true"><i style="width:${100*x.current/peak}%"></i></div>`}</div>`).join('')}</div>`;
   }
+  const q=s=>root.querySelector(s);
+  const view=root.closest('#view');
+  const desk=(key,label)=>`<button type="button" data-filter="${key}">${label}</button>`;
+  const taskGroups=[];
+  const pane=(key,body)=>`<div class="muPane" data-pane="${key}" id="city-${key}" ${key!=='today'?'hidden':''}>${body}</div>`;
+  const tabs=[
+    ['today',mayor?T('گزارش مقام شاروالی','د ښاروال راپور','Mayor briefing'):T('امروز','نن','Today')],
+    ...(manager?[['districts',T('نواحی و ادارات','ناحیې او ادارې','Districts & units')],
+      ['signals',T('مکاتیب و هشدارها','مکتوبونه او خبرتیاوې','Letters & alerts')]]:[]),
+    ['tools',T('ابزارها و دفاتر','وسیلې او دفترونه','Tools & registers')]
+  ];
+  const nav=`<nav class="muTabs" aria-label="${title}">${tabs.map(([key,label])=>`<button type="button" data-tab="${key}" aria-controls="city-${key}" aria-pressed="${key==='today'}">${label}</button>`).join('')}</nav>`;
+  const tools=pane('tools',`<div class="muDock" data-tools>${mayor?'':button('kpi',T('شاخص‌های عملکرد','د کړنو شاخصونه','Performance indicators'))+button('press',T('نشرات شاروالی','د ښاروالۍ خبرونه','Municipal news'))}</div><div data-registers></div><div data-extensions></div>`);
   function operations(){
-   const t=m.totals,f=m.forecast,max=Math.max(1,...f.byDay.map(x=>x.count));
-   const queue=m.actions.map((a,j)=>{
-    const i=data.records.findIndex(o=>o.id===a.id&&o.k===a.kind);
-    if(i<0)return '';
-    const approve=manager&&a.allowed.includes('approve')&&data.records[i].allowed.includes('approve');
-    return `<div class="muRow"><button type="button" class="muOpen" data-open="${i}"><b dir="auto">${esc(a.title)}</b><small>${esc(a.unit)} · ${esc(a.reason)} <bdi>${esc(a.due)}</bdi></small></button>${approve?`<button type="button" class="muApprove" data-approve="${i}" aria-label="${esc(L.approve)} ${esc(a.title)}">${esc(L.approve)}</button>`:''}</div>`;
-   });
-   const forecast=`<h3>${soon} · ${number(f.next7)}</h3><div class="muDays" dir="ltr">${f.byDay.map(d=>`<div data-day="${esc(d.date)}"><b>${number(d.count)}</b><i style="height:${d.count?Math.round(d.count/max*60):2}px"></i><small>${esc(d.date.slice(5))}</small></div>`).join('')}</div><small>${T('اگر موردی بسته نشود، تا پایان هفت روز مهلت این تعداد می‌گذرد','که کارونه بشپړ نه شي، تر اوو ورځو وروسته به ناوخته شي','Overdue by the end of seven days if nothing closes')} · ${number(f.exposed)}</small>
-    <small>بدون مهلت · ${number(t.undated)} &nbsp; بدون مسئول · ${number(t.unassigned)}</small>`;
-   return `<div class="muGrid">${stat(open,t.open)}${stat(late,t.overdue,true)}${stat(T('مهلت امروز','د نن مهلت','Due today'),t.today)}${manager?stat(T('در انتظار تأیید','تایید ته منتظر','Approvals'),t.approvals):stat(soon,t.soon)}</div>
-   ${manager?'<div data-mu-spatial></div>':''}
-   <div class="muBody"><div><h3>${T('اولویت اقدام','لومړني کارونه','Priority actions')}</h3>${queue.slice(0,3).join('')||'<small>'+esc(L.none)+'</small>'}
-   ${queue.length>3?`<details><summary>${T('سایر اولویت‌ها','نور کارونه','More priorities')} · ${number(queue.length-3)}</summary>${queue.slice(3).join('')}</details>`:''}
-   ${button('queue',T('تمام موارد قابل اقدام','ټول کارونه','All actionable records'))}</div><div>${forecast}
-   ${manager?`<div class="muNav">${button('projects','پروژه‌های دارای هشدار · '+number(m.riskProjects))}${button('complaints',complaints+' · '+number(t.complaints))}</div>`:'<small>دوسیه را باز کنید، سند اجراآت را ضمیمه و برای بررسی ارسال کنید.</small>'}</div></div>
-   ${!manager&&m.spatial?`<details class="muArea" data-staff-map><summary>${T('نقشۀ وظایف من','زما د دندو نقشه','My work map')}</summary><div data-mu-spatial></div></details>`:''}
-   ${manager?`<div class="muArea"><div class="muLine"><h3>نواحی دوازده‌گانه</h3><small>پاسخ · ${number(m.coverage.reported)} / ۱۲ &nbsp; تأیید · ${number(m.coverage.verified)} / ۱۲</small></div>
-   <div class="muZones">${m.districts.map((d,i)=>`<button type="button" data-district="${i+1}" class="${d.overdue?'late':''}"><b>${esc(d.name)}</b><small>${esc(d.quality)}</small><strong>${number(d.open)}</strong> ${open}<small class="${d.overdue?'muWarn':''}">${late} · ${number(d.overdue)}</small><small>${complaints} · ${number(d.complaints)}</small></button>`).join('')}</div>
-   <small>موارد باز دارای ناحیه · ${number(m.coverage.located)} / ${number(t.open)} &nbsp; هر مورد مشترک فقط یک بار در مجموع شهر محاسبه می‌شود.</small>
-   <details><summary>مسئولیت ادارات و حجم کار</summary>
-   ${m.departments.map((d,i)=>`<div class="muLine muItem"><button type="button" data-unit="${i}">${esc(d.name)}</button><small>${number(d.open)} باز · ${number(d.overdue)} معطل · ${number(d.unassigned)} بدون مسئول</small></div>`).join('')}
-   ${m.workload.map(d=>`<div class="muLine muItem"><bdi>${esc(d.owner)}</bdi><small>${number(d.open)} باز · ${number(d.overdue)} معطل · ${number(d.soon)} در هفت روز آینده</small></div>`).join('')}</details></div><div class="muArea" data-intel aria-live="polite">${esc(L.wait)}</div>`:''}`;
+    const t=m.totals,f=m.forecast,max=Math.max(1,...f.byDay.map(x=>x.count));
+    const labels={open,late,today:T('مهلت امروز','د نن مهلت','Due today'),approval:T('در انتظار تأیید','تایید ته منتظر','For approval'),soon};
+    const icons={open:'M3 5h7l2 3h9v11H3z',late:'M12 8v5m0 3v.2M12 2 1 21h22z',today:'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',approval:'M4 4h16v16H4zM8 12l3 3 6-7',soon:'M3 12h17m-6-6 6 6-6 6'};
+    const metric=(key,total)=>`<button type="button" class="muStat" data-filter="${key}"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>${labels[key]}</span><strong>${number(total)}</strong></button>`;
+    const stats=`<div class="muGrid">${metric('open',t.open)}${metric('late',t.overdue)}${metric('today',t.today)}${manager?metric('approval',t.approvals):metric('soon',t.soon)}</div>`;
+    // Collapse repeated display lines only. Every original ID remains individually accessible.
+    const groups=new Map(),indices=new Map(data.records.map((o,i)=>[o.k+'|'+o.id,i]));
+    for(const a of m.actions){
+      const key=a.kind+'|'+a.id,i=indices.get(key);
+      if(i==null)continue;
+      const label=JSON.stringify([a.title.trim(),a.unit,a.due,...a.districts]);
+      const group=groups.get(label)||{a,i,keys:[]};
+      group.keys.push(key);
+      groups.set(label,group);
+    }
+    const queue=[...groups.values()].slice(0,3).map(({a,i,keys})=>{
+      const multi=keys.length>1;
+      const target=multi?'data-group="'+(taskGroups.push(keys)-1)+'"':'data-open="'+i+'"';
+      const approve=!multi&&manager&&a.allowed.includes('approve')&&data.records[i].allowed.includes('approve');
+      const days=a.days;
+      const date=days===null?T('بدون مهلت','بې نېټې','Undated'):days<0?number(-days)+' '+T('روز تأخیر','ورځې ځنډ','days late'):days===0?labels.today:esc(a.due);
+      const needsOwner=a.layers.includes('unassigned');
+      return `<div class="muRow"><button type="button" class="muOpen" ${target}>
+        <span class="muLine"><span class="muDue" data-late="${days<0}">${date}</span><small>${multi?number(keys.length)+' '+T('ثبت مرتبط','اړوند ثبتونه','matching entries'):esc(a.districts.slice(0,2).join(' · '))}</small></span>
+        <b dir="auto">${esc(a.title)}</b><small>${esc(a.unit)}${needsOwner?' · '+T('تعیین مسئول','مسؤول وټاکئ','Assign owner'):''}</small>
+        </button>${approve?`<button type="button" class="muApprove" data-approve="${i}" aria-label="${esc(L.approve)} ${esc(a.title)}">${esc(L.approve)}</button>`:''}</div>`;
+    });
+    const forecast=`<div class="muForecast"><div class="muLine"><h3>${soon}</h3>${desk('soon',number(f.next7)+' '+T('موعد','مهلتونه','due'))}</div>
+      ${f.next7?`<div class="muDays" dir="ltr">${f.byDay.map(d=>`<div data-day="${esc(d.date)}"><b>${number(d.count)}</b><i style="height:${d.count?Math.round(d.count/max*34):2}px"></i><small>${esc(d.date.slice(5))}</small></div>`).join('')}</div>`:
+      `<small>${T('در هفت روز آینده مهلتی ثبت نشده است.','په راتلونکو اوو ورځو کې نېټه نشته.','No deadlines in the next seven days.')}</small>`}
+      <small>${T('موارد معطل در پایان هفته در صورت عدم رسیدگی','که کار ونه شي د اوونۍ په پای کې ځنډېدلي موارد','Overdue in seven days if nothing closes')} · ${number(f.exposed)}</small></div>`;
+    const priorities=`<div class="muPriority"><div class="muLine"><h3>${T('اولویت‌های پیگیری','د تعقیب لومړیتوبونه','Priorities')}</h3>
+      ${desk('open',T('همهٔ موارد','ټول موارد','View all'))}</div>
+      ${queue.join('')||'<small>'+esc(L.none)+'</small>'}
+      <div class="muQuick">${t.unassigned?desk('unassigned',T('بدون مسئول','بې مسؤوله','Unassigned')+' · '+number(t.unassigned)):''}
+      ${t.undated?desk('missing',T('بدون مهلت','بې نېټې','Undated')+' · '+number(t.undated)):''}
+      ${m.riskProjects?desk('risk',T('هشدار پروژه','د پروژو خطر','Flagged projects')+' · '+number(m.riskProjects)):''}</div></div>`;
+    const mapLink=button('map',T('سرک‌ها و تصویر ماهواره‌ای','سړکونه او سپوږمکۍ','Streets & satellite'));
+    const city=manager?`<div class="muMapCard"><div data-mu-spatial></div><div class="muLine muMapFoot"><small>${T('پاسخ نواحی','د ناحیو ځوابونه','District responses')} · ${number(m.coverage.reported)} / ${number(12)}</small>${mapLink}</div></div>`:
+      `<div>${button('daily',T('ثبت اجراآت','د کړنو ثبت','Daily log'))}${m.spatial?`<details data-staff-map><summary>${T('نقشۀ وظایف من','زما د دندو نقشه','My work map')}</summary><div data-mu-spatial></div>${mapLink}</details>`:''}</div>`;
+    const today=pane('today',`<div class="muSplit"><div>${priorities}${manager?'':city}</div><div>${manager?city:''}${forecast}</div></div>`);
+    if(!manager)return stats+nav+today+tools;
+    const districts=pane('districts',`<div class="muLine"><h3>${T('پوشش نواحی','د ناحیو پوښښ','District coverage')}</h3>${button('districts',T('دوسیه‌های نواحی','د ناحیو دوسیې','District dossiers'))}</div>
+      <small>${T('ناحیۀ مشخص','ټاکلې ناحیه','Assigned district')} · ${number(m.coverage.located)} / ${number(t.open)}　${T('بدون ناحیه','بې ناحیې','No district')} · ${number(t.open-m.coverage.located)}　${T('پاسخ تأییدشده','تایید شوی ځواب','Verified responses')} · ${number(m.coverage.verified)} / ${number(12)}</small>
+      <small>${T('ثبت ناحیه به معنی ثبت مختصات نیست. هر مورد مشترک در مجموع شهر یک‌بار حساب می‌شود.','د ناحیې ثبت د مختصاتو ثبت نه دی. ګډ موارد یو ځل شمېرل کېږي.','District links do not establish GPS locations. Shared cases count once citywide.')}</small>
+      <div class="muZones">${m.districts.map((d,i)=>`<button type="button" data-zone-file="${i+1}" class="${d.overdue?'late':''}"><b>${esc(d.name)}</b><small>${esc(d.quality)}</small><strong>${number(d.open)}</strong> ${open}<small>${late} · ${number(d.overdue)}</small></button>`).join('')}</div>
+      <h3>${T('مسئولیت ادارات و حجم کار','د ادارو مسؤولیت او کاري بار','Department workload')}</h3>
+      ${m.departments.map((d,i)=>`<div class="muLine muItem"><button type="button" data-unit="${i}">${esc(d.name)}</button><small>${number(d.open)} ${open} · ${number(d.overdue)} ${late} · ${number(d.unassigned)} ${T('بدون مسئول','بې مسؤوله','unassigned')}</small></div>`).join('')}
+      ${m.workload.map(d=>`<div class="muLine muItem"><bdi>${esc(d.owner)}</bdi><small>${number(d.open)} ${open} · ${number(d.overdue)} ${late} · ${number(d.soon)} ${soon}</small></div>`).join('')}<div data-board></div>`);
+    return stats+nav+today+districts+pane('signals',`<div class="muLine"><h3>${T('وضعیت مکاتیب صادره','د صادره مکتوبونو حالت','Outgoing letters')}</h3>${button('documents',T('دفتر مکاتیب','د مکتوبونو دفتر','Letter register'))}</div><div data-letters></div><div data-intel aria-live="polite">${esc(L.wait)}</div>`)+tools;
   }
-  root.innerHTML=`<section class="mu" data-role="${m.role}">${head}${mayor?executive():operations()}</section>`;
+  root.innerHTML=`<section class="mu" data-role="${m.role}">${mayor?nav+pane('today',executive())+tools:operations()}</section>`;
+  function selectPane(key){
+    for(const b of root.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===key));
+    for(const p of root.querySelectorAll('[data-pane]'))p.hidden=p.dataset.pane!==key;
+  }
+  function organize(){
+    if(!view||!root.isConnected)return;
+    const content=root.parentElement, header=view.querySelector('.titlebar'),bar=view.querySelector('[data-mu-workspace="home"]');
+    if(header&&bar){
+      const h=header.querySelector('h1');
+      if(h)h.textContent=title;
+      const actions=header.querySelector('.actions');
+      if(actions)q('[data-tools]').append(actions);
+      if(bar.parentElement!==header)header.append(bar);
+    }
+    for(const block of [...content.children]){
+      if(block===root||block.id==='syncLine')continue;
+      if(block.matches('.alien-dashboard')){
+        // Keep the original listener container and real actions, remove the competing queues.
+        block.querySelectorAll('.alien-head,.alien-work').forEach(n=>n.remove());
+        if(mayor){block.remove();continue}
+        (q('[data-letters]')||q('[data-tools]')).append(block);
+      }else if(block.id==='asi136Mount'){
+        q('[data-extensions]').append(block);
+      }else if(block.matches('.operational')){
+        q('[data-tools]').prepend(block);
+      }else if(block.matches('section.card')){
+        q('[data-registers]').append(block);
+      }
+    }
+  }
+  if(view){
+    // The native shell mounts its extensions after this renderer in the same task.
+    queueMicrotask(organize);
+  }
   const spatial=root.querySelector('[data-mu-spatial]');
   const staffMap=root.querySelector('[data-staff-map]');
   function showMap(){
     if(!spatial||!window.MazarSpatial||spatial.childElementCount) return;
     window.MazarSpatial.mount(spatial,api,esc,number);
-    if(spatial.childElementCount&&manager)root.querySelector('.muZones')?.remove();
+    if(!spatial.childElementCount)spatial.textContent=T('نقشه در دسترس نیست.','نقشه نشته.','Map unavailable.');
   }
   if(manager) showMap();
   if(staffMap)staffMap.ontoggle=()=>{if(staffMap.open)showMap()};
@@ -136,6 +274,10 @@ window.MazarUrban=(()=>{
   root.onclick=async e=>{
     const b=e.target.closest('button');if(!b||!root.contains(b))return;
     const d=b.dataset;
+    if(d.tab)return selectPane(d.tab);
+    if(d.filter)return view?.querySelector('[data-mu-workspace="home"]')?.dispatchEvent(new CustomEvent('mu:filter',{detail:d.filter}));
+    if(d.group!=null&&taskGroups[+d.group])return api.openRows({related:taskGroups[+d.group]});
+    if(d.zoneFile)return api.district(+d.zoneFile);
     if(d.open!=null)return api.open(+d.open);
     if(d.approve!=null){b.disabled=true;try{await api.approve(+d.approve)}finally{b.disabled=false}return}
     if(d.district)return api.district(+d.district);
@@ -144,7 +286,7 @@ window.MazarUrban=(()=>{
     if(d.nav==='complaints')return api.openRows({k:'complaints'});
     if(d.nav==='projects')return api.openRows({related:(data.executive?.projects||[]).filter(p=>p.risks?.length).map(p=>'projects|'+p.id)});
     if(d.nav==='queue')return api.openRows({todo:true});
-    if(['daily','map','reports','documents'].includes(d.nav))api.go(d.nav);
+    if(['daily','map','reports','documents','districts','kpi','press'].includes(d.nav))api.go(d.nav);
   };
   if(manager)intelligence();
  }

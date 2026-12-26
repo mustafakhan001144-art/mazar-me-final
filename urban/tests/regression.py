@@ -66,6 +66,9 @@ with sync_playwright() as playwright:
             page.evaluate("go('districts')")
             assert page.locator('#view button[onclick^="ASI.district"]').count()==12
             page.evaluate("go('home')")
+            tools=page.locator('#view [data-tab="tools"]')
+            if tools.count():
+                tools.click()
             link=page.locator('#view details').filter(has_text='P1 · QA').first
             link.locator('summary').click()
             link.get_by_role('button').first.click()
