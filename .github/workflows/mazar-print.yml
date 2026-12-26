@@ -6,15 +6,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: muic-versioned-release
+  group: muic-print-release-155
   cancel-in-progress: false
 jobs:
   inspect:
     if: >-
       github.repository == 'mustafakhan001144-art/mazar-me-final' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'integration/print-155' && github.base_ref == 'main') ||
-      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/print-155' || github.event.ref == 'rollback/print-155')))
+      github.head_ref == 'integration/print-155-r2' && github.base_ref == 'main') ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/print-155-r2' || github.event.ref == 'rollback/print-155')))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -157,7 +157,7 @@ jobs:
             fallback
             exit
           fi
-          test "$RELEASE_REF" = release/print-155
+          test "$RELEASE_REF" = release/print-155-r2
           test "$(live)" = 154
           test "$(latest)" = "$LATEST"
           clasp pull >/dev/null
