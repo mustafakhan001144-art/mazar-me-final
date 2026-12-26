@@ -1,0 +1,153 @@
+<style id="muTheme">
+/* Screen-only palette. The router owns the user's choice and updates the child frame. */
+@media screen{
+  html[data-mz-theme=dark]:not([data-asi-module]){
+    --bg:#141a25;--paper:#222b39;--surface:#293545;--ink:#f0f6fc;--muted:#b6c5d5;--line:#394657;
+    --mu-aqua:#63e4d8;--mu-gold:#ffda96;--mu-alert:#ffb693;--teal:var(--mu-aqua);--cyan:#79d5ef;
+    --focus:var(--mu-gold);--mu-well:#171f2c;--mu-stroke:#495b70;
+    --mu-panel:linear-gradient(150deg,#273241 0%,#202937 70%);
+    --mu-ring:inset 0 1px #ffffff0a,0 7px 17px #05091036;
+    --mu-selected:linear-gradient(160deg,#63513d,#3b3532 80%);
+    --mu-glow:inset 0 0 13px #ffc87626,0 0 0 1px #ffde9e40,0 0 14px #ffc46938;
+    --shadow:var(--mu-ring);--tblr-body-color:var(--ink);--tblr-body-bg:var(--bg);
+    color-scheme:dark;scrollbar-color:#526477 var(--bg)
+  }
+  html[data-mz-theme=dark]:not([data-asi-module]) body{
+    background:radial-gradient(ellipse at 57% 0,#28566027,transparent 48rem),var(--bg);
+    color:var(--ink);font-family:var(--asi-font);font-variant-numeric:tabular-nums
+  }
+  html[data-mz-theme=dark] #view{
+    background-image:repeating-radial-gradient(ellipse 490px 280px at 44% -120px,transparent 0 20px,#87adca09 21px,transparent 22px 30px);
+    background-repeat:no-repeat;background-size:100% 420px
+  }
+  html[data-mz-theme=dark] :is(#rail,#menu,#view,#modal,#workspace,#muDesk,#bar) :focus-visible{
+    outline:2px solid var(--mu-gold);outline-offset:2px
+  }
+  html[data-mz-theme=dark] :is(#bar,#workspace .moduleTitle){
+    background:linear-gradient(110deg,#202a38,#1b222f)!important;border-color:var(--line)!important;
+    box-shadow:0 5px 18px #05091530
+  }
+  html[data-mz-theme=dark] #bar :is(.search,.language,.iconbtn,.profile){
+    background:var(--mu-well)!important;color:var(--ink)!important;border-color:var(--line)!important
+  }
+  html[data-mz-theme=dark] #bar :is(.search .clip,.muted){color:var(--muted)}
+  html[data-mz-theme=dark] #bar :is(.search svg,#asiTheme){color:var(--mu-aqua)!important}
+  html[data-mz-theme=dark] #bar kbd{background:#29374a;color:#d7e3f2;border-color:#3e526b;box-shadow:none}
+  html[data-mz-theme=dark] #rail{
+    background:linear-gradient(180deg,#202836,#191f2b 60%);color:var(--ink);
+    border-inline-end:1px solid #344052;box-shadow:0 0 24px #080d1c29
+  }
+  html[data-mz-theme=dark] #rail :is(.brand,.logo){color:var(--ink)}
+  html[data-mz-theme=dark] #rail :is(.brand small,.infoIcon,.brand svg){color:var(--mu-aqua)}
+  html[data-mz-theme=dark] #menu{scrollbar-width:thin;scrollbar-color:#415067 transparent}
+  html[data-mz-theme=dark] #menu p{color:#98acbf;font-weight:600}
+  html[data-mz-theme=dark] #rail #menu>button{
+    background:#171e2a!important;border:1px solid #344051!important;color:#d9e5f2!important;
+    border-radius:22px;line-height:1.55;text-align:start;box-shadow:inset 0 1px #ffffff04
+  }
+  html[data-mz-theme=dark] #menu>button svg{flex:none;color:#9fb7ca}
+  html[data-mz-theme=dark] #menu>button b{background:#314052;color:var(--mu-aqua)}
+  html[data-mz-theme=dark] #rail #menu>button:not(.current):hover{
+    background:#243843!important;color:var(--ink)!important;border-color:#4c837f!important;box-shadow:none
+  }
+  html[data-mz-theme=dark] #rail #menu>button:is(.current,[aria-current=page]){
+    border-color:#ffd894!important;background:var(--mu-selected)!important;box-shadow:var(--mu-glow);
+    color:#fff2d8!important;font-weight:700
+  }
+  html[data-mz-theme=dark] #rail #menu>button:is(.current,[aria-current=page]) :is(svg,b){color:var(--mu-gold)}
+  html[data-mz-theme=dark] #rail #menu .nested{background:transparent;border-color:var(--line)}
+  html[data-mz-theme=dark] #rail #menu .nestedLink:is(.focused,:hover){color:var(--mu-aqua)!important;background:#294342!important}
+  html[data-mz-theme=dark] #view>.titlebar h1{font-weight:750;color:#f7fbff;line-height:1.48}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk) :is(h2,h3,.plabel,.panelhead strong){color:var(--ink);font-weight:700}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk) :is(.muted,.meta,.regnote,.titlebar p,.mwCase small,.caseLine small,.story small){color:var(--muted)!important}
+  html[data-mz-theme=dark] #view .readBadge{background:#243e41;color:#99f2e5;border-color:#375457}
+  html[data-mz-theme=dark] #view #syncLine.caution{
+    color:#ffe2b5!important;background:#42342b!important;border-color:#74553c!important
+  }
+
+  /* Raised surfaces, then inset controls. No changes to sizing, scroll containers or visibility. */
+  html[data-mz-theme=dark] #view :is(.card,.panel,.asi136,.alien-dashboard,.alien-metrics>*,[data-mu-workspace]:not(.mwCompact)),
+  html[data-mz-theme=dark] #muicRoot :is(.muPriority,.muMapCard,.muForecast,.muPane:not([data-pane=today]),.mu[data-role=mayor] [data-pane=today]),
+  html[data-mz-theme=dark] #muicRoot .muGrid .muStat{
+    background:var(--mu-panel)!important;color:var(--ink)!important;border-color:var(--line)!important;box-shadow:var(--mu-ring)
+  }
+  html[data-mz-theme=dark] #view .panelhead{background:#ffffff03;color:var(--ink);border-color:var(--line)}
+  html[data-mz-theme=dark] #view .panelhead h2 svg{color:var(--mu-aqua)}
+  html[data-mz-theme=dark] #view .count .big,
+  html[data-mz-theme=dark] #muicRoot .muGrid .muStat strong{
+    color:var(--mu-aqua);text-shadow:0 0 12px #46d4c841;font-weight:750
+  }
+  html[data-mz-theme=dark] #muicRoot .muGrid .muStat[data-filter=late] strong,
+  html[data-mz-theme=dark] #muicRoot .muGrid .muStat strong.muWarn{
+    color:var(--mu-gold);text-shadow:0 0 12px #ffca7b42
+  }
+  html[data-mz-theme=dark] #muicRoot .muGrid .muStat[data-filter=late]>span>svg{stroke:var(--mu-gold)}
+  html[data-mz-theme=dark] #muicRoot .muTabs button{
+    color:var(--muted)!important;background:transparent!important;border-color:transparent!important
+  }
+  html[data-mz-theme=dark] #muicRoot .muTabs button[aria-pressed=true]{
+    color:var(--mu-gold)!important;background:linear-gradient(0deg,#e9b86113,transparent)!important;
+    border-color:var(--mu-gold)!important;text-shadow:0 0 11px #ffc15a30
+  }
+  html[data-mz-theme=dark] #muicRoot .muRow .muOpen{background:transparent!important;border-color:transparent!important}
+  html[data-mz-theme=dark] #muicRoot .muRow .muOpen:hover{background:#63e4d809!important;color:var(--mu-aqua)!important}
+  html[data-mz-theme=dark] #muicRoot :is(.muQuick button,.muLine>button[data-filter],.muMapFoot button){color:var(--mu-aqua)!important}
+  html[data-mz-theme=dark] #muicRoot :is(.muDue,.muSignal){color:#a1eee3;background:#62eddf10}
+  html[data-mz-theme=dark] #muicRoot .muDays i{background:linear-gradient(#6eeadd,#298d91)}
+  html[data-mz-theme=dark] :is(#view,#modal) :is(.accountHero,.panelrow,.caseLine,.hist,.story,.notice,.decision,.infoBox,.ev,.area,.unitlink,.filterbox,.settings,.inset){
+    background-color:#202a38!important;border-color:var(--line)!important;color:var(--ink)!important
+  }
+  html[data-mz-theme=dark] :is(#view,#modal) :is(.accountHero svg,.reg .matchNum,.unitlink span,.matchNum){color:var(--mu-aqua)}
+  html[data-mz-theme=dark] :is(#view,#modal) :is(.track,.stackbar){background:#354458}
+  html[data-mz-theme=dark] :is(#view,#modal) :is(.tile,.flowIndex){background:#294047;color:#90f1e5}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk,#muicRoot) :is(.deadline,.mwTag){background:#213f42;color:#9ceddf}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk,#muicRoot) :is(.d-overdue,.mwTag[data-late=true],.muDue[data-late=true],.mwLate .mwCount){
+    background:#4c3329;color:#ffc49f
+  }
+  html[data-mz-theme=dark] :is(#view,#modal) .d-today{background:#493f2d;color:var(--mu-gold)}
+  html[data-mz-theme=dark] :is(#view,#modal) :is(.d-undated,.d-closed){background:#334153;color:#d9e5ef}
+  html[data-mz-theme=dark] :is(#modal,#muDesk,#muBrief){
+    color:var(--ink)!important;background:var(--paper)!important;border-color:var(--mu-stroke)!important;box-shadow:0 24px 88px #040917a8
+  }
+  html[data-mz-theme=dark] :is(#modal,#muDesk,#muBrief)::backdrop{background:#060d19c2}
+  html[data-mz-theme=dark] :is(#modal .top,#muDesk .mwTop,#muBrief .mbTools){background:#1a2331!important;color:var(--ink)!important}
+  html[data-mz-theme=dark] #muDesk .mwCase[aria-current=true]{background:#223d43!important;border-inline-start-color:var(--mu-aqua)!important}
+  html[data-mz-theme=dark] #muDesk .mwDetail{background:#182231}
+  html[data-mz-theme=dark] #muDesk .mwDetail dt{color:var(--muted)}
+  html[data-mz-theme=dark] :is(#view,#modal) :is(table,td,th){
+    background-color:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important
+  }
+  html[data-mz-theme=dark] :is(#view,#modal) th{background-color:#182331!important;color:#c4dfeb!important}
+  html[data-mz-theme=dark] :is(#view,#modal) tbody tr:is(:hover,:focus-within) td{background-color:#2a3a4c!important}
+  html[data-mz-theme=dark] :is(#bar,#view,#modal,#muDesk,#workspace) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select,option){
+    background-color:var(--mu-well)!important;color:var(--ink)!important;border-color:var(--mu-stroke)!important;caret-color:var(--mu-aqua)
+  }
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk) :is(input,textarea)::placeholder{color:#a6b6c8;opacity:1}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk) :is(input,select,textarea):focus{border-color:var(--mu-aqua)!important}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk,#workspace) :is(input,progress){accent-color:var(--mu-aqua)}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk,#workspace) button:is(.link,.ext){color:var(--mu-aqua)!important}
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk,#muBrief,#workspace) :is(button.primary,.mwMain,.muApprove,[data-brief-print]){
+    color:#072c2c!important;background:linear-gradient(135deg,#83ebdf,#59cfc8)!important;border-color:#75dace!important;
+    font-weight:700;box-shadow:0 2px 10px #59e2d11c
+  }
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk) :is(button.chosen,.tabs .active,.asiStages [aria-current],.mwChips [aria-pressed=true],.area.picked){
+    background:#234747!important;color:#adfff4!important;border-color:#50bbae!important
+  }
+  html[data-mz-theme=dark] :is(#view,#modal,#muDesk,#muBrief,#workspace) :is(button,select):disabled{opacity:.64;cursor:not-allowed}
+  @media (hover:hover){
+    html[data-mz-theme=dark] :is(#view,#modal,#muDesk,#muBrief,#bar,#workspace) button:enabled:not(.pin,.leaflet-control):hover{
+      border-color:#5a9d9d!important;box-shadow:inset 0 0 0 1px #6ad1cb59
+    }
+  }
+  @media (prefers-reduced-motion:no-preference){
+    html[data-mz-theme=dark] :is(#menu,#bar,.mwBar,#muDesk,.muTabs,.muGrid) button{
+      transition:color .14s ease,border-color .14s ease,background-color .14s ease,box-shadow .14s ease
+    }
+  }
+  @media (max-width:620px){
+    html[data-mz-theme=dark] #rail #menu>button{border-radius:15px}
+    html[data-mz-theme=dark] #rail #menu>button.current{box-shadow:inset 0 0 10px #ffc87624,0 0 9px #ffc46926}
+    html[data-mz-theme=dark] #view{background-image:none}
+  }
+}
+</style>

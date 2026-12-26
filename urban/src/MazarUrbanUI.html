@@ -151,7 +151,7 @@ window.MazarUrban=(()=>{
   const tabs=[
     ['today',mayor?T('گزارش مقام شاروالی','د ښاروال راپور','Mayor briefing'):T('امروز','نن','Today')],
     ...(manager?[['districts',T('نواحی و ادارات','ناحیې او ادارې','Districts & units')],
-      ['signals',T('مکاتیب و هشدارها','مکتوبونه او خبرتیاوې','Letters & alerts')]]:[]),
+      ['signals',T('رادار و مکاتیب','رادار او مکتوبونه','Radar & letters')]]:[]),
     ['tools',T('ابزارها و دفاتر','وسیلې او دفترونه','Tools & registers')]
   ];
   const nav=`<div role="group" class="muTabs" aria-label="${title}">${tabs.map(([key,label])=>`<button type="button" data-tab="${key}" aria-controls="city-${key}" aria-pressed="${key==='today'}">${label}</button>`).join('')}</div>`;
@@ -160,7 +160,16 @@ window.MazarUrban=(()=>{
     const t=m.totals,f=m.forecast,max=Math.max(1,...f.byDay.map(x=>x.count));
     const labels={open,late,today:T('مهلت امروز','د نن مهلت','Due today'),approval:T('در انتظار تأیید','تایید ته منتظر','For approval'),soon};
     const icons={open:'M3 5h7l2 3h9v11H3z',late:'M12 8v5m0 3v.2M12 2 1 21h22z',today:'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',approval:'M4 4h16v16H4zM8 12l3 3 6-7',soon:'M3 12h17m-6-6 6 6-6 6'};
-    const metric=(key,total)=>`<button type="button" class="muStat" data-filter="${key}"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>${labels[key]}</span><strong>${number(total)}</strong></button>`;
+    const metric=(key,total)=>{
+      const base=key==='open'?t.total:t.open,ratio=base?Math.round(total*100/base):null;
+      const context=key==='open'?T('از کل ثبت‌ها','له ټولو ثبتونو','of records'):T('از موارد باز','له پرانیستو','of open');
+      return `<button type="button" class="muStat" data-filter="${key}">
+       <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>${labels[key]}</span>
+       <div class="muMeter"><strong>${number(total)}</strong>${ratio==null?'':`<svg aria-hidden="true" viewBox="0 0 68 40">
+         <path pathLength="100" d="M6 34 A28 28 0 0 1 62 34" opacity=".18"/>
+         ${ratio?`<path pathLength="100" d="M6 34 A28 28 0 0 1 62 34" stroke-dasharray="${ratio} 100"/>`:''}</svg>`}</div>
+       ${ratio==null?'':`<small>${number(ratio)}% ${context}</small>`}</button>`;
+    };
     const stats=`<div class="muGrid">${metric('open',t.open)}${metric('late',t.overdue)}${metric('today',t.today)}${manager?metric('approval',t.approvals):metric('soon',t.soon)}</div>`;
     // Collapse repeated display lines only. Every original ID remains individually accessible.
     const groups=new Map(),indices=new Map(data.records.map((o,i)=>[o.k+'|'+o.id,i]));
@@ -197,7 +206,7 @@ window.MazarUrban=(()=>{
     const mapLink=button('map',T('سرک‌ها و تصویر ماهواره‌ای','سړکونه او سپوږمکۍ','Streets & satellite'));
     const city=manager?`<div class="muMapCard"><div data-mu-spatial></div><div class="muLine muMapFoot"><small>${T('پاسخ نواحی','د ناحیو ځوابونه','District responses')} · ${number(m.coverage.reported)} / ${number(12)}</small>${mapLink}</div></div>`:
       `<div>${button('daily',T('ثبت اجراآت','د کړنو ثبت','Daily log'))}${m.spatial?`<details data-staff-map><summary>${T('نقشۀ وظایف من','زما د دندو نقشه','My work map')}</summary><div data-mu-spatial></div>${mapLink}</details>`:''}</div>`;
-    const today=pane('today',`<div class="muSplit"><div>${priorities}${manager?'':city}</div>${manager?city:''}${forecast}</div>`);
+    const today=pane('today',`<div class="muSplit"><div>${priorities}${manager?`<button type="button" data-alert-shortcut><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="8"/><path d="M16 16 26 6"/><circle cx="11" cy="20" r="2" fill="currentColor"/></svg><span>${T('رادار جهانی','نړیوال رادار','Global radar')}</span><b data-pulse>${esc(L.wait)}</b></button>`:city}</div>${manager?city:''}${forecast}</div>`);
     if(!manager)return stats+nav+today+tools;
     const districts=pane('districts',`<div class="muLine"><h3>${T('پوشش نواحی','د ناحیو پوښښ','District coverage')}</h3>${button('districts',T('دوسیه‌های نواحی','د ناحیو دوسیې','District dossiers'))}</div>
       <small>${T('ناحیۀ مشخص','ټاکلې ناحیه','Assigned district')} · ${number(m.coverage.located)} / ${number(t.open)}　${T('بدون ناحیه','بې ناحیې','No district')} · ${number(t.open-m.coverage.located)}　${T('پاسخ تأییدشده','تایید شوی ځواب','Verified responses')} · ${number(m.coverage.verified)} / ${number(12)}</small>
@@ -206,7 +215,7 @@ window.MazarUrban=(()=>{
       <h3>${T('مسئولیت ادارات و حجم کار','د ادارو مسؤولیت او کاري بار','Department workload')}</h3>
       ${m.departments.map((d,i)=>`<div class="muLine muItem"><button type="button" data-unit="${i}">${esc(d.name)}</button><small>${number(d.open)} ${T('باز','پرانیستي','Open')} · ${number(d.overdue)} ${late} · ${number(d.unassigned)} ${T('بدون مسئول','بې مسؤوله','unassigned')}</small></div>`).join('')}
       ${m.workload.map(d=>`<div class="muLine muItem"><bdi>${esc(d.owner)}</bdi><small>${number(d.open)} ${T('باز','پرانیستي','Open')} · ${number(d.overdue)} ${late} · ${number(d.soon)} ${soon}</small></div>`).join('')}`);
-    return stats+nav+today+districts+pane('signals',`<div class="muLine"><h3>${T('وضعیت مکاتیب صادره','د صادره مکتوبونو حالت','Outgoing letters')}</h3>${button('documents',T('دفتر مکاتیب','د مکتوبونو دفتر','Letter register'))}</div><div data-letters></div><div data-intel aria-live="polite">${esc(L.wait)}</div>`)+tools;
+    return stats+nav+today+districts+pane('signals',`<div data-intel aria-live="polite">${esc(L.wait)}</div><div class="muLine"><h3>${T('وضعیت مکاتیب صادره','د صادره مکتوبونو حالت','Outgoing letters')}</h3>${button('documents',T('دفتر مکاتیب','د مکتوبونو دفتر','Letter register'))}</div><div data-letters></div>`)+tools;
   }
   root.innerHTML=`<section class="mu" data-role="${m.role}">${mayor?nav+pane('today',executive())+tools:operations()}</section>`;
   function selectPane(key){
@@ -265,34 +274,23 @@ window.MazarUrban=(()=>{
   const extra=root.querySelector('[data-intel]');
   async function intelligence(){
     if(!extra)return;
-    const fail=()=>{extra.innerHTML='دریافت وضعیت مرکز ممکن نشد. '+button('retry',L.retry)};
+    const fail=()=>{const pulse=q('[data-pulse]');if(pulse)pulse.textContent=L.retry;extra.innerHTML='دریافت وضعیت مرکز ممکن نشد. '+button('retry',L.retry)};
     try{
       const {complaints:c,authority:a,radar:r}=await api.rpc({op:'urbanIntelligence'});
       if(!extra.isConnected)return;
-      extra.innerHTML=`<div class="muLine"><h3>شکایات شهروندان</h3><span class="${c?.ok?'':'muWarn'}">${c?.ok?'همگام با دفتر مستقل · '+number(c.open)+' باز':'همگام‌سازی تأیید نشد'}</span></div>
+      extra.innerHTML=`<div data-radar></div><div class="muLine"><h3>شکایات شهروندان</h3><span class="${c?.ok?'':'muWarn'}">${c?.ok?'همگام با دفتر مستقل · '+number(c.open)+' باز':'همگام‌سازی تأیید نشد'}</span></div>
        ${c?.ok?`<small>از طریق QR · ${number(c.incoming)} &nbsp; بازخورد · ${number(c.feedback)} &nbsp; بدون ناحیه · ${number(c.unassigned)} &nbsp; <bdi>${esc(c.at?.slice(0,16))} UTC</bdi></small>`:''}
        ${a?`<details><summary>مکاتیب تعقیبی و آرشیف · ${number(a.letters)} مکتوب · ${number(a.instructions)} فقره</summary><small>بدون مهلت ثبت‌شده · ${number(a.missingDate)} &nbsp; بدون اداره · ${number(a.missingUnit)}</small>${a.byUnit.map(d=>`<div class="muLine muItem"><span>${esc(d.unit)}</span><b>${number(d.count)}</b></div>`).join('')}${button('documents','مشاهده دوسیه‌ها')}</details>`:'<small>آمار مکاتیب تعقیبی در دسترس نیست.</small>'}
-       <div data-radar></div>`;
+       `;
       const box=extra.querySelector('[data-radar]');
-      function radar(v){
-       if(!box.isConnected)return;
-       if(!v){box.innerHTML='رادار در دسترس نیست.';return}
-       box.innerHTML=`<div class="muLine"><h3>رادار جهانی هوشمندی شهری</h3><small>${v.scheduled?'روزانه · حوالی ۶ صبح کابل':'زمان‌بندی تأیید نشده'} · ${number(v.healthy)} / ${number(v.checked)} منبع</small></div>
-       <small>${v.stale?'معلومات تازه تأیید نشد. ':''}<bdi>${esc((v.retainedFrom||v.asOf||'').slice(0,16))} UTC</bdi> · ارزیابی ابتدایی عناوین، نیازمند بررسی منبع</small>
-       ${v.items.map(x=>`<article class="muSignal"><small>${[x.priority,x.category,x.sentiment,'اطمینان '+x.confidence].map(esc).join(' · ')}</small><bdi>${esc(x.title)}</bdi><small>${esc(x.action)} ${esc(x.reason)}</small>${/^https:\/\//.test(x.url)?`<a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">${esc(x.source)} · ${esc(x.date)}</a>`:''}</article>`).join('')||'<small>'+(v.healthy?'مورد مرتبط در منابع قابل دسترس یافت نشد.':'منبع تازه در دسترس نیست.')+'</small>'}
-       <details><summary>وضعیت منابع</summary>${v.feeds.map(f=>`<div class="muLine"><bdi>${esc(f.source)}</bdi><bdi>${esc(f.status)}</bdi></div>`).join('')}</details>`;
-      }
-      radar(r);
-      if(r?.needsRefresh){
-        try{radar((await api.rpc({op:'urbanRefresh'})).radar)}
-        catch(_){box.insertAdjacentHTML('beforeend','<small>به‌روزرسانی تأیید نشد.</small>')}
-      }
+      window.MazarRadarUI.mount(box,r,api,esc,number,q('[data-pulse]'));
     }catch(_){fail()}
   }
   root.onclick=async e=>{
     const b=e.target.closest('button');if(!b||!root.contains(b))return;
     const d=b.dataset;
     if(b.closest('[data-tools],[data-letters],[data-extensions],[data-registers]')&&!d.nav)return;
+    if(d.alertShortcut!=null){selectPane('signals');extra.scrollIntoView({block:'start'});return}
     if(d.tab)return selectPane(d.tab);
     if(d.filter)return view?.querySelector('[data-mu-workspace="home"]')?.dispatchEvent(new CustomEvent('mu:filter',{detail:d.filter}));
     if(d.group!=null&&taskGroups[+d.group])return api.openRows({related:taskGroups[+d.group]});

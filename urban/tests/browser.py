@@ -78,8 +78,15 @@ def fixtures(file):
     assert 'PRIVATE-MAYOR' not in json.dumps(roles)
     responses['urbanIntelligence'] = {'ok': True, 'value': {
         'complaints': {'ok': True, 'open': 2},
-        'radar': {'items': [], 'scheduled': True, 'needsRefresh': False,
-                  'healthy': 0, 'checked': 0, 'feeds': []}}}
+        'radar': {'items': [
+            {'title':'<b>Public news</b>', 'source':'Example', 'url':'https://news.un.org/en/story/1234567',
+             'date':'2026-12-19','id':'SIG-'+'a'*32,'kind':'organization','district':'N01','risk':True,
+             'priority':'عاجل','topic':'سرک','scope':'مزارشریف','reason':'Test','confidence':'متوسط'},
+            {'title':'Notice','url':'javascript:alert(1)','kind':'funding','opportunity':True,'id':'SIG-'+'b'*32}],
+             'asOf':'2026-12-20T01:30:00Z','scheduled':True,'interval':True,'needsRefresh':False,
+             'healthy':1,'checked':2,'persisted':True,'feeds':[{'source':'Sample','status':'OK','kind':'organization','count':1},
+             {'source':'Offline','status':'HTTP 503','kind':'press','count':0}]}}}
+    responses['urbanRadarReview']={'ok':True,'value':{'state':'watch','related':'tasks|T0','version':1}}
     responses['unifiedCenterRecords'] = {'kind': 'letters','total': 6,'next': None,
         'rows': [{'id':f'ORD-{i}','number':f'ORDINARY-{i}','title':f'مکتوب {i}',
                   'unit':'U','state':'open'} for i in range(6)]}
@@ -112,6 +119,11 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
         assert root.count()==1 and root.locator('[data-role]').count()==1
         assert 'PRIVATE-MAYOR' not in page.locator('body').inner_text()
         assert len(panel.inner_text().strip())>20
+        assert page.locator('style#muTheme').count()==1
+        assert page.locator('html').get_attribute('data-mz-theme')=='dark'
+        for mode in ['light','dark']:
+            page.locator('#asiTheme').evaluate('el=>el.click()')
+            assert page.locator('html').get_attribute('data-mz-theme')==mode
         check_layout(page,root)
         bar=page.locator('[data-mu-workspace="home"]')
         assert root.get_attribute('data-city-home') is not None
@@ -151,6 +163,10 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             bar.locator('[data-desk="open"]').click()
             desk=page.locator('#muDesk[open]')
             assert desk.locator('[data-pick]').count()==4
+            assert desk.locator('[data-related-unit]').count()>=1
+            desk.locator('[data-related-zone]').first.click()
+            assert desk.locator('[data-pick]').count()==1
+            desk.locator('[data-clear]').click()
             desk.locator('select[data-zone]').select_option('N02')
             assert desk.locator('[data-pick]').count()==1
             desk.locator('[data-clear]').click()
@@ -164,6 +180,7 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             assert desk.locator('[data-pick]').count()==1
             desk.locator('[data-close]').click()
         if role=='staff':
+            assert not root.locator('[data-alert-shortcut]').count()
             assert root.locator('.muCanvas').count()==0
             root.locator('[data-staff-map] summary').click()
         if role!='mayor':
@@ -204,6 +221,29 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             assert root.locator('[data-zone-file]:visible').count()==12
             root.locator('[data-tab="signals"]').click()
             assert root.locator('[data-intel]').is_visible()
+            radar=root.locator('[data-radar]')
+            radar.locator('[data-topic=risk]').click()
+            assert radar.locator('article[data-signal]').count()==1
+            assert radar.locator('h4 b').count()==0
+            assert radar.locator('a[rel="noopener noreferrer"]').count()==1
+            radar.locator('[data-health] summary').click()
+            assert 'HTTP 503' in radar.inner_text()
+            check_layout(page,root)
+            radar.locator('[data-health] summary').click()
+            radar.locator('article summary').click()
+            radar.locator('[data-rel]').select_option('0')
+            radar.locator('[data-decision]').select_option('watch')
+            radar.locator('[data-apply]').click()
+            radar.locator('article [data-open="0"]').wait_for()
+            check_layout(page,root)
+            radar.locator('[data-topic=all]').click()
+            assert radar.locator('article').count()==2
+            assert not radar.locator('[href^=javascript]').count()
+            radar.locator('[data-channel]').select_option('funding')
+            assert radar.locator('article').count()==1
+            root.locator('[data-tab="today"]').click()
+            root.locator('[data-alert-shortcut]').click()
+            assert radar.is_visible()
             root.locator('[data-tab="today"]').click()
             assert root.locator('.muCanvas').is_visible()
             page.evaluate("go('documents')")

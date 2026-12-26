@@ -24,7 +24,7 @@ def check(page, qr):
         if qr and frame.locator('#form #category').count() and frame.locator('#description').count():
             return 'QR_RENDERED'
         if not qr and frame.locator('#view').count():
-            if '--candidate' in sys.argv and not frame.locator('script').evaluate_all("s=>s.some(t=>t.textContent.includes('muToolGroup'))"):
+            if '--candidate' in sys.argv and not frame.locator('script').evaluate_all("s=>s.some(t=>t.textContent.includes('muTheme'))"):
                 raise RuntimeError('Unexpected live shell version')
             return 'SHELL_RENDERED'
     if 'accounts.google.com' in [urlsplit(f.url).hostname for f in page.frames]:

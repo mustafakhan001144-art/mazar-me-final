@@ -20,10 +20,12 @@ const replace=(file,anchor,target)=>{
 };
 const source=f=>readFileSync(new URL('./src/'+f,import.meta.url),'utf8');
 const spatial=assembleUrbanUI(read('AsiLibraries.html'));
-const ui=[spatial,source('MazarWorkspace.html'),source('MazarBrief.html')].join('\n');
+const ui=[spatial,source('MazarWorkspace.html'),source('MazarBrief.html'),source('MazarTheme.html'),source('MazarRadarUI.html')].join('\n');
 if (existsSync(join(dir,'MazarUrbanUI.html'))) {
   // An installed V145 already owns the routing, authorization and daily hooks.
   const baseline={
+    'MazarUrban.js':'342c6a24ee8bafcd5d1304d97ea1c0eb5dee14cb207a21247b997b2b764a5d48',
+    'MazarRadar.js':'6bd72b49fa7ddbb56ad5f951acf3d9e4b420613de6cbe34ecfda4c45e08c6fe4',
     'MazarOperations.js':'d46ebbf0d278ed2b84c7d36851cdb67f8f006ba8a07a9f8641d920411466d159',
     'MazarUrbanUI.html':'d64868e2a13fc75b55e8b0182a6d85531adec162a7151246bcd3a7434b0b7167'
   };
@@ -33,6 +35,7 @@ if (existsSync(join(dir,'MazarUrbanUI.html'))) {
     const current=read(file), next=file==='MazarUrbanUI.html' ? ui : source(file);
     if (current===next) continue;
     const installedUI=file==='MazarUrbanUI.html'&&[
+      'e59ff6a7a4eacc939d5c51923adc58070e67df15c18ebf5eac5a5392c7f69952',
       '22e2d2312c0082f533903058a68983b13c7e991e48c013343acf3779346a2ad7',
       'cefad10e330a9c452a633cc3811e9b366456682fd8fc9bd73a75f587797e96d9'
     ].includes(createHash('sha256').update(current).digest('hex'));
@@ -90,10 +93,19 @@ for (const lang of ['fa','ps','en']) {
 }
 const moduleTools=source('MazarModuleTools.html');
 const moduleBase=read('AsiModule.html');
-if (!moduleBase.endsWith(moduleTools)) {
-  assert(!moduleBase.includes('muModuleTools'),'Unexpected module utilities');
-  pending.set('AsiModule.html',moduleBase+'\n'+moduleTools);
+const moduleSkin=source('MazarModuleTheme.html');
+if (!moduleBase.endsWith(moduleTools+'\n'+moduleSkin)) {
+  assert(!moduleBase.includes('muModuleTheme') && (!moduleBase.includes('muModuleTools')||moduleBase.endsWith(moduleTools)),'Unexpected module utilities');
+  pending.set('AsiModule.html',moduleBase+(moduleBase.endsWith(moduleTools)?'':'\n'+moduleTools)+'\n'+moduleSkin);
 }
+const router='AsiRouter.html';
+if (!read(router).includes("'asi.theme.city'")) {
+  replace(router,"localStorage.setItem('asi.theme',doc.dataset.mzTheme)","localStorage.setItem('asi.theme.city',doc.dataset.mzTheme)");
+  replace(router,"try{theme(localStorage.getItem('asi.theme'))}catch{theme('light')}",
+    "try{theme(localStorage.getItem('asi.theme.city')||'dark')}catch{theme('dark')}");
+}
+const core='UnityCore.js',ops="['urbanIntelligence','urbanRefresh','urbanRadarReview'].includes(request.op)";
+if (!(pending.get(core)??read(core)).includes(ops))replace(core,"['urbanIntelligence','urbanRefresh'].includes(request.op)",ops);
 applyComplaints(dir);
 const js=[...new Set([...readdirSync(dir),...pending.keys()])].filter(f=>f.endsWith('.js'));
 new Script(js.map(file=>pending.get(file)??read(file)).join('\n'),{filename:'Apps Script'});
