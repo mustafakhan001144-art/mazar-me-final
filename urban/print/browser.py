@@ -55,6 +55,8 @@ with sync_playwright() as pw:
   with p.expect_download() as download:
    preview.get_by_role('link',name='دریافت نسخه HTML قابل چاپ').click()
   assert download.value.suggested_filename=='FRM-1405-0001.html'
+  printable=download.value.path().read_text(encoding='utf-8');assert 'FRM-1405-0001' in printable and printable.count('data:image/png;base64,')>=2
+  pp=browser.new_page();pp.route('**/*',lambda route:route.abort());pp.set_content(printable);pdf=pp.pdf(format='A4',prefer_css_page_size=True,print_background=True);assert pdf.startswith(b'%PDF-') and len(pdf)>5000;pp.close()
   calls=p.evaluate('window.outputCalls')
   assert ['FRM-1405-0001','print'] in calls and ['FRM-1405-0001','word'] in calls
   assert all(len(x)==2 for x in calls) and p.evaluate('prepareCalls')==0
