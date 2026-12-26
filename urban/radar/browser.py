@@ -1,7 +1,8 @@
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-ui=(Path(os.environ['V139_CANDIDATE'])/'MazarRadarUI.html').read_text()
+ui=(Path(os.environ['V139_CANDIDATE'])/'MazarUrbanUI.html').read_text()
+ui=ui[ui.index('<style id="muRadarSkin">'):]
 with sync_playwright() as pw:
     browser=pw.chromium.launch(headless=True, **({"executable_path":os.environ["TEST_CHROMIUM"]} if os.environ.get("TEST_CHROMIUM") else {}))
     for width in [390,1440]:

@@ -67,7 +67,7 @@ jobs:
           cp -a "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
           node urban/radar/overlay.mjs "$PRIVATE_ROOT/check"
           diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
-          files=(MazarRadar.js MazarRadarUI.html)
+          files=(MazarRadar.js MazarUrbanUI.html)
           for file in "${files[@]}"; do
             test -f "$PRIVATE_ROOT/base/$file"
             test -s "$V139_CANDIDATE/$file" && test ! -L "$V139_CANDIDATE/$file" || exit 1

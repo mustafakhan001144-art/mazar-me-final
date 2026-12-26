@@ -7,9 +7,12 @@ export function applyRadar(dir){
  dir=resolve(dir);const read=f=>readFileSync(join(dir,f),'utf8');
  const cfg=JSON.parse(read('.clasp.json').replace(/^\uFEFF/,''));
  if(cfg.scriptId!=='1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww'||cfg.rootDir!=='.')throw Error('Wrong target');
- const names=['MazarRadar.js','MazarRadarUI.html'];
+ const names=['MazarRadar.js','MazarUrbanUI.html'];
  for(const n of names)if(!lstatSync(join(dir,n)).isFile()||lstatSync(join(dir,n)).isSymbolicLink())throw Error('Invalid candidate file');
- let s=read(names[0]),ui=read(names[1]);
+ let s=read(names[0]),full=read(names[1]);
+ const marker='<style id="muRadarSkin">',pos=full.indexOf(marker);
+ if(pos<0||full.split(marker).length!==2)throw Error('Missing installed radar UI');
+ const prefix=full.slice(0,pos);let ui=full.slice(pos);
  if(!s.includes('MZ_RADAR_EXPANDED_V4')){
   s=one(s,"  return [\n    direct('UN News'","  return mzRadarExtraSources_(news,direct,city).concat([\n    direct('UN News'");
   s=one(s,"      url:'https://mastodon.social/api/v1/timelines/tag/afghanistan?limit=30'}\n  ];","      url:'https://mastodon.social/api/v1/timelines/tag/afghanistan?limit=30'}\n  ]);");
@@ -52,6 +55,6 @@ export function applyRadar(dir){
   ui=one(ui,"num(f.count):'<bdi class=\"mrWarning\">'","num(f.count)+(f.detail?' · '+esc(f.detail):''):'<bdi class=\"mrWarning\">'");
  }
  new Script(s);new Script(ui.match(/<script>([\s\S]+)<\/script>/)[1]);
- writeFileSync(join(dir,names[0]),s);writeFileSync(join(dir,names[1]),ui);
+ writeFileSync(join(dir,names[0]),s);writeFileSync(join(dir,names[1]),prefix+ui);
 }
 if(process.argv[2])applyRadar(process.argv[2]);
