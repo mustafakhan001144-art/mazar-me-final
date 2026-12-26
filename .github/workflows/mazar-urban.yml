@@ -1,0 +1,64 @@
+name: Mazar Urban Intelligence Centre
+on:
+  pull_request:
+    paths: ['urban/**', '.github/workflows/mazar-urban.yml', 'unity/urban-*']
+  push:
+    branches: ['release/muic-20261226', 'rollback/muic-20261226']
+permissions:
+  contents: read
+concurrency:
+  group: muic-versioned-release
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: >-
+      github.repository == 'mustafakhan001144-art/mazar-me-final' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'integration/mazar-urban-20261226') ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/release/muic-20261226' || github.ref == 'refs/heads/rollback/muic-20261226')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Read production version and compare editor privately
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          [[ "$(git remote get-url origin)" =~ ^https://github\.com/mustafakhan001144-art/mazar-me-final(\.git)?$ ]]
+          test -n "$CLASPRC_JSON"
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          w="$(mktemp -d)"; mkdir "$w"/{base,editor,candidate,saved}
+          echo "PRIVATE_ROOT=$w" >> "$GITHUB_ENV"
+          for d in base editor candidate saved; do printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$w/$d/.clasp.json"; done
+          cd "$w/base"
+          live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end')"
+          latest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
+          echo "Pinned version $live, latest immutable version $latest"
+          clasp pull --versionNumber "$live" >/dev/null
+          (cd "$w/editor" && clasp pull >/dev/null)
+          (cd "$w/saved" && clasp pull --versionNumber "$latest" >/dev/null)
+          diff -qr --exclude='.clasp*' "$w/editor" "$w/saved" >/dev/null && echo "Editor matches latest immutable version" || echo "Editor differs from latest immutable version"
+          diff -qr --exclude='.clasp*' "$w/base" "$w/editor" | sed -E 's#/[a-zA-Z0-9./_-]+/(base|editor)/?#\1/#g' | head -60 || true
+          sha256sum AsiRouter.html UnityCore.js AsiWorkspace.js MazarProductionCore.js
+          echo "PINNED=$live" >> "$GITHUB_ENV"
+          echo "LATEST=$latest" >> "$GITHUB_ENV"
+          echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
+          cp -a "$w/base/." "$w/candidate/"
+      - name: Clean up private source
+        if: always()
+        run: |
+          if [[ "${PRIVATE_ROOT:-}" == /tmp/tmp.* ]]; then rm -rf "$PRIVATE_ROOT"; fi
