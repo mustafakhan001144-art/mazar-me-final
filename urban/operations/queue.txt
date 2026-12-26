@@ -1,0 +1,48 @@
+// MZ_ROLLING_FIVE_V1 — view over the existing authorized task records only.
+function mzNextFive_(rows, previous, today){
+  const active=rows.filter(t=>t&&typeof t.id==='string'&&['open','progress','review'].includes(t.lane));
+  const distinct=new Map(active.map(t=>[t.id,t]));
+  const priority={urgent:0,high:1,normal:2,low:3};
+  const lane={review:0,progress:1,open:2};
+  const dated=t=>/^\d{4}-\d{2}-\d{2}$/.test(t.due||'');
+  const rank=(a,b)=>lane[a.lane]-lane[b.lane]||(priority[a.priority]??4)-(priority[b.priority]??4)||
+    Number(dated(b)&&b.due<today)-Number(dated(a)&&a.due<today)||
+    (dated(a)?a.due:'9999-12-31').localeCompare(dated(b)?b.due:'9999-12-31')||a.id.localeCompare(b.id);
+  const ids=[...new Set(previous||[])].filter(id=>distinct.has(id)).slice(0,5);
+  for(const t of [...distinct.values()].sort(rank))if(ids.length<5&&!ids.includes(t.id))ids.push(t.id);
+  return {ids,rows:ids.map(id=>distinct.get(id)),active:distinct.size,waiting:Math.max(0,distinct.size-ids.length)};
+}
+let mzFiveMode=true,mzFiveIds=[],mzFiveScope='';
+function mzFiveBoard_(rows,parent){
+  const key=JSON.stringify([dom('scope').value,dom('search').value,dom('approx').checked,focus]);
+  if(key!==mzFiveScope){mzFiveIds=[];mzFiveScope=key}
+  const picked=mzNextFive_(rows,mzFiveIds,data.today);mzFiveIds=picked.ids;
+  const banner=node('div');banner.className='mz-five-banner';
+  banner.append(node('strong',mzFiveMode?'میز عملیات · پنج اولویت فعال':'کانبان کامل · تمام وظایف'));
+  const detail=node('p','فعال در نوبت: '+picked.ids.length+' از '+picked.active+' · در صف بعدی: '+picked.waiting+' · پس از ختم و تأیید آمر، وظیفۀ بعدی از همین دفتر بارگذاری می‌شود.');
+  banner.append(detail,button(mzFiveMode?'نمایش تمام وظایف':'بازگشت به پنج اولویت',()=>{mzFiveMode=!mzFiveMode;render()}));
+  parent.append(banner);
+  return mzFiveMode?picked.rows:rows;
+}
+function mzTaskHow_(t){
+  if(t.lane==='review')return 'آمر: شرح اجرا و شواهد را با اصل وظیفه تطبیق دهد؛ فقط پس از بررسی ختم و تأیید نماید.';
+  if(t.source?.kind==='findings'||t.source?.kind==='inspections'||t.source?.kind==='projects'||t.districtVerification)return 'پیشنهاد کارشناس ساحوی: اسناد تخنیکی، چک‌لیست امضاشده، اندازه‌گیری یا تصویرِ دارای تاریخ را تثبیت و اجراآت را ثبت کند.';
+  if(t.source?.kind==='letters'||t.source?.kind==='decisions'||t.source?.kind==='meetings')return 'پیشنهاد کارشناس اسناد: اصل مکتوب یا هدایت، مرجع، اقدام و سند جوابیه را تطبیق و اجراآت را ثبت کند.';
+  return 'پیشنهاد: دوسیه و شواهد مرتبط را بررسی و شرح اجراآت، اسناد و نتیجه را در همین وظیفه ثبت کنید.';
+}
+function mzDateAlert_(rows,today){
+  const valid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d);
+  const active=rows.filter(t=>['open','progress','review'].includes(t.lane));
+  const end=valid(today)?new Date(Date.parse(today+'T00:00:00Z')+7*86400000).toISOString().slice(0,10):'';
+  return {late:active.filter(t=>valid(t.due)&&t.due<today).length,today:active.filter(t=>t.due===today).length,
+    soon:active.filter(t=>valid(t.due)&&t.due>today&&t.due<=end).length,
+    undated:active.filter(t=>!valid(t.due)).length,unassigned:active.filter(t=>!t.owner).length,end};
+}
+function mzCalendarAlerts_(rows,parent){
+  const a=mzDateAlert_(rows,data.today),bar=node('div');bar.className='mz-five-banner mz-date-alerts';
+  bar.append(node('strong','تقویم اجراآت و هشدارها'),node('p','فقط مهلت‌های ثبت‌شده؛ موارد بدون تاریخ یا مسئول جداگانه برای تثبیت. ختم‌شده‌ها در آمار هشدار نیستند.'));
+  for(const [key,title,count] of [['late','مهلت گذشته',a.late],['today','امروز',a.today],['soon','هفت روز آینده',a.soon],['undated','بدون مهلت',a.undated],['unassigned','بدون مسئول',a.unassigned]]){
+    const b=button(title+' · '+count,()=>{focus=key;view='list';render()});bar.append(b);
+  }
+  parent.append(bar);
+}
