@@ -1,0 +1,197 @@
+<style id="muManagerAgentSkin">
+[data-manager-agent]{margin-block-end:14px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+[data-manager-agent]>summary{color:var(--teal);display:list-item;padding:6px;cursor:pointer}
+[data-manager-agent] form{display:flex;flex-wrap:wrap;gap:8px;margin-block:10px}
+[data-manager-agent] input{min-width:120px;flex:1;background:var(--mu-well,var(--paper));color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+[data-manager-agent] [data-agent-output]{overflow-wrap:anywhere;display:grid;gap:7px}
+[data-manager-agent] [data-agent-output] button{width:100%;text-align:start}
+[data-manager-agent] .muQuick{padding-top:7px}
+@media print{[data-manager-agent]{display:none}}
+</style>
+<script>
+/* MZ_MANAGER_AGENT_V1: deterministic, permission-scoped operational assistant.
+ * No external network/model calls, write execution, raw citizen narratives or telemetry.
+ */
+window.MazarManagerAgent=(()=>{
+ 'use strict';
+ const list=x=>Array.isArray(x)?x:[];
+ const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15)).replace(/[ـً-ٟ‌‍]/g,' ').replace(/\s+/g,' ').trim();
+ const date=v=>/^\d{4}-\d\d-\d\d$/.test(v||'')&&!isNaN(Date.parse(v))?v:'';
+ const clean=v=>String(v??'').replace(/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e]/g,' ').slice(0,240);
+ const excluded=r=>!r.id||['deleted'].includes(r.state)||/^(?:demo|sample|test|preview|smoke)(?:[-_]|$)/i.test(r.id);
+ const open=r=>r.sla!=='closed'&&r.phase!=='finished'&&!['deleted','draft','closed','archived','completed','done','cancelled'].includes(r.state);
+ const district=q=>{
+  const words=['اول','دوم','سوم','چهارم','پنجم','ششم','هفتم','هشتم','نهم','دهم','یازدهم','دوازدهم'];
+  const hit=q.match(/(?:ناحی[هۀ]|ناحیه شماره|district|nahia|ناحیه‌|ناحیې)\s*(1[0-2]|0?[1-9]|اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|هشتم|نهم|دهم|یازدهم|دوازدهم)(?:\s|$|[؟?])/i);
+  if(!hit)return '';
+  const n=Number(hit[1])||words.indexOf(hit[1])+1;
+  return n>=1&&n<=12?'N'+String(n).padStart(2,'0'):'';
+ };
+ function intent(q){
+   if(/\b(?:(?:prj|ins|vio|tsk|fnd|ltr|auth)-\d{4}-\d+|(?:proj|task|insp|find|viol|lett)-[a-f0-9-]{20,})\b/i.test(q))return 'record';
+   if(/(?:مکتوب|مکاتیب|نامه|letter|correspondence|مکتوبونه)/.test(q))return 'letters';
+   if(district(q)||/(?:نواحی|districts|ناحیې)/.test(q))return 'districts';
+   if(/(?:پروژه|project|پروژې|قرارداد|contract)/.test(q))return 'projects';
+   if(/(?:شکایات|شکایت|complaint|شکایتونه)/.test(q))return 'complaints';
+   if(/(?:کارمندان|ستاف|کارمند|staff|workload|کاري بار)/.test(q))return 'staff';
+   if(/(?:رادار|اخبار|ماهواره|intelligence|radar|news|satellite|سرچینې)/.test(q))return 'radar';
+   if(/(?:پلان|plan|quarter|ربع|راپور|گزارش)/.test(q))return 'plan';
+   if(/(?:یافته|نواقص|تخطی|تخلف|finding|violation|inspection|بازدید|موندنې)/.test(q))return 'findings';
+   if(/(?:مهلت|تاخیر|تأخیر|overdue|deadline|ناوخته)/.test(q))return 'overdue';
+   if(/(?:امروز|اولویت|وظیفه|چه کار|چه کنیم|today|priority|priorities|todo|task|what should|نن|دندې)/.test(q))return 'today';
+   return 'search';
+ }
+ function analyze(question,data,intel={},authority=null,T=(fa,ps,en)=>en,num=String){
+  const q=norm(question),m=data?.urban;
+  if(data?.admin!==true||m?.role!=='manager')return {title:T('دسترسی محدود','محدود لاسرسی','Access denied'),lines:[],rows:[],links:[]};
+  const n=v=>Number.isFinite(v)?num(v):T('نامعلوم','نامعلوم','Unknown'),t=m.totals||{},asOf=m.asOf;
+  const records=list(data.records).map((r,i)=>({r,i})).filter(({r})=>!excluded(r));
+  const index=new Map(records.map(({r,i})=>[r.k+'|'+r.id,i]));
+  const label=r=>r.k==='complaints'?T('پیگیری شکایت شهروندی','د شکایت تعقیب','Citizen complaint follow-up'):clean(r.title||r.id);
+  const recRow=({r,i})=>({index:i,title:label(r),detail:[clean(r.id),clean(r.unit),r.state==='draft'?T('پیش‌نویس','مسوده','Draft'):'',date(r.due)||T('مهلت ثبت نشده','نېټه نشته','Due date not recorded')].filter(Boolean).join(' · ')});
+  const actions=list(m.actions);
+  const actionRows=items=>items.slice(0,8).map(a=>({index:index.get(a.kind+'|'+a.id),title:clean(a.title),detail:[clean(a.id),clean(a.unit),clean(a.reason)].filter(Boolean).join(' · ')})).filter(a=>Number.isInteger(a.index));
+  const late=({r})=>open(r)&&date(r.due)&&date(asOf)&&r.due<asOf;
+  const result={title:'',lines:[],rows:[],links:[]};
+  const link=(key,label)=>result.links.push({key,label}),add=x=>result.lines.push(x),title=x=>result.title=x;
+  const mode=intent(q);
+  if(mode==='today'||mode==='overdue'){
+    title(T('دستور کار پیشنهادی','د کار لومړیتوبونه','Recommended work queue'));
+    add(T('باز','پرانیستي','Open')+' '+n(t.open)+' · '+T('مهلت گذشته','ناوخته','Overdue')+' '+n(t.overdue)+' · '+T('تأیید مدیر','د مدیر تایید','Approvals')+' '+n(t.approvals));
+    if(t.overdue)add(T('اول: موارد دارای مهلت گذشته را با شواهد تعقیب کنید.','لومړی ناوخته موارد تعقیب کړئ.','First, review overdue cases and evidence.'));
+    if(t.unassigned||t.undated)add(T('مسئول و مهلت موارد ناقص را تثبیت کنید؛ تاریخ نسازید.','مسؤول او نېټه تایید کړئ.','Confirm missing owners and due dates; do not invent deadlines.'));
+    result.rows=actionRows(mode==='overdue'?actions.filter(a=>a.days<0):actions);
+    add(T('نمایش موارد دارای اولویت؛ فهرست کامل از دکمه زیر قابل مشاهده است.','لومړني موارد ښودل کېږي.','Showing prioritized cases; open the register for the complete list.'));
+    if(mode==='overdue')link('late',T('تمام موارد مهلت گذشته','ټول ناوخته موارد','All overdue cases'));else link('open',T('تمام وظایف باز','ټولې پرانیستې دندې','All open cases'));
+  }else if(mode==='projects'||mode==='findings'||mode==='plan'){
+    const kinds=mode==='projects'?['projects','contracts']:mode==='findings'?['findings','violations','inspections']:['plans','activities','reports'];
+    title(mode==='projects'?T('پروژه‌ها و قراردادها','پروژې او قراردادونه','Projects and contracts'):mode==='findings'?T('یافته‌ها و بازدیدها','موندنې او کتنې','Findings and inspections'):T('پلان و اجراآت','پلان او کړنې','Plans and execution'));
+    let matches=records.filter(({r})=>kinds.includes(r.k));
+    if(/\b(?:overdue|late|deadline)\b|مهلت گذشته|تأخیر|تاخیر/.test(q))matches=matches.filter(late);
+    add(T('ثبت‌های قابل مشاهده','د لید وړ ثبتونه','Visible records')+' '+n(matches.length)+' · '+T('موارد دارای تاریخ گذشته','ناوخته موارد','Recorded overdue')+' '+n(matches.filter(late).length));
+    if(mode==='projects'){add(T('پروژه دارای هشدار ثبت‌شده','له خطر سره پروژې','Flagged projects')+' '+n(m.riskProjects));add(T('درصد گزارش‌شده، تأیید ساحوی نیست. پلان، بل احجام و بازدید تازه را تطبیق کنید.','راپور شوې سلنه ساحوي تایید نه دی.','Reported progress is not field verification; reconcile the plan, quantities and inspection.'));}
+    if(mode==='findings')add(T('اقدام اصلاحی، مسئول و شواهد بسته‌شدن را بررسی کنید.','اصلاحي اقدام او شواهد وګورئ.','Check corrective action, owner and closure evidence.'));
+    if(mode==='plan')add(T('پلان منظورشده را با اجراآت مستند و هدف ربعوار مقایسه کنید؛ عدم ثبت مساوی صفر نیست.','منظور شوی پلان له اسنادو سره پرتله کړئ.','Compare approved targets with documented execution; missing records are not zero performance.'));
+    const risk=new Set(list(data.executive?.projects).filter(p=>list(p.risks).length).map(p=>p.id));
+    result.rows=matches.sort((a,b)=>Number(late(b))-Number(late(a))||Number(risk.has(b.r.id))-Number(risk.has(a.r.id))).slice(0,8).map(recRow);
+    link('records:'+kinds[0],T('مشاهده دفتر مرتبط','اړوند دفتر وګورئ','Open related register'));
+  }else if(mode==='letters'){
+    title(T('تحلیل مکاتیب تعقیبی','د تعقیبي مکتوبونو شننه','Correspondence analysis'));
+    const a=intel?.authority;
+    if(a){add(T('مکاتیب تعقیبی/آرشیف','تعقیبي مکتوبونه','Authority/archive letters')+' '+n(a.letters)+' · '+T('فقرات','فقرې','Instructions')+' '+n(a.instructions));add(T('بدون مهلت','بې نېټې','Undated')+' '+n(a.missingDate)+' · '+T('بدون اداره','بې ادارې','No unit')+' '+n(a.missingUnit));}
+    else add(T('آمار تازه مکاتیب در دسترس نیست.','تازه شمېرې نشته.','Current authority totals unavailable.'));
+    const numbers=q.match(/(?:^|\s)(\d+(?:\/\d+)?)(?=\s|$|[؟?])/g)?.map(s=>s.trim())||[];
+    if(numbers.length&&authority?.letters){
+      const matches=list(authority.letters).filter(p=>numbers.some(no=>norm(p.Official_Number).split(/\s*[–—،,;]\s*/).includes(no)));
+      for(const p of matches.slice(0,8))add(clean(p.Official_Number)+' · '+clean(p.Issue_Date||'نیازمند تثبیت')+' · '+clean(p.Subject)+' · '+clean(p.Responsible_Unit||'نیازمند تثبیت')+' · '+n(list(p.instructions).length)+' '+T('فقره','فقرې','instructions'));
+      if(!matches.length)add(T('شماره دقیق در فهرست تعقیبی یافت نشد؛ فهرست واحد را نیز جستجو کنید.','شمېره ونه موندل شوه.','No exact authority number found; search the unified register as well.'));
+    }
+    add(T('هر فقره را جداگانه بررسی کنید؛ مهلت نامعلوم را حدس نزنید.','هره فقره جلا وګورئ.','Review each instruction separately; confirm unstated deadlines.'));
+    link('documents',T('باز کردن فهرست واحد مکاتیب','د مکتوبونو ثبت','Open unified letter register'));
+  }else if(mode==='districts'){
+    title(T('تحلیل نواحی','د ناحیو شننه','District analysis'));
+    const d=district(q),zones=d?list(m.districts).filter(x=>x.id===d):list(m.districts);
+    add(T('پاسخ تأییدشده نواحی','تایید شوي ځوابونه','Verified district responses')+' '+n(m.coverage?.verified)+' / 12');
+    zones.slice().sort((a,b)=>(b.overdue||0)-(a.overdue||0)).slice(0,d?1:5).forEach(z=>add(clean(z.name)+' · '+T('باز','پرانیستي','Open')+' '+n(z.open)+' · '+T('مهلت گذشته','ناوخته','Overdue')+' '+n(z.overdue)+' · '+clean(z.quality)));
+    result.rows=actionRows(actions.filter(a=>!d||list(a.districts).includes(d)));
+    link(d?'district:'+Number(d.slice(1)):'districts',T('باز کردن دوسیه ناحیه','د ناحیې دوسیه','Open district dossier'));
+  }else if(mode==='complaints'){
+    title(T('وضعیت شکایات شهروندان','د شکایتونو حالت','Citizen complaints'));
+    const c=intel?.complaints;add(c?.ok?T('ثبت مستقل همگام','خپلواک ثبت','Separate register synced')+' · '+n(c.open)+' '+T('باز','پرانیستي','open'):T('همگام‌سازی دفتر مستقل تأیید نشده؛ ارقام را تثبیت کنید.','همغږي نه ده تایید شوې.','Independent register sync unconfirmed.'));
+    add(T('فقط آمار و شناسه پیگیری، نه متن یا مشخصات شخصی.','یوازې شمېرې، نه شخصي معلومات.','Counts and follow-up only; no citizen identity or narrative.'));
+    link('records:complaints',T('باز کردن موارد پیگیری','تعقیبي موارد','Open follow-ups'));
+  }else if(mode==='staff'){
+    title(T('تقسیم کار تیم نظارت و ارزیابی','د څارنې او ارزونې ټیم','M&E team workload'));
+    list(m.workload).slice(0,10).forEach(x=>add(clean(x.owner)+' · '+T('باز','پرانیستي','Open')+' '+n(x.open)+' · '+T('مهلت گذشته','ناوخته','Overdue')+' '+n(x.overdue)));
+    add(T('کارمند ۱: اسناد، پلان، قوانین، مکاتیب و راپور؛ کارمند ۲: بازدید ساحوی، کیفیت، یافته‌ها و اقدامات اصلاحی. هر دو مطابق لایحه رسمی، تحت تأیید آمر.','لومړی: اسناد او راپور؛ دویم: ساحوي کتنه او اصلاحات. د آمر تایید.','Suggested split: expert 1 documents, plans, rules and correspondence; expert 2 field inspection, quality, findings and corrective actions. Both under the approved charter and manager review.'));
+    result.rows=actionRows(actions);link('open',T('مشاهده کارهای باز','پرانیستې دندې','Open work queue'));
+  }else if(mode==='radar'){
+    title(T('وضعیت رادار شهری','د ښاري رادار حالت','Urban radar'));
+    const r=intel?.radar;
+    if(r?.asOf){add(T('منابع پاسخ‌دهنده','ځواب ورکوونکې سرچینې','Responding sources')+' '+n(r.healthy)+' / '+n(r.checked)+' · '+clean(r.asOf));list(r.items).filter(x=>!x.retained&&!r.stale&&!r.retainedFrom&&!['reviewed','dismissed'].includes(x.review?.state)).slice(0,5).forEach(x=>add(clean(x.title)+' · '+clean(x.action)));}else add(T('بررسی ذخیره‌شده موجود نیست.','کتنه نشته.','No saved scan available.'));
+    add(T('اخبار و تصاویر به معنی اثبات اجرا نیست؛ مرجع و شواهد را بررسی کنید.','خبر د اجرا ثبوت نه دی.','Public signals are not proof of implementation.'));
+    link('radar',T('باز کردن مرکز تحلیل و دریافت','د رادار مرکز','Open intelligence pull centre'));
+  }else{
+    title(T('جستجوی دوسیه‌های موجود','د دوسیو لټون','Search authorized dossiers'));
+    const exact=q.match(/\b(?:(?:prj|ins|vio|tsk|fnd|ltr|auth)-\d{4}-\d+|(?:proj|task|insp|find|viol|lett)-[a-f0-9-]{20,})\b/i)?.[0];
+    const terms=q.replace(/[؟?]/g,'').split(/\s+/).filter(w=>w.length>2&&!['find','search','show','جستجو','نمایش','لطفاً','معلومات'].includes(w)).slice(0,8);
+    const matches=records.filter(({r})=>r.k!=='complaints'&&(exact?[norm(r.id),norm(r.serial)].includes(exact):terms.length&&terms.every(w=>norm([r.id,r.serial,r.title].join(' ')).includes(w))));
+    result.rows=matches.slice(0,8).map(recRow);add(T('تطابق','سمون','Matches')+' '+n(matches.length));
+    if(!matches.length)add(T('سوال را مشخص‌تر سازید؛ شماره دوسیه، پروژه، ناحیه، مکاتیب یا وظایف امروز.','پوښتنه روښانه کړئ.','Try a dossier ID, projects, a district, letters, or today’s work.'));
+  }
+  add(T('منبع: معلومات مجاز همین سیستم؛ تاریخ وضعیت','سرچینه: د همدې سیستم مجاز معلومات','Source: authorized system records; snapshot')+' '+clean(asOf||'—'));
+  return result;
+ }
+ function mount(root,api,selectPane,getIntel){
+  const {data,T,num}=api;if(data?.admin!==true||data?.urban?.role!=='manager'||root.querySelector('[data-manager-agent]'))return;
+  const today=root.querySelector('[data-pane=today]');if(!today)return;
+  const box=document.createElement('details');box.className='muPriority';box.dataset.managerAgent='';
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const presets=[['today',T('کارهای امروز','د نن کارونه','Today priorities')],['overdue',T('مهلت گذشته','ناوخته','Overdue')],['letters',T('مکاتیب','مکتوبونه','Letters')],['projects',T('پروژه‌ها','پروژې','Projects')],['districts',T('نواحی','ناحیې','Districts')],['staff',T('تقسیم کار','د کار وېش','Staff workload')],['complaints',T('شکایات','شکایتونه','Complaints')],['findings',T('یافته‌ها','موندنې','Findings')],['plan',T('پلان','پلان','Plans')],['radar',T('رادار','رادار','Radar')]];
+  box.innerHTML='<summary>'+T('دستیار هوشمند مدیریت نظارت و ارزیابی','د څارنې او ارزونې ځیرک مرستیال','M&E management agent')+'</summary><small>'+T('تحلیل محلی بر اساس معلومات مجاز سیستم، بدون ارسال معلومات به بیرون. اجرای رسمی نیازمند تأیید شماست.','ځايي شننه؛ معلومات بهر نه لېږل کېږي.','Local analysis of authorized records. No external data transfer; all official actions require your approval.')+'</small><form><input maxlength="240" required aria-label="'+T('سوال شما','پوښتنه','Your question')+'" placeholder="'+T('امروز چه کاری را تعقیب کنم؟','نن څه تعقیب کړم؟','What should I follow up today?')+'"><button type="submit">'+T('تحلیل','شننه','Ask')+'</button></form><div class="muQuick">'+presets.map(([k,label])=>'<button type="button" data-agent-preset="'+k+'">'+esc(label)+'</button>').join('')+'</div><div role="status" data-agent-output></div>';
+  today.prepend(box);
+  // Reuse the existing global AI dialog when it is opened from the dashboard.
+  // Move the same local assistant, never make a second instance or replace controls.
+  const syncDialog=()=>{
+   if(!today.isConnected){observer.disconnect();return}
+   const target=[...document.querySelectorAll('dialog[open] > section.asi136')].find(el=>/دستیار هوشمند آمر نظارت و ارزیابی|M&E.*assistant|M&E.*agent/i.test(el.querySelector('h2')?.textContent||''));
+   if(target&&box.parentElement!==target){target.insertBefore(box,target.querySelector('h2')?.nextElementSibling||null);box.open=true}
+   else if(!target&&box.parentElement!==today){today.prepend(box);box.open=false}
+  };
+  const observer=new MutationObserver(syncDialog);observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+  const closeAgentDialog=()=>{const el=box.closest('dialog[open]');if(el)el.close()};
+  const output=box.querySelector('[data-agent-output]'),form=box.querySelector('form'),input=form.querySelector('input');let busy=false,aiChecked=false;
+  const ai=document.createElement('div');ai.className='muItem';ai.dataset.agentAi='';ai.textContent=T('اتصال AI پس از بازکردن دستیار بررسی می‌شود.','د AI اتصال کتل کېږي.','AI connection is checked when the agent opens.');box.insertBefore(ai,output);
+  box.addEventListener('toggle',async()=>{
+   if(!box.open||aiChecked)return;aiChecked=true;
+   try{
+    const status=await api.rpc({op:'urbanAgentStatus'});
+    if(!box.isConnected)return;
+    if(!status?.enabled){ai.textContent=T('تحلیل محلی فعال است؛ اتصال OpenAI هنوز فعال نیست.','ځايي شننه فعاله ده؛ OpenAI نه دی فعال.','Local analysis works; the existing OpenAI connection is not enabled.');return}
+    ai.innerHTML='<small>'+T('اختیاری: فقط نوع وظایف، وضعیت مهلت و تعداد کارها به‌صورت بی‌نام برای پیشنهاد به OpenAI ارسال می‌شود. ممکن است مصرف API داشته باشد.','یوازې بې نومه شمېرې او د کار ډول لېږل کېږي.','Optional: only anonymous task types, deadline categories and counts are sent to OpenAI for suggestions. API usage may apply.')+'</small><button type="button" data-agent-ai-plan>'+T('تأیید و دریافت پیشنهاد OpenAI','تایید او د OpenAI وړاندیز','Approve & request OpenAI suggestions')+'</button>';
+   }catch(_){if(box.isConnected)ai.textContent=T('وضعیت OpenAI تأیید نشد؛ تحلیل محلی قابل استفاده است.','ځايي شننه کار کوي.','OpenAI status unconfirmed; local analysis is available.');}
+  });
+  async function aiPlan(button){
+   if(busy)return;busy=true;button.disabled=true;output.textContent=T('در حال دریافت پیشنهادهای هوشمند…','وړاندیزونه راځي…','Requesting suggestions…');
+   try{
+    const response=await api.rpc({op:'urbanAgentPlan',confirm:true,language:api.lang==='en'?'en':'fa'});
+    if(!box.isConnected)return;
+    const rows=list(response?.actions);
+    output.innerHTML='<h3>'+T('پیشنهادهای OpenAI (نیازمند تأیید آمر)','د OpenAI وړاندیزونه (تایید غواړي)','OpenAI suggestions (manager review required)')+'</h3>'+rows.map(r=>{
+      const i=list(data.records).findIndex(x=>x.k===r.kind&&x.id===r.id);
+      return '<div class="muItem"><b>'+esc(r.action)+'</b><br><small>'+esc(r.title||r.id)+' · '+esc(r.expert||'')+' '+esc(r.suggestedDate?T('تاریخ پیشنهادی داخلی: ','وړاندیز شوې نېټه: ','Suggested internal date: ')+r.suggestedDate:'')+'</small>'+(i>=0?'<button type="button" data-agent-open="'+i+'">'+T('بررسی دوسیه','د دوسیې کتنه','Review case')+'</button>':'')+'</div>';
+    }).join('')+(response?.issue?'<small>'+esc(response.issue)+'</small>':'')+(!rows.length?'<small>'+T('پیشنهاد قابل استفاده دریافت نشد؛ تحلیل محلی را امتحان کنید.','وړاندیز نشته.','No usable suggestion; try local analysis.')+'</small>':'');
+   }catch(_){if(box.isConnected)output.textContent=T('پیشنهاد OpenAI دریافت نشد. تحلیل محلی فعال است.','OpenAI ځواب ورنکړ.','OpenAI suggestions unavailable. Local analysis is active.');}
+   finally{busy=false;button.disabled=false}
+  }
+  async function ask(question){
+   if(busy||!box.isConnected||!norm(question))return;
+   busy=true;form.querySelector('button').disabled=true;output.textContent=T('در حال بررسی معلومات…','معلومات کتل کېږي…','Checking records…');
+   let intel={},authority=null;
+   const mode=intent(norm(question));
+   try{
+    if(['letters','radar','complaints'].includes(mode))try{intel=await getIntel()||{}}catch(_){}
+    if(mode==='letters'&&/\d/.test(norm(question)))try{authority=await api.rpc({op:'authority'})}catch(_){}
+    if(!box.isConnected)return;
+    const r=analyze(question,data,intel,authority,T,num);
+    output.innerHTML='<h3>'+esc(r.title)+'</h3>'+r.lines.map(l=>'<div class="muItem">'+esc(l)+'</div>').join('')+r.rows.map(row=>'<button type="button" data-agent-open="'+row.index+'"><b>'+esc(row.title)+'</b><br><small>'+esc(row.detail)+'</small></button>').join('')+r.links.map(l=>'<button type="button" data-agent-link="'+esc(l.key)+'">'+esc(l.label)+'</button>').join('');
+   }catch(_){if(box.isConnected)output.textContent=T('تحلیل ممکن نشد. معلومات را تازه کنید.','شننه نه شوه.','Analysis unavailable. Refresh records.');}
+   finally{busy=false;form.querySelector('button').disabled=false}
+  }
+  form.onsubmit=e=>{e.preventDefault();ask(input.value)};
+  box.onclick=e=>{
+   const b=e.target.closest('button');if(!b)return;
+   if(b.hasAttribute('data-agent-ai-plan')){aiPlan(b);return}
+   if(b.dataset.agentPreset){input.value=presets.find(x=>x[0]===b.dataset.agentPreset)?.[1]||b.dataset.agentPreset;ask(b.dataset.agentPreset==='today'?'today':b.dataset.agentPreset);}
+   if(b.dataset.agentOpen!=null){const i=Number(b.dataset.agentOpen);if(Number.isInteger(i)&&data.records[i]){closeAgentDialog();api.open(i);}}
+   const key=b.dataset.agentLink;if(!key)return;closeAgentDialog();
+   if(key==='radar'){selectPane('signals');return;}
+   if(key==='documents'||key==='districts'){api.go(key);return}
+   if(key.startsWith('district:')){api.district(Number(key.split(':')[1]));return}
+   if(key.startsWith('records:')){api.openRows({k:key.split(':')[1]});return}
+   if(['open','late'].includes(key))root.closest('#view')?.querySelector('[data-mu-workspace="home"]')?.dispatchEvent(new CustomEvent('mu:filter',{detail:key}));
+  };
+ }
+ return {mount,analyze,intent};
+})();
+</script>
