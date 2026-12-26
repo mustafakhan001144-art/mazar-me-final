@@ -29,7 +29,7 @@ with sync_playwright() as pw:
         if url in assets and r.request.method=='GET':
             return r.fulfill(body=assets[url],headers={'Access-Control-Allow-Origin':'*'})
         unknown.append(url[:65]);r.abort()
-    p.route('**/*',route);p.goto('https://municipal.test/')
+    p.route(re.compile(r'^https?://'),route);p.goto('https://municipal.test/')
     p.evaluate("""()=>{
       const el=document.querySelector('main'),tr=(a,b,c)=>c;
       const letters=[{Subject:'<img src=x onerror=alert(1)>Road',Official_Number:'300',instructions:[{Instruction_ID:'I1',Task_Record_ID:'T1',Responsible_Unit:'Public Works'}]}];
