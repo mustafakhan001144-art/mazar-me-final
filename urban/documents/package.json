@@ -2,7 +2,7 @@
   "name": "mazar-document-tools",
   "private": true,
   "dependencies": {
-    "echarts": "6.0.0",
+    "echarts": "6.1.0",
     "tabulator-tables": "6.3.1",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0",
