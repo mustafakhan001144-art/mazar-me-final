@@ -32,8 +32,11 @@ if (existsSync(join(dir,'MazarUrbanUI.html'))) {
   for (const [file,hash] of Object.entries(baseline)) {
     const current=read(file), next=file==='MazarUrbanUI.html' ? ui : source(file);
     if (current===next) continue;
-    const installed147=file==='MazarUrbanUI.html'&&createHash('sha256').update(current).digest('hex')==='22e2d2312c0082f533903058a68983b13c7e991e48c013343acf3779346a2ad7';
-    if (!installed147&&(file!=='MazarUrbanUI.html'||current!==spatial))
+    const installedUI=file==='MazarUrbanUI.html'&&[
+      '22e2d2312c0082f533903058a68983b13c7e991e48c013343acf3779346a2ad7',
+      'cefad10e330a9c452a633cc3811e9b366456682fd8fc9bd73a75f587797e96d9'
+    ].includes(createHash('sha256').update(current).digest('hex'));
+    if (!installedUI&&(file!=='MazarUrbanUI.html'||current!==spatial))
       assert.equal(createHash('sha256').update(current).digest('hex'),hash,'Unexpected installed '+file);
     pending.set(file,next);
   }

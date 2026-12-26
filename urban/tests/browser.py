@@ -118,9 +118,17 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
         assert page.locator('#view .alien-work,#view #geo,#view #liveBars,#view .grid.kpis,#view .mapQueue').count()==0
         assert page.locator('#view .titlebar [data-mu-workspace]').count()==1
         assert bar.locator('.mwCount').count()==0
+        tab_rows=root.locator('.muTabs > button').evaluate_all('buttons=>new Set(buttons.map(b=>b.offsetTop)).size')
+        assert tab_rows==(2 if width==360 and role=='manager' else 1), (role,width,tab_rows)
+        assert root.locator('.muTabs').evaluate('el=>el.scrollWidth <= el.clientWidth+2')
         assert root.locator('[data-pane]:visible').count()==1
         root.locator('[data-tab="tools"]').click()
         assert root.locator('[data-pane="tools"]').is_visible()
+        for disclosure in root.locator('.muToolGroup').all():
+            assert not disclosure.locator('section').is_visible()
+            disclosure.locator('summary').first.click()
+            assert disclosure.locator('section').is_visible()
+            disclosure.locator('summary').first.click()
         assert not root.locator('[data-pane="today"]').is_visible()
         root.locator('[data-tab="today"]').click()
         bar.locator('[data-brief]').click()
