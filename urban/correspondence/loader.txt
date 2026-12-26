@@ -1,0 +1,172 @@
+ async function loadAuthority(el){
+   if(!el.isConnected)return;
+   const ticket=generation,account=profile.live?.account.id,lang=localeKey;
+   el.dataset.loading='1';
+   const title=tr('دفتر واحد مکاتیب وارده و صادره','د مکتوبونو واحد ثبت','Unified correspondence register');
+   el.replaceChildren();
+   const head=document.createElement('h2');head.textContent=title;
+   const status=document.createElement('p');status.role='status';status.textContent=tr('در حال دریافت معلومات…','معلومات ترلاسه کېږي…','Loading…');
+   el.append(head,status);
+   try{
+     const r=await timeout(call('unityRpc',{op:'authority'}));
+     if(!el.isConnected||ticket!==generation||account!==profile.live?.account.id||lang!==localeKey)return;
+     if(!r?.ok)throw Error(tr('دریافت معلومات ممکن نشد','معلومات ترلاسه نه شول','Unable to load')+' · '+(r?.code||'SERVICE'));
+     const authority=r.value;
+     const ordinaryRows=[];let offset=0,total;
+     do{
+       const batch=await timeout(call('unifiedCenterRecords','letters','',{size:250,offset}));
+       if(!el.isConnected||ticket!==generation||account!==profile.live?.account.id||lang!==localeKey)return;
+       if(batch?.kind!=='letters'||!Array.isArray(batch.rows)||!Number.isSafeInteger(batch.total)||batch.total<0|| (total!==undefined&&batch.total!==total))throw Error('Ordinary register response invalid');
+       total=batch.total;ordinaryRows.push(...batch.rows);
+       if(batch.next===null){offset=null;break}
+       if(!Number.isSafeInteger(batch.next)||batch.next<=offset||batch.next>total)throw Error('Ordinary register paging invalid');
+       offset=batch.next;
+     }while(offset!==null);
+     if(ordinaryRows.length!==total||ordinaryRows.some(row=>!row.id)||new Set(ordinaryRows.map(row=>row.id)).size!==total)throw Error('Ordinary register changed during retrieval');
+     // Only explicit existing record IDs establish a cross-register link; never merge by a similar subject or number.
+     const linked=new Set(authority.letters.map(p=>p.Letter_Record_ID).filter(Boolean));
+     const ordinaryType=tr('وارده و صادره عادی','عادي وارده او صادره','Ordinary incoming/outgoing');
+     const genuine=ordinaryRows.filter(row=>row.state!=='deleted'&&!/^(?:demo|sample|test|preview|smoke)(?:[-_]|$)/i.test(row.id));
+     const excluded=ordinaryRows.length-genuine.length;
+     const unlinked=genuine.filter(row=>!linked.has(row.id)).map(row=>({
+       Authority_ID:'',ordinaryId:row.id,Official_Number:row.number||row.serial||row.id,Issue_Date:row.issue||row.date,
+       Subject:row.title,Responsible_Unit:row.unit,Unit_ID:row.unitId||'',Direction:row.direction||'',Status:row.state,Source_Type:ordinaryType,instructions:[],sources:[]
+     }));
+     const v={...authority,letters:[...authority.letters,...unlinked]};
+     status.textContent=tr('مجموع در فهرست واحد','په واحد نوملړ کې ټول','Total in unified register')+' '+v.letters.length+' · '+tr('مکاتیب تعقیبی و آرشیف','تعقیبي او ارشیف لیکونه','Authority/archive')+' '+authority.letterCount+' · '+tr('ثبت‌های عادی','عادي ثبتونه','Ordinary records')+' '+ordinaryRows.length+' · '+tr('پیوندهای موجود','موجودې اړیکې','Existing links')+' '+(genuine.length-unlinked.length)+' · '+tr('نمونه/حذف‌شده (جدا)','بېلګې/حذف شوي','Sample/deleted excluded')+' '+excluded+' · '+tr('موارد تعقیبی','تعقیبي موارد','Follow-ups')+' '+v.instructionCount;
+     // The source counts remain visible even when an explicitly linked ordinary row is shown once.
+     // Department resolution is a read-only projection. Original unit names remain intact.
+     const norm=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک')
+       .replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15)).replace(/[ـً-ٟ‌‍]/g,'').replace(/\s+/g,' ').trim();
+     const directory=Array.isArray(authority.directory)?authority.directory:[];
+     const matchUnit=(raw,id='')=>{
+       const name=norm(raw),matches=directory.filter(x=>x.id===id&&id||norm(x.name)===name||norm(x.id)===name);
+       const keys=[...new Set(matches.map(x=>x.id))];
+       if(keys.length===1)return {key:'org:'+keys[0],name:matches[0].name,confirmed:true};
+       return {key:'raw:'+name,name:raw||tr('نیازمند تثبیت','تایید ته اړتیا لري','Needs confirmation'),confirmed:false};
+     };
+     const pUnit=p=>matchUnit(p.Responsible_Unit,p.Unit_ID);
+     const iUnit=i=>matchUnit(i.Responsible_Unit);
+     const unitMap=new Map();
+     for(const p of v.letters)for(const u of [pUnit(p),...p.instructions.map(iUnit)])if(!unitMap.has(u.key))unitMap.set(u.key,u);
+     const controls=document.createElement('div');controls.className='flex wrap';
+     const search=document.createElement('input');search.type='search';search.placeholder=tr('جستجوی شماره، موضوع، اداره یا وضعیت','شمېره، موضوع، اداره یا حالت','Search number, subject, unit or status');search.setAttribute('aria-label',search.placeholder);
+     const filter=document.createElement('select'); filter.setAttribute('aria-label',tr('نوع مکتوب','د مکتوب ډول','Letter type'));
+     for(const value of ['',...new Set(v.letters.map(p=>p.Source_Type).filter(Boolean))]){const o=document.createElement('option');o.value=value;o.textContent=value||tr('تمام انواع','ټول ډولونه','All types');filter.append(o)}
+     const refresh=document.createElement('button');refresh.type='button';refresh.textContent=tr('تازه‌سازی','تازه کول','Refresh');refresh.onclick=()=>loadAuthority(el);
+     controls.append(search,filter,refresh);el.append(controls);
+     const typeStatus=document.createElement('select');typeStatus.setAttribute('aria-label',tr('وضعیت مکتوب','د مکتوب حالت','Letter status'));
+     for(const value of ['',...new Set(v.letters.map(p=>p.Status).filter(Boolean))]){const o=document.createElement('option');o.value=value;o.textContent=value||tr('تمام وضعیت‌ها','ټول حالتونه','All statuses');typeStatus.append(o)}
+     controls.insertBefore(typeStatus,refresh);
+     const department=document.createElement('select');department.setAttribute('aria-label',tr('اداره مسئول','مسؤله اداره','Responsible department'));
+     const allDepartment=document.createElement('option');allDepartment.value='';allDepartment.textContent=tr('تمام ادارات','ټولې ادارې','All departments');department.append(allDepartment);
+     for(const u of [...unitMap.values()].sort((a,b)=>a.name.localeCompare(b.name))){const o=document.createElement('option');o.value=u.key;o.textContent=u.name+(u.confirmed?'':' · '+tr('نام منبع؛ نیازمند تطبیق','د سرچینې نوم','Source label'));department.append(o)}
+     const sorting=document.createElement('select');sorting.setAttribute('aria-label',tr('ترتیب','ترتیب','Sort'));
+     for(const [key,label] of [['date',tr('تاریخ جدید اول؛ تفکیک تقویم','نوې نېټې لومړی','Newest by calendar')],['number',tr('شماره مکتوب','شمېره','Official number')],['unit',tr('اداره مسئول','اداره','Department')],['status',tr('وضعیت','حالت','Status')]]){const o=document.createElement('option');o.value=key;o.textContent=label;sorting.append(o)}
+     controls.insertBefore(sorting,refresh);
+     const direction=document.createElement('select');direction.setAttribute('aria-label',tr('جهت مکتوب','د مکتوب لوری','Direction'));
+     for(const [key,label] of [['',tr('تمام جهت‌ها','ټول لوري','All directions')],['incoming',tr('وارده','وارده','Incoming')],['outgoing',tr('صادره','صادره','Outgoing')],['unknown',tr('جهت نامشخص','نامعلوم لوری','Unspecified')]]){const o=document.createElement('option');o.value=key;o.textContent=label;direction.append(o)}
+     controls.insertBefore(direction,refresh);
+     controls.insertBefore(department,refresh);
+     const ordinary=document.createElement('button');ordinary.type='button';ordinary.textContent=tr('ثبت و مدیریت مکاتیب عادی','عادي مکتوبونه ثبت او اداره','Register and manage ordinary letters');ordinary.onclick=()=>open('center',{kind:'letters',ordinaryOnly:true});controls.append(ordinary);
+     if(profile.live?.account.role==='admin'){
+       const add=document.createElement('button');add.type='button';add.textContent=tr('ثبت مکتوب با فقرات تعقیبی','د تعقیبي فقرو مکتوب ثبتول','Register letter with instructions');add.onclick=()=>open('workflow',{tab:'authority'});controls.append(add);
+     }
+     const exportButton=document.createElement('button');exportButton.type='button';exportButton.textContent=tr('صادرات CSV موارد تعقیبی','د تعقیبي مواردو CSV صادرول','Export follow-ups CSV');controls.append(exportButton);
+     const dateKey=value=>{const m=norm(value).match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);if(!m)return [9,0];const y=+m[1],mo=+m[2],d=+m[3];if(mo<1||mo>12||d<1||d>31)return [9,0];return [y>=1900?0:y>=1440?1:y>=1300?2:9,y*10000+mo*100+d]};
+     const relatedInstructions=p=>p.instructions.filter(i=>!department.value||iUnit(i).key===department.value);
+     const letterDirection=p=>p.Direction==='incoming'||p.Direction==='outgoing'?p.Direction:'unknown';
+     const compare=(a,b)=>{if(sorting.value==='unit')return pUnit(a).name.localeCompare(pUnit(b).name)||norm(a.Official_Number).localeCompare(norm(b.Official_Number),undefined,{numeric:true});if(sorting.value==='status')return String(a.Status).localeCompare(String(b.Status));if(sorting.value==='number')return norm(a.Official_Number).localeCompare(norm(b.Official_Number),undefined,{numeric:true});const x=dateKey(a.Issue_Date),y=dateKey(b.Issue_Date);return x[0]-y[0]||y[1]-x[1]||norm(a.Official_Number).localeCompare(norm(b.Official_Number),undefined,{numeric:true})};
+     const filtered=()=>{
+       const term=norm(search.value);
+       return v.letters.filter(p=>(!filter.value||p.Source_Type===filter.value)&&(!typeStatus.value||p.Status===typeStatus.value)&&(!direction.value||letterDirection(p)===direction.value)&&(!department.value||pUnit(p).key===department.value||relatedInstructions(p).length)&&(!term||norm(JSON.stringify(p)).includes(term)||norm(pUnit(p).name).includes(term))).sort(compare);
+     };
+     exportButton.onclick=()=>{
+       const cell=x=>{let t=String(x??'');if(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+       const rows=[['Authority_ID','Official_Number','Subject','Instruction_ID','Clause_No','Instruction_Subject','Responsible_Unit','Deadline','Status','Reply_Reference']];
+       for(const p of filtered())for(const i of relatedInstructions(p))rows.push([p.Authority_ID,p.Official_Number,p.Subject,i.Instruction_ID,i.Clause_No,i.Subject,i.Responsible_Unit,i.Deadline,i.Status,i.Reply_Reference]);
+       const href=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+       const a=document.createElement('a');a.href=href;a.download='authority-followups.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+     };
+     const printButton=document.createElement('button');printButton.type='button';printButton.textContent=tr('چاپ فهرست فلترشده','فلټر شوی نوملړ چاپ','Print filtered register');controls.append(printButton);
+     const reset=document.createElement('button');reset.type='button';reset.textContent=tr('پاک‌کردن فلترها','فلټرونه پاک کړئ','Reset filters');reset.onclick=()=>{search.value=filter.value=typeStatus.value=department.value=direction.value='';sorting.value='date';render()};controls.append(reset);
+     const count=document.createElement('p');count.role='status';el.append(count);
+     const charts=document.createElement('section');charts.className='card';charts.dataset.correspondenceAnalytics='1';el.append(charts);
+     const dossier=document.createElement('section');dossier.hidden=true;dossier.className='card';el.append(dossier);
+     const wrap=document.createElement('div');wrap.style.overflowX='auto';el.append(wrap);
+     const table=document.createElement('table');table.style.width='100%';table.style.borderCollapse='collapse';table.setAttribute('aria-label',tr('دفتر ثبت مکاتیب','د مکتوبونو ثبت','Correspondence register'));wrap.append(table);
+     const hdr=document.createElement('thead'),row=document.createElement('tr');hdr.append(row);table.append(hdr);
+     const cols=[tr('شماره رسمی','رسمي شمېره','Official number'),tr('تاریخ صدور','د صدور نېټه','Issued'),tr('مرجع صادرکننده','صادروونکې مرجع','Issuer'),tr('موضوع','موضوع','Subject'),tr('اداره مسئول','مسئوله اداره','Responsible unit'),tr('موارد تعقیبی','تعقیبي موارد','Follow-ups'),tr('وضعیت','حالت','Status')];
+     for(const label of cols){const th=document.createElement('th');th.scope='col';th.textContent=label;th.style.textAlign='start';th.style.padding='0.65rem';row.append(th)}
+     const body=document.createElement('tbody');table.append(body);
+     const td=(val)=>{const cell=document.createElement('td');cell.textContent=String(val||'—');cell.style.padding='0.65rem';cell.style.borderTop='1px solid var(--line,#cdd5df)';cell.style.verticalAlign='top';cell.style.overflowWrap='anywhere';return cell};
+     const fields=(obj,pairs)=>{const dl=document.createElement('dl');for(const [key,label] of pairs){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=obj[key]||'—';dd.style.whiteSpace='pre-wrap';dd.style.overflowWrap='anywhere';dl.append(dt,dd)}return dl};
+     const pf=[['Authority_ID','کود ثبت'],['Official_Number','شماره رسمی'],['Source_Type','نوع مکتوب'],['Issue_Date','تاریخ صدور'],['Received_Date','تاریخ دریافت'],['Issuer','مرجع صادرکننده'],['Signer','امضاکننده'],['Subject','موضوع'],['Details','تفصیلات'],['Responsible_Unit','اداره مسئول'],['Owner','مسئول پیگیری'],['Letter_Record_ID','کود مکتوب مرتبط'],['Letter_Serial','سریال مکتوب'],['Status','وضعیت']];
+     const inf=[['Instruction_ID','کود پیگیری'],['Clause_No','بند'],['Subject','موضوع'],['Details','تفصیلات'],['Responsible_Unit','اداره مسئول'],['Owner','مسئول'],['Deadline','مهلت'],['Status','وضعیت'],['Decision_Record_ID','کود تصمیم'],['Decision_Serial','سریال تصمیم'],['Task_Record_ID','کود وظیفه'],['Reply_Reference','مرجع جواب'],['Missing_Documents','اسناد کمبود'],['Corrective_Action','اقدام اصلاحی'],['Evidence_Note','شواهد'],['Manager_Closure_Note','یادداشت ختم آمر']];
+
+     function printRows(records,expanded=false){
+       const root=document.createElement('section');root.id='muCorrespondencePrint';root.dir=lang==='en'?'ltr':'rtl';
+       const style=document.createElement('style');style.textContent='@media print{body>:not(#muCorrespondencePrint){display:none!important}#muCorrespondencePrint{display:block!important;color:#111!important;background:white!important;font:12px Tahoma,sans-serif}#muCorrespondencePrint table{width:100%;border-collapse:collapse}#muCorrespondencePrint th,#muCorrespondencePrint td{border:1px solid #777;padding:5px;text-align:start;vertical-align:top;overflow-wrap:anywhere}#muCorrespondencePrint thead{display:table-header-group}#muCorrespondencePrint tr{break-inside:avoid}}@media screen{#muCorrespondencePrint{display:none}}';
+       const h=document.createElement('h1');h.textContent=title;root.append(style,h);
+       const scope=document.createElement('p');scope.textContent=tr('فهرست داخلی پیگیری · ','د تعقیب داخلي نوملړ · ','Internal follow-up register · ')+records.length+' · '+[search.value,filter.value,typeStatus.value,unitMap.get(department.value)?.name,direction.value].filter(Boolean).join(' / ');root.append(scope);
+       const t=document.createElement('table'),thead=document.createElement('thead'),r=document.createElement('tr');for(const c of cols){const th=document.createElement('th');th.textContent=c;r.append(th)}thead.append(r);t.append(thead);
+       const tb=document.createElement('tbody');for(const p of records){const rr=document.createElement('tr');rr.append(td(p.Official_Number||p.Authority_ID),td(p.Issue_Date),td(p.Issuer),td(p.Subject),td(p.Responsible_Unit),td(String(relatedInstructions(p).length)),td(p.Status));tb.append(rr);
+         if(expanded)for(const i of relatedInstructions(p)){const ir=document.createElement('tr'),c=td([i.Clause_No,i.Subject,i.Responsible_Unit,i.Deadline||tr('مهلت تعیین نشده','مهلت نه دی ټاکل شوی','No deadline'),i.Status,i.Reply_Reference].filter(Boolean).join(' · '));c.colSpan=cols.length;ir.append(c);tb.append(ir)}}
+       t.append(tb);root.append(t);document.body.append(root);
+       try{window.print()}finally{root.remove()}
+     }
+     printButton.onclick=()=>printRows(filtered(),true);
+     function chartsRender(records){
+       charts.replaceChildren();const heading=document.createElement('h3');heading.textContent=tr('تحلیل تعاملی؛ به تفکیک ادارات','متقابل تحلیل؛ د ادارو له مخې','Interactive department analysis');charts.append(heading);
+       const hint=document.createElement('p');hint.textContent=tr('هر ستون را برای فلتر همان اداره انتخاب کنید؛ مکتوب چنداداره‌ای در بیش از یک اداره ظاهر می‌شود.','د ادارې د فلټر لپاره ستون وټاکئ؛ یو مکتوب له څو ادارو سره تړل کېدی شي.','Select a bar to filter that department; multi-department letters may appear in multiple groups.');charts.append(hint);
+       const bars=new Map();
+       for(const p of records){const keys=new Set([pUnit(p).key,...relatedInstructions(p).map(i=>iUnit(i).key)]);for(const key of keys){if(department.value&&key!==department.value)continue;const row=bars.get(key)||{letters:0,instructions:0};row.letters++;row.instructions+=relatedInstructions(p).filter(i=>iUnit(i).key===key).length;bars.set(key,row)}}
+       const max=Math.max(1,...[...bars.values()].map(x=>x.letters));
+       for(const [key,n] of [...bars].sort((a,b)=>b[1].letters-a[1].letters)){const button=document.createElement('button');button.type='button';button.dataset.departmentBar=key;button.style.display='block';button.style.width='100%';button.style.textAlign='start';button.style.margin='0.2rem 0';button.textContent=(unitMap.get(key)?.name||key)+' · '+n.letters+' / '+n.instructions;button.setAttribute('aria-label',button.textContent);button.setAttribute('aria-pressed',String(department.value===key));const bar=document.createElement('span');bar.style.display='block';bar.style.height='0.45rem';bar.style.borderRadius='0.4rem';bar.style.background='var(--teal,#168b80)';bar.style.width=(n.letters/max*100)+'%';button.append(bar);button.onclick=()=>{department.value=department.value===key?'':key;render()};charts.append(button)}
+       const kpi=document.createElement('p');const ins=records.flatMap(relatedInstructions);kpi.dataset.followupCoverage='1';kpi.textContent=tr('موارد تعقیبی','تعقیبي موارد','Follow-ups')+' '+ins.length+' · '+tr('بدون مهلت','بې مهلته','No deadline')+' '+ins.filter(i=>!i.Deadline).length+' · '+tr('بدون پیوند وظیفه','د دندې له تړاو پرته','No linked task')+' '+ins.filter(i=>!i.Task_Record_ID).length;charts.append(kpi)
+     }
+     function showDossier(p){
+       if(p.ordinaryId)return open('center',{kind:'letters',id:p.ordinaryId});
+       dossier.replaceChildren();dossier.hidden=false;dossier.dataset.authorityId=p.Authority_ID;
+       const title=document.createElement('h3');title.textContent=tr('دوسیه مکتوب','د مکتوب دوسیه','Letter dossier')+' '+(p.Official_Number||p.Authority_ID);
+       const close=document.createElement('button');close.type='button';close.textContent=tr('بستن دوسیه','د دوسیې بندول','Close dossier');close.onclick=()=>{dossier.hidden=true;dossier.replaceChildren()};
+       dossier.append(title,close,fields(p,pf));
+       const dp=document.createElement('button');dp.type='button';dp.textContent=tr('چاپ دوسیه','د دوسیې چاپ','Print dossier');dp.onclick=()=>printRows([p],true);dossier.append(dp);
+       const relation=document.createElement('section');relation.className='card';relation.dataset.relationshipGraph='1';
+       const rt=document.createElement('h4');rt.textContent=tr('ارتباطات دوسیه','د دوسیې اړیکې','Dossier relationships');relation.append(rt);
+       const chain=document.createElement('p');chain.textContent=(p.Official_Number||p.Authority_ID)+' → '+pUnit(p).name+' → '+p.instructions.length+' '+tr('هدایت','لارښوونې','instructions')+' → '+p.instructions.filter(i=>i.Task_Record_ID).length+' '+tr('وظیفۀ مرتبط','تړلې دندې','linked tasks');relation.append(chain);dossier.append(relation);
+       if(p.Letter_Record_ID&&ordinaryRows.some(row=>row.id===p.Letter_Record_ID)){
+         const original=document.createElement('button');original.type='button';original.textContent=tr('مشاهده ثبت اصلی','اصلي ثبت وګورئ','Open linked original record');original.onclick=()=>open('center',{kind:'letters',id:p.Letter_Record_ID});dossier.append(original);
+       }
+       const source=document.createElement('h4');source.textContent=tr('متن کامل و اصل مکتوب','بشپړ متن او اصلي مکتوب','Full text and original');dossier.append(source);
+       const info=document.createElement('p');info.textContent=tr('تفصیلات ثبت‌شده بالا الزاماً متن کامل مکتوب نیست. اصل و متن کامل هنوز نیازمند تثبیت است.','پورته ثبت شوي معلومات حتمي بشپړ متن نه دی. اصلي مکتوب او بشپړ متن لا تایید ته اړتیا لري.','The recorded details are not necessarily the full original text. The original document and full text still need verification.');dossier.append(info);
+       for(const page of (p.sources||[])){if(!/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view(?:[?#].*)?$/.test(page.url))continue;const link=document.createElement('a');link.href=page.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=tr('اصل سند','اصلي سند','Original source')+' · '+page.id+' · '+(page.status||'');link.style.display='block';dossier.append(link)}
+       const ih=document.createElement('h4');ih.textContent=tr('فقرات و هدایات','فقرې او لارښوونې','Clauses and instructions')+' ('+p.instructions.length+')';dossier.append(ih);
+       for(const i of p.instructions){
+         const sub=document.createElement('details');sub.className='panelrow';sub.dataset.instructionId=i.Instruction_ID;
+         const s=document.createElement('summary');s.textContent=[i.Clause_No,i.Subject||i.Instruction_ID,i.Responsible_Unit,i.Deadline||tr('مهلت تعیین نشده','مهلت نه دی ټاکل شوی','Deadline not set'),i.Status].filter(Boolean).join(' · ');
+         sub.append(s,fields(i,inf));
+         if(i.Task_Record_ID){const link=document.createElement('button');link.type='button';link.textContent=tr('مشاهده وظیفه مرتبط','تړلې دنده','Open linked task');link.onclick=()=>open('center',{kind:'tasks',id:i.Task_Record_ID});sub.append(link)}
+         if(i.Decision_Record_ID){const link=document.createElement('button');link.type='button';link.textContent=tr('مشاهده هدایت مرتبط','تړلې لارښوونه','Open linked decision');link.onclick=()=>open('center',{kind:'decisions',id:i.Decision_Record_ID});sub.append(link)}
+         dossier.append(sub);
+       }
+       dossier.scrollIntoView({block:'nearest'});
+     }
+     function render(){
+       body.replaceChildren();dossier.hidden=true;dossier.replaceChildren();
+       let matched=0,instructionCount=0;
+       const records=filtered();chartsRender(records);
+       for(const p of records){
+         matched++;instructionCount+=relatedInstructions(p).length;
+         const tr=document.createElement('tr');if(p.ordinaryId)tr.dataset.ordinaryId=p.ordinaryId;else tr.dataset.authorityId=p.Authority_ID;
+         const num=td(''),open=document.createElement('button');open.type='button';open.textContent=p.Official_Number||p.Authority_ID;open.onclick=()=>showDossier(p);num.replaceChildren(open);
+         tr.append(num,td(p.Issue_Date),td(p.Issuer),td(p.Subject),td(p.Responsible_Unit),td(p.ordinaryId?'—':String(relatedInstructions(p).length)),td(p.Status));body.append(tr);
+       }
+       count.textContent=tr('نمایش','ښودل','Showing')+' '+matched+' '+tr('مکتوب','مکتوبونه','letters')+' · '+instructionCount+' '+tr('مورد تعقیبی','تعقیبي موارد','follow-ups');
+       if(!matched){const emptyRow=document.createElement('tr'),cell=td(tr('موردی یافت نشد','مورد ونه موندل شو','No matching letters'));cell.colSpan=cols.length;emptyRow.append(cell);body.append(emptyRow)}
+     }
+     search.oninput=filter.onchange=typeStatus.onchange=department.onchange=direction.onchange=sorting.onchange=render;render();
+   }catch(e){if(el.isConnected&&ticket===generation)failure(status,e,()=>loadAuthority(el))}
+ }
+
+
