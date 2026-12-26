@@ -1,0 +1,73 @@
+/* MZ_PRINT_PREVIEW_V155: audit both required arguments; prepare before invoking print. */
+let mzPrintPreview155=null,mzPrintLoading155=false;
+function mzPrintAudit155(serial,format){
+ if(!serial||!['print','word'].includes(format))return Promise.reject(Error('شماره یا نوع سند معتبر نیست.'));
+ const args=[serial,format];
+ const result=window.MZStaffSession?window.MZStaffSession.call('unityFormOutput',args):
+  new Promise((resolve,reject)=>{if(!window.google?.script?.run)return reject(Error('اتصال به وب‌اپ برقرار نیست.'));google.script.run.withSuccessHandler(resolve).withFailureHandler(x=>reject(Error(x?.message||String(x)))).unityFormOutput(...args)});
+ return Promise.resolve(result).then(x=>{if(x?.recorded!==true)throw Error('ثبت درخواست خروجی تأیید نشد. دوباره کوشش کنید.');return x});
+}
+function mzPrintReport155(err){
+ const message=String(err?.message||err||'آماده‌سازی فورم ممکن نشد.');
+ const target=[...document.querySelectorAll('.mz-staff-layer [role=status]')].at(-1);
+ if(target){target.textContent=message;return}
+ const d=dialog('چاپ فورم');d.message.textContent=message;
+}
+function mzPrintCopy155(area){
+ const copy=area.cloneNode(true),original=[...area.querySelectorAll('canvas')];
+ copy.querySelectorAll('canvas').forEach((canvas,i)=>{
+  const image=document.createElement('img');image.className='mz-preview-qr';image.alt='QR';image.src=original[i].toDataURL('image/png');image.width=canvas.width;image.height=canvas.height;canvas.replaceWith(image);
+ });
+ copy.querySelectorAll('script,button,input,textarea,select').forEach(x=>x.remove());copy.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+ return copy;
+}
+function mzPrintDocument155(area,serial,format){
+ const copy=mzPrintCopy155(area);copy.id='mz-staff-print';
+ const styles=[...document.querySelectorAll('style')].map(x=>x.outerHTML).join('');
+ const a4='<style>@page{size:A4;margin:12mm}body{background:white!important;color:black!important;margin:0}#mz-staff-print{display:block!important;position:static!important;padding:0!important;margin:0!important;width:100%;direction:rtl;font:11pt/1.45 Tahoma,Arial,sans-serif;color:black!important;background:white!important}#mz-staff-print table{width:100%;border-collapse:collapse}#mz-staff-print td,#mz-staff-print th{border:1px solid #777;padding:4px;text-align:right}#mz-staff-print tr,#mz-staff-print .mz-staff-receipt{break-inside:avoid}#mz-staff-print .mz-preview-qr{width:24mm!important;height:24mm!important;object-fit:contain}#mz-staff-print .mz-staff-receipt{border-top:2px dashed #333;margin-top:8mm;padding-top:4mm}.mz-letterhead{background:white!important;color:black!important}.mz-letterhead img{max-height:24mm;object-fit:contain}</style>';
+ const html='<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8">'+styles+a4+'</head><body data-mz-staff-print="1">'+copy.outerHTML+'</body></html>';
+ return URL.createObjectURL(new Blob(['\ufeff',html],{type:format==='word'?'application/msword':'text/html;charset=utf-8'}));
+}
+function mzPrintClose155(){
+ if(!mzPrintPreview155)return;
+ const p=mzPrintPreview155;mzPrintPreview155=null;p.layer.remove();document.body.removeAttribute('data-mz-staff-print');
+ for(const url of p.urls)URL.revokeObjectURL(url);
+ if(p.focus?.isConnected)p.focus.focus();
+}
+async function mzPrintOutputV155(area,serial,word){
+ if(!area.querySelector('table')||area.querySelectorAll('canvas').length<2)throw Error('پیش‌نمایش یا QR فورم ناقص است؛ دوباره کوشش کنید.');
+ const logos=[...area.querySelectorAll('.mz-letterhead img,.mz-staff-head img,.official-static-mast img')];
+ if(logos.length<2||logos.some(i=>!i.complete||!i.naturalWidth))throw Error('هر دو نشان رسمی آماده نیست؛ صفحه را تازه کنید.');
+ mzPrintClose155();
+ const focus=document.activeElement,layer=el('div',null,{class:'mz-print-preview155',role:'dialog','aria-modal':'true','aria-label':'پیش‌نمایش رسمی فورم'});
+ const panel=el('section',null,{class:'mz-print-preview-panel'}),head=el('div',null,{class:'mz-print-preview-head'}),bar=el('div',null,{class:'mz-print-preview-actions'});
+ const status=el('p','در حال ثبت درخواست خروجی…',{role:'status','aria-live':'polite',class:'mz-print-preview-status'});
+ const close=button('بستن پیش‌نمایش',mzPrintClose155),print=button('چاپ / ذخیره PDF',()=>{if(!print.disabled){document.body.setAttribute('data-mz-staff-print','1');try{window.print()}catch(err){status.textContent='چاپگر باز نشد. فایل HTML یا Word را دریافت کنید.'}}});
+ const doc=button('دریافت Word',()=>authorizeWord(true)),retry=button('آماده‌سازی چاپ / PDF',()=>authorizePrint()),html=el('a','دریافت نسخه HTML قابل چاپ',{class:'mz-print-download',download:String(serial).replace(/[^\w-]/g,'_')+'.html'});
+ const wordLink=el('a','دانلود Word (.doc)',{class:'mz-print-download',download:String(serial).replace(/[^\w-]/g,'_')+'.doc'});html.hidden=wordLink.hidden=retry.hidden=true;print.disabled=doc.disabled=true;
+ const paper=mzPrintCopy155(area);paper.removeAttribute('id');paper.classList.add('mz-print-preview-paper');
+ const scroll=el('div',null,{class:'mz-print-preview-scroll'});scroll.append(paper);
+ head.append(el('h2','پیش‌نمایش رسمی فورم · '+serial),close);bar.append(print,doc,html,wordLink,retry);panel.append(head,bar,status,scroll);layer.append(panel);document.body.append(layer);
+ const state={layer,focus,urls:[],printReady:false,wordReady:false,busy:false};mzPrintPreview155=state;close.focus();
+ const active=()=>mzPrintPreview155===state&&layer.isConnected;
+ layer.addEventListener('keydown',evt=>{if(evt.key==='Escape'){evt.preventDefault();mzPrintClose155()}});
+ function ready(){
+  print.disabled=!state.printReady;doc.disabled=state.busy;retry.hidden=state.printReady;
+  if(state.printReady)document.body.setAttribute('data-mz-staff-print','1');
+ }
+ async function authorizePrint(){
+  if(!active()||state.busy||state.printReady)return;state.busy=true;print.disabled=doc.disabled=true;retry.hidden=true;status.textContent='در حال ثبت درخواست چاپ…';
+  try{await mzPrintAudit155(serial,'print');if(!active())return;state.printReady=true;const u=mzPrintDocument155(area,serial,'print');state.urls.push(u);html.href=u;html.hidden=false;status.textContent='فورم آماده است. برای چاپ یا PDF دکمه چاپ را بزنید؛ نمبر و سوالات همین فورم محفوظ است.'}
+  catch(err){if(active()){status.textContent='ثبت درخواست چاپ ممکن نشد: '+String(err?.message||err)+'؛ نمبر جدید ایجاد نشد.';retry.hidden=false;retry.textContent='کوشش دوباره'}}
+  finally{state.busy=false;if(active())ready()}
+ }
+ async function authorizeWord(auto){
+  if(!active()||state.busy)return;
+  if(state.wordReady){wordLink.click();return}
+  state.busy=true;doc.disabled=true;status.textContent='در حال ثبت درخواست Word…';
+  try{await mzPrintAudit155(serial,'word');if(!active())return;const u=mzPrintDocument155(area,serial,'word');state.urls.push(u);wordLink.href=u;wordLink.hidden=false;state.wordReady=true;status.textContent='نسخه قابل ویرایش Word آماده است. در صورت باز نشدن، لینک دانلود Word را بزنید.';if(auto)wordLink.click()}
+  catch(err){if(active())status.textContent='دریافت Word ممکن نشد: '+String(err?.message||err)}
+  finally{state.busy=false;if(active())ready()}
+ }
+ if(word){await authorizeWord(true)}else await authorizePrint();
+}
