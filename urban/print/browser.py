@@ -31,7 +31,7 @@ with sync_playwright() as pw:
   f=p.frame_locator('#workspace iframe')
   f.get_by_role('button',name='Word',exact=True).wait_for(timeout=30000)
   child=next(x for x in p.frames if x.parent_frame==p.main_frame)
-  child.evaluate('window.print=()=>{window.printInvoked=(window.printInvoked||0)+1}')
+  child.evaluate('() => { window.printInvoked=0; window.print=()=>{window.printInvoked++;}; }')
   f.get_by_role('dialog').get_by_role('button',name='چاپ فورم',exact=True).click()
   preview=f.locator('.mz-print-preview155')
   preview.wait_for()
