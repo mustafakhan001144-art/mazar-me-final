@@ -1,0 +1,177 @@
+"""V139_CANDIDATE=/path/to/build python urban/tests/browser.py unity/workspace-branding-browser-fixture.mjs"""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from playwright.sync_api import sync_playwright
+
+
+# Execute the assembled project's actual operations projection in the fixture's
+# local Apps Script VM. Only synthetic records enter the browser.
+PROJECTION = """
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+const {runtime}=await import(pathToFileURL(process.argv[1]));
+const c=runtime(),base=JSON.parse(readFileSync(0,'utf8')),outputs={};
+for(const [role,id] of [['admin','A'],['expert','X'],['leadership','L']]){
+  const d=structuredClone(base);
+  d.account={id,role,unit:'U',name:id,active:'yes'};
+  d.admin=role==='admin';
+  const ctx={...c.ctx,user:d.account,admin:d.admin,db:{...c.ctx.db,tasks:[]},byRecord:new Map()};
+  if(!d.admin)d.roles=null;
+  if(role==='leadership'){
+    delete d.executive;delete d.districtBoard;
+    ctx.db.reports=[{id:'R1',name:'گزارش شهری',from:'2026-12-01',to:'2026-12-19',state:'verified',
+      unit:'',project:'',snapshot:{pending:19,overdue:4,overdueLetters:1,unresolvedFindings:6,procurement:9,
+      stats:Array.from({length:7},(_,i)=>['شاخص',i+7,i+5]),details:[['PRIVATE-MAYOR']]}}];
+    d.approved=c.unityVisible_(ctx,'reports').map(({id,name,from,to})=>({id,title:name,from,to}));
+  }else{
+    d.operational=[{id:'U',fa:'آمریت نظارت و ارزیابی',org:''}];
+    d.districtBoard.ready=true;
+    d.districtBoard.rows.forEach((r,i)=>Object.assign(r,{quality:i<5?'تأیید شده':'ناموجود',
+      status:i<5?'جواب ثبت شده':'',remarks:'دوسیه '+r.key}));
+    for(const [i,due] of ['2026-12-20','2026-12-21','2026-12-23','2026-12-25'].entries()){
+      const id='T'+i;
+      ctx.db.tasks.push({id,unit:'U',rev:'1',state:'open',name:'وظیفه آزمایشی '+i,due});
+      ctx.byRecord.set('tasks|'+id,[{owner:'X',reviewer:'Y',phase:i?'assigned':'reviewed',sourceRev:'1',due}]);
+    }
+    d.records=[...c.unRecords_(ctx).values()].map(({out},i)=>({...out,districts:['N0'+(i+1)]}));
+  }
+  c.muAttach_(ctx,d);
+  outputs[d.urban.role]=d;
+}
+process.stdout.write(JSON.stringify(outputs));
+"""
+
+BRIDGE = """<script>
+window.offlineCalls=[];
+window.google={script:{url:{getLocation:cb=>cb({parameter:{lang:'fa'}})},
+ history:{push(){},replace(){},setChangeHandler(){}},
+ run:{withSuccessHandler(success){return {withFailureHandler(failure){
+   return new Proxy({}, {get:(_,name)=>(...args)=>{
+     const key=name==='unityRpc'?args[0].op:name;
+     offlineCalls.push(key);
+     const result=name==='asiModule'?DATA.modules[args[0]]:DATA.responses[key];
+     queueMicrotask(()=>result?success(structuredClone(result)):failure(Error('Unexpected offline RPC: '+key)));
+   }});
+ }}}}}};
+</script>"""
+
+
+def fixtures(file):
+    if not os.environ.get('V139_CANDIDATE'):
+        raise SystemExit('Set V139_CANDIDATE to the assembled Apps Script directory.')
+    fixture = json.loads(subprocess.check_output(['node', file]))
+    shell = fixture.pop('shell')
+    responses = fixture['responses']
+    baseline = responses.pop('unityRpc')
+    runtime = file.with_name('workspace-branding-runtime.mjs')
+    roles = json.loads(subprocess.check_output(
+        ['node','--input-type=module','-e',PROJECTION,runtime],
+        input=json.dumps(baseline['value']).encode()))
+    assert set(roles) == {'manager','staff','mayor'}
+    assert roles['manager']['urban']['totals']['approvals']==1
+    assert roles['staff']['urban']['totals']['approvals']==0
+    assert roles['mayor']['urban']['approved']['snapshot']['pending']==19
+    assert 'PRIVATE-MAYOR' not in json.dumps(roles)
+    responses['urbanIntelligence'] = {'ok': True, 'value': {
+        'complaints': {'ok': True, 'open': 2},
+        'radar': {'items': [], 'scheduled': True, 'needsRefresh': False,
+                  'healthy': 0, 'checked': 0, 'feeds': []}}}
+    responses['unifiedCenterRecords'] = {'kind': 'letters','total': 6,'next': None,
+        'rows': [{'id':f'ORD-{i}','number':f'ORDINARY-{i}','title':f'مکتوب {i}',
+                  'unit':'U','state':'open'} for i in range(6)]}
+    return shell.replace('<head>', '<head>'+BRIDGE, 1), fixture, roles
+
+
+def check_layout(page, root):
+    page.evaluate('document.fonts.ready')
+    assert page.evaluate("document.documentElement.lang==='fa-AF' && document.dir==='rtl'")
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'), 'page overflows'
+    assert root.evaluate("""el=>{
+      const box=el.getBoundingClientRect();
+      return box.left>=-2 && box.right<=innerWidth+2 && el.scrollWidth<=el.clientWidth+2;
+    }"""), 'operations panel overflows'
+
+
+def exercise(page, role, width, shell, fixture, live, screenshots):
+    errors = []
+    page.on('pageerror',lambda e: errors.append(str(e)[:200]))
+    page.on('console',lambda m: errors.append(m.text[:200]) if m.type=='error' else None)
+    page.route('**/*',lambda route:route.abort())
+    page.set_default_timeout(6000)
+    fixture['responses']['load']={'ok':True,'value':live}
+    page.evaluate('(data)=>window.DATA=data', fixture)
+    page.set_content(shell)
+    root=page.locator('#muicRoot')
+    panel=root.locator(f'[data-role="{role}"]')
+    try:
+        panel.wait_for()
+        assert root.count()==1 and root.locator('[data-role]').count()==1
+        assert 'PRIVATE-MAYOR' not in page.locator('body').inner_text()
+        assert len(panel.inner_text().strip())>20
+        check_layout(page,root)
+        if screenshots:
+            root.screenshot(path=screenshots/f'{role}-{width}.png',animations='disabled')
+        if role=='manager':
+            page.wait_for_function("offlineCalls.includes('urbanIntelligence')")
+            zones=root.locator('button[data-district]')
+            assert zones.count()==12
+            assert len(set(zones.evaluate_all('els=>els.map(e=>e.dataset.district)')))==12
+            assert root.locator('[data-day]').count()==7
+            zones.first.click()
+            page.locator('#modal[open]').wait_for()
+            assert 'دوسیه 01' in page.locator('#modal').inner_text()
+            page.keyboard.press('Escape')
+            page.evaluate("go('documents')")
+            register=page.locator('#asiAuthorityRegister')
+            register.locator('tr[data-authority-id]').first.wait_for()
+            assert register.locator('tr[data-authority-id]').count()==45
+            assert register.locator('tr[data-ordinary-id]').count()==6
+            assert '112' in register.inner_text()
+            register.locator('input').first.fill('QA-44')
+            assert register.locator('tr[data-authority-id]').count()==1
+            page.evaluate("go('districts')")
+            assert page.locator('#view button[onclick^="ASI.district"]').count()==12
+        else:
+            assert not page.evaluate("offlineCalls.includes('urbanIntelligence')")
+            assert page.locator('#menu button[onclick*="admin"]').count()==0
+            if role=='mayor':
+                assert 'وظیفه آزمایشی' not in root.inner_text()
+                assert root.locator('[data-day]').count()==0
+            page.evaluate("go('profile')")
+        assert not root.count()
+        page.evaluate("go('home')")
+        panel.wait_for()
+        check_layout(page,root)
+        assert not errors, errors
+        print('PASS fa-AF', width, role)
+    except Exception:
+        print('FAIL', width, role, errors, page.evaluate('window.offlineCalls'))
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('fixture',type=Path,nargs='?',default=Path('unity/workspace-branding-browser-fixture.mjs'))
+    parser.add_argument('--screenshots',type=Path,help='Optional output folder for the six fixture panels')
+    options=parser.parse_args()
+    shell, fixture, roles = fixtures(options.fixture.resolve())
+    if options.screenshots:
+        options.screenshots.mkdir(parents=True,exist_ok=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True,executable_path=os.getenv('CHROMIUM_EXECUTABLE_PATH'))
+        for width in (1440,360):
+            for role, live in roles.items():
+                page=browser.new_page(viewport={'width':width,'height':900},has_touch=width<768,is_mobile=width<768)
+                try:
+                    exercise(page,role,width,shell,fixture,live,options.screenshots)
+                finally:
+                    page.close()
+        browser.close()
+
+
+if __name__ == '__main__':
+    main()

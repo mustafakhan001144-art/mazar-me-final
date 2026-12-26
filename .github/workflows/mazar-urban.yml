@@ -58,6 +58,23 @@ jobs:
           echo "LATEST=$latest" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
+      - name: Build on immutable V144 and run isolated regression tests
+        run: |
+          set -euo pipefail
+          test "$PINNED" = 144 && test "$LATEST" = 144 || exit 1
+          diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/base" "$PRIVATE_ROOT/editor" >/dev/null
+          echo '3a3e56c44fbde94d236b3f0ad87c9f2b13a1305a453cf4a2f0fbd1cb571372eb  UnityCore.js' | (cd "$PRIVATE_ROOT/base" && sha256sum -c -)
+          node urban/build.mjs "$V139_CANDIDATE"
+          node --test urban/tests/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
+          python unity/authority-ocr.test.py
+          node --test tests/*.mjs
+      - name: Exercise three workspaces and prior flows in isolated Chromium
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium >/dev/null
+          python urban/tests/browser.py
+          python unity/unified-letters-v142-browser.py
       - name: Clean up private source
         if: always()
         run: |
