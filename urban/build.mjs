@@ -5,6 +5,7 @@ import {Script} from 'node:vm';
 import {createHash} from 'node:crypto';
 import {assembleUrbanUI} from './spatial.mjs';
 import {applyComplaints} from './complaints/overlay.mjs';
+import {upgradeDashboard} from './dashboard.mjs';
 import assert from 'node:assert/strict';
 const dir=resolve(process.argv[2]||'');
 assert(process.argv[2] && lstatSync(dir).isDirectory() && !existsSync(join(dir,'.git')));
@@ -31,7 +32,8 @@ if (existsSync(join(dir,'MazarUrbanUI.html'))) {
   for (const [file,hash] of Object.entries(baseline)) {
     const current=read(file), next=file==='MazarUrbanUI.html' ? ui : source(file);
     if (current===next) continue;
-    if (file!=='MazarUrbanUI.html'||current!==spatial)
+    const installed147=file==='MazarUrbanUI.html'&&createHash('sha256').update(current).digest('hex')==='22e2d2312c0082f533903058a68983b13c7e991e48c013343acf3779346a2ad7';
+    if (!installed147&&(file!=='MazarUrbanUI.html'||current!==spatial))
       assert.equal(createHash('sha256').update(current).digest('hex'),hash,'Unexpected installed '+file);
     pending.set(file,next);
   }
@@ -79,6 +81,9 @@ for (const lang of ['fa','ps','en']) {
   const applyLoad='if(!modal.open&&!busy){data=d;';
   const guardedLoad="if(!modal.open&&!busy&&!document.querySelector('#muDesk[open],#muBrief[open]')){data=d;";
   if(!content.includes(guardedLoad)) replace(file,applyLoad,guardedLoad);
+  const renderer=pending.get(file)??content;
+  const upgraded=upgradeDashboard(renderer,file);
+  if(upgraded!==renderer)pending.set(file,upgraded);
 }
 const moduleTools=source('MazarModuleTools.html');
 const moduleBase=read('AsiModule.html');

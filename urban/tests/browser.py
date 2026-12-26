@@ -114,6 +114,15 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
         assert len(panel.inner_text().strip())>20
         check_layout(page,root)
         bar=page.locator('[data-mu-workspace="home"]')
+        assert root.get_attribute('data-city-home') is not None
+        assert page.locator('#view .alien-work,#view #geo,#view #liveBars,#view .grid.kpis,#view .mapQueue').count()==0
+        assert page.locator('#view .titlebar [data-mu-workspace]').count()==1
+        assert bar.locator('.mwCount').count()==0
+        assert root.locator('[data-pane]:visible').count()==1
+        root.locator('[data-tab="tools"]').click()
+        assert root.locator('[data-pane="tools"]').is_visible()
+        assert not root.locator('[data-pane="today"]').is_visible()
+        root.locator('[data-tab="today"]').click()
         bar.locator('[data-brief]').click()
         report=page.locator(f'#muBrief[open][data-brief-role="{role}"]')
         report.wait_for()
@@ -127,6 +136,10 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             assert not page.locator('#muBriefPaper').count()
         report.locator('[data-brief-close]').click()
         if role!='mayor':
+            root.locator('.muStat[data-filter="late"]').click()
+            late=page.locator('#muDesk[open]')
+            assert late.locator('[data-pick]').count()==live['urban']['totals']['overdue']
+            late.locator('[data-close]').click()
             bar.locator('[data-desk="open"]').click()
             desk=page.locator('#muDesk[open]')
             assert desk.locator('[data-pick]').count()==4
@@ -152,6 +165,8 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             assert spatial.locator('path[stroke-dasharray]').count()==2
             assert spatial.locator('[data-zone]').count()==12
             assert spatial.locator('[data-district]').count()==(12 if role=='manager' else 0)
+            assert not spatial.locator('.muFocus').is_visible()
+            spatial.locator('[data-ranks] > summary').click()
             spatial.locator('select').select_option('open')
             spatial.locator('[data-zone="1"]').click()
             assert spatial.locator('[data-zone="1"]').get_attribute('aria-pressed')=='true'
@@ -172,11 +187,17 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             zones=root.locator('button[data-district]')
             assert zones.count()==12
             assert len(set(zones.evaluate_all('els=>els.map(e=>e.dataset.district)')))==12
-            assert root.locator('[data-day]').count()==7
+            assert root.locator('[data-day]').count()==(7 if live['urban']['forecast']['next7'] else 0)
             zones.first.click()
             page.locator('#modal[open]').wait_for()
             assert 'دوسیه 01' in page.locator('#modal').inner_text()
             page.keyboard.press('Escape')
+            root.locator('[data-tab="districts"]').click()
+            assert root.locator('[data-zone-file]:visible').count()==12
+            root.locator('[data-tab="signals"]').click()
+            assert root.locator('[data-intel]').is_visible()
+            root.locator('[data-tab="today"]').click()
+            assert root.locator('.muCanvas').is_visible()
             page.evaluate("go('documents')")
             assert page.locator('[data-mu-workspace="documents"]').count()==1
             register=page.locator('#asiAuthorityRegister')

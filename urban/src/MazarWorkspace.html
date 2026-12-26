@@ -16,6 +16,10 @@
   [data-mu-workspace] .mwNext b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   [data-mu-workspace] small,#muDesk small{display:block;color:var(--muted);line-height:1.65;font-size:13px}
   [data-mu-workspace] .mwNext button{color:var(--teal);font-weight:650}
+  [data-mu-workspace].mwCompact{margin:0;border:0;background:none;box-shadow:none;border-radius:0;overflow:visible;max-width:100%}
+  .mwCompact .mwBar{gap:6px;justify-content:flex-start;padding:0}
+  .mwCompact .mwTools{display:contents}
+  .mwCompact button{font-size:14px;min-height:36px;padding:5px 11px;font-weight:600}
   #muDesk{position:fixed;inset:0;margin:auto;padding:0;width:min(1100px,95vw);max-width:95vw;max-height:90dvh;border:1px solid var(--line);background:var(--paper);border-radius:18px;box-shadow:0 20px 80px #062e4833;overflow:auto;overscroll-behavior:contain}
   #muDesk::backdrop{background:#091e34a6}
   #muDesk .mwTop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px}
@@ -44,6 +48,9 @@
   @media(max-width:760px){
     [data-mu-workspace] .mwBar{padding:8px}
     [data-mu-workspace] button{font-size:14px;padding:7px 9px}
+    [data-mu-workspace].mwCompact{flex-basis:100%;width:100%}
+    .mwCompact .mwBar{padding:0}
+    .mwCompact button{flex:1 1 auto;text-align:center;min-height:42px}
     [data-mu-workspace] .mwNext{padding:8px}
     #muDesk{max-height:96dvh}
     #muDesk .mwBody{grid-template-columns:1fr}
@@ -76,6 +83,9 @@ window.MazarWorkspace=(()=>{
     const {data,T,entryNames,L}=api;
     if(!data||data.account?.role==='leadership')return [];
     const account=data.account;
+    const manager=api.manager&&account.role==='admin';
+    const operations=manager?['approve','reject','finish','assign']:
+      account.role==='expert'?['start','submit','review','return','follow']:[];
     const names=new Map([...list(data.offices),...list(data.operational)].map(u=>[u.id,api.liveName(u)||u.fa||u.id]));
     const flags=new Set(list(data.executive?.projects).filter(p=>list(p.risks).length).map(p=>p.id));
     const end=data.urban?.forecast?.byDay?.at(-1)?.date;
@@ -83,10 +93,10 @@ window.MazarWorkspace=(()=>{
     for(const [index,r] of list(data.records).entries()){
       if(!r.id||!r.k||seen.has(ref(r))||['deleted','draft'].includes(r.state)||
          /demo|(?:^|[-_])(?:sample|preview|smoke|test)(?:[-_]|$)/i.test(r.id))continue;
-      const allowed=list(r.allowed);
+      const allowed=operations.filter(op=>list(r.allowed).includes(op));
       const sameUnit=account.unit&&account.unit===r.unit;
       const mine=r.owner===account.id||r.reviewer===account.id;
-      if(!api.manager&&!sameUnit&&!(account.role==='expert'&&(mine||allowed.length||r.k==='complaints')))continue;
+      if(!manager&&!sameUnit&&!(account.role==='expert'&&(mine||allowed.length||r.k==='complaints')))continue;
       seen.add(ref(r));
       const safe=confidential(r);
       const title=safe?T('پیگیری شکایت شهروندی','د شکایت تعقیب','Citizen complaint follow-up'):text(r.title||r.id);
@@ -100,12 +110,13 @@ window.MazarWorkspace=(()=>{
       const today=!closed&&r.sla==='today';
       const soon=!closed&&r.sla==='scheduled'&&r.due>data.today&&r.due<=end;
       const filters={all:true,open:!closed,action:!closed&&!!allowed.length,mine:!closed&&mine,
+        approval:!closed&&allowed.includes('approve'),
         late,today,soon,critical,risk,unassigned,closed,missing:!closed&&r.sla==='undated',
         noProof:!closed&&!safe&&!list(r.evidence).length,linked:!!list(r.related).length};
       const serial=safe?'':text(r.serial||r.id);
       const haystack=normalize([title,serial,r.id,kind,unit,r.unit,r.due,L[r.phase],L[r.sla],...zones].join(' '));
       const rank=closed?6:critical?0:late?1:today||risk?2:allowed.length?3:soon?4:5;
-      items.push({index,r,title,serial,kind,unit,zones,safe,filters,haystack,rank});
+      items.push({index,r,title,serial,kind,unit,zones,safe,filters,haystack,rank,op:allowed[0]});
     }
     return items.sort((a,b)=>a.rank-b.rank||text(a.r.due||'~').localeCompare(text(b.r.due||'~'))||a.index-b.index);
   }
@@ -118,6 +129,7 @@ window.MazarWorkspace=(()=>{
     view.querySelector('[data-mu-workspace]')?.remove();
     if(!data?.account||!view.querySelector('.titlebar'))return;
     const mayor=data.account.role==='leadership';
+    const compact=page==='home'&&!!data.urban;
     const items=records(api);
     const group=groups.find(g=>g.id===page);
     const broad=group?list(group.kinds):({
@@ -136,6 +148,7 @@ window.MazarWorkspace=(()=>{
       noProof:T('بدون ضمیمه','بې ضمیمې','No attachments'),linked:T('دارای ارتباط','اړوند ثبتونه','Linked'),
       closed:T('بسته','تړلي','Closed')
     };
+    if(api.manager&&data.account.role==='admin')labels.approval=T('در انتظار تأیید','تایید ته منتظر','Awaiting approval');
     const deskTitle=T('میز پیگیری','د تعقیب مېز','Follow-up desk');
     const brief=T('گزارش چاپی','چاپي راپور','Print briefing');
     const search=T('جستجو','لټون','Search');
@@ -147,18 +160,19 @@ window.MazarWorkspace=(()=>{
     const showBrief=()=>window.MazarBrief.open(api);
     const tools=document.createElement('section');
     tools.dataset.muWorkspace=page;
+    if(compact)tools.classList.add('mwCompact');
     tools.setAttribute('aria-label',deskTitle);
     const quick=['late',page==='daily'?'mine':'action',kinds.includes('projects')?'risk':'today'];
-    const counts=quick.map(key=>({key,count:local.filter(x=>x.filters[key]).length})).filter(x=>x.count);
+    const counts=compact?[]:quick.map(key=>({key,count:local.filter(x=>x.filters[key]).length})).filter(x=>x.count);
     const preview=local.find(x=>x.filters.open&&(x.filters.action||x.filters.late||x.filters.risk));
-    const contextual=kinds.length||['daily','districts','map','units','people','tree','performance','kpi','reports','eval','admin'].includes(page);
+    const contextual=!compact&&(kinds.length||['daily','districts','map','units','people','tree','performance','kpi','reports','eval','admin'].includes(page));
     tools.innerHTML=`<div class="mwBar">
       <div class="mwTools">${mayor?'':`<button type="button" class="mwMain" data-desk="open">${deskTitle}</button>
       ${counts.map(({key,count})=>`<button type="button" data-desk="${key}" class="${key==='late'?'mwLate':''}">${labels[key]}<bdi class="mwCount">${num(count)}</bdi></button>`).join('')}`}
-      ${mayor?`<button type="button" class="mwMain" data-reports>${T('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports')} · ${num(data.urban?.approved?.total??list(data.approved).length)}</button>`:''}</div>
+      ${mayor?`<button type="button" class="mwMain" data-reports>${T('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports')}${compact?'':' · '+num(data.urban?.approved?.total??list(data.approved).length)}</button>`:''}</div>
       <div class="mwTools">${!mayor&&api.canDaily(1)&&['home','daily','forms','eval'].includes(page)?`<button type="button" data-entry>${T('ثبت با شماره یا QR','د شمېرې یا QR له لارې ثبت','Enter by serial or QR')}</button>`:''}
       ${data.urban?`<button type="button" data-brief>${brief}</button>`:''}</div></div>
-      ${contextual&&preview?`<div class="mwNext"><div><small>${esc(L[preview.r.allowed?.[0]]||next)} · ${esc(preview.unit)} · ${esc(L[preview.r.sla]||'')} <bdi>${esc(preview.r.due)}</bdi></small><b dir="auto">${esc(preview.title)}</b></div>
+      ${contextual&&preview?`<div class="mwNext"><div><small>${esc(L[preview.op]||next)} · ${esc(preview.unit)} · ${esc(L[preview.r.sla]||'')} <bdi>${esc(preview.r.due)}</bdi></small><b dir="auto">${esc(preview.title)}</b></div>
       <button type="button" data-next>${openCase}</button></div>`:''}`;
     view.querySelector('.titlebar').after(tools);
     tools.onclick=e=>{
@@ -171,6 +185,9 @@ window.MazarWorkspace=(()=>{
       if(b.dataset.desk)openDesk(b.dataset.desk,false);
     };
     if(mayor)return;
+    if(compact)tools.addEventListener('mu:filter',e=>{
+      if(typeof e.detail==='string'&&Object.prototype.hasOwnProperty.call(labels,e.detail))openDesk(e.detail,true);
+    });
     function openDesk(filter,global){
       if(!tools.isConnected||api.modal.open||document.querySelector('dialog[open]')||ASI.inModule())return;
       const modal=document.createElement('dialog');
@@ -221,7 +238,7 @@ window.MazarWorkspace=(()=>{
         for(const b of rows.querySelectorAll('[data-pick]')) b.setAttribute('aria-current',String(+b.dataset.pick===x.index));
         const r=x.r;
         const related=[...new Set(list(r.related))].map(key=>byRef.get(key)).filter(o=>o&&o!==x);
-        const op=list(r.allowed)[0];
+        const op=x.op;
         const statuses=[x.filters.critical&&labels.critical,x.filters.risk&&labels.risk,x.filters.unassigned&&labels.unassigned,x.filters.missing&&labels.missing].filter(Boolean);
         detail.innerHTML=`<small>${esc(x.kind)} · <bdi>${esc(x.serial)}</bdi></small>
           <h3 dir="auto">${esc(x.title)}</h3>
