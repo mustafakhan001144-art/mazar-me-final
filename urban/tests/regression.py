@@ -72,6 +72,12 @@ with sync_playwright() as playwright:
             frame=page.frame_locator('#workspace iframe')
             frame.locator('#app').get_by_text('P1 · QA',exact=True).first.wait_for()
             assert frame.locator('#app').inner_text().count('AFN')>=2
+            finder=frame.locator('#muModuleTools [data-mu-find]')
+            finder.fill('AFN')
+            frame.locator('#muModuleTools [data-mu-next]').wait_for()
+            frame.locator('#muModuleTools [data-mu-next]').click()
+            assert frame.locator('[data-mu-hit]').count()==1
+            finder.fill('')
             assert frame.locator('body').evaluate('b=>b.scrollWidth<=b.clientWidth+3')
             if width==1440:
                 page.locator('.moduleTitle button').click()
@@ -97,6 +103,7 @@ with sync_playwright() as playwright:
                 page.evaluate('(m)=>ASI.open(m)',module)
                 page.wait_for_selector('iframe[data-module="'+module+'"]')
                 frame.locator('body').wait_for(state='attached')
+                frame.locator('#muModuleTools').wait_for(state='attached')
                 page.wait_for_timeout(180)
                 assert len(frame.locator('body').inner_text().strip())>0
                 page.locator('.moduleTitle button').click()

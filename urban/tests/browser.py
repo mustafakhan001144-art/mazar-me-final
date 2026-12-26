@@ -113,6 +113,35 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
         assert 'PRIVATE-MAYOR' not in page.locator('body').inner_text()
         assert len(panel.inner_text().strip())>20
         check_layout(page,root)
+        bar=page.locator('[data-mu-workspace="home"]')
+        bar.locator('[data-brief]').click()
+        report=page.locator(f'#muBrief[open][data-brief-role="{role}"]')
+        report.wait_for()
+        assert 'PRIVATE-MAYOR' not in report.inner_text()
+        if role=='mayor':
+            assert report.locator('table[data-brief-table="comparison"]').count()==1
+            assert not bar.locator('[data-desk]').count()
+        if width==1440:
+            pdf=page.pdf(format='A4',print_background=True)
+            assert pdf.startswith(b'%PDF-') and len(pdf)>5000
+            assert not page.locator('#muBriefPaper').count()
+        report.locator('[data-brief-close]').click()
+        if role!='mayor':
+            bar.locator('[data-desk="open"]').click()
+            desk=page.locator('#muDesk[open]')
+            assert desk.locator('[data-pick]').count()==4
+            desk.locator('select[data-zone]').select_option('N02')
+            assert desk.locator('[data-pick]').count()==1
+            desk.locator('[data-clear]').click()
+            desk.locator('[data-query]').fill('T۰')
+            assert desk.locator('[data-pick]').count()==1
+            assert desk.evaluate('d=>d.scrollWidth<=d.clientWidth+2')
+            page.keyboard.press('Escape')
+            page.keyboard.press('Control+k')
+            desk.wait_for()
+            desk.locator('[data-query]').fill('T3')
+            assert desk.locator('[data-pick]').count()==1
+            desk.locator('[data-close]').click()
         if role=='staff':
             assert root.locator('.muCanvas').count()==0
             root.locator('[data-staff-map] summary').click()
@@ -149,6 +178,7 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             assert 'دوسیه 01' in page.locator('#modal').inner_text()
             page.keyboard.press('Escape')
             page.evaluate("go('documents')")
+            assert page.locator('[data-mu-workspace="documents"]').count()==1
             register=page.locator('#asiAuthorityRegister')
             register.locator('tr[data-authority-id]').first.wait_for()
             assert register.locator('tr[data-authority-id]').count()==45
