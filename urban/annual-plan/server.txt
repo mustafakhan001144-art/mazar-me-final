@@ -1,0 +1,88 @@
+// MZ_APPROVED_PLAN_RPC_V1: read only; actual municipal data stays in configured private workbook.
+const MZ_APPROVED_PLAN_COLUMNS_=["Record_ID", "Record_Type", "Plan_Year", "Source_Archive", "Source_Archive_SHA256", "Source_Page", "Source_Page_SHA256", "Source_Row_Label", "Row_Number_Status", "Program_Goal_Readout", "Annual_Target_Readout", "Proposed_Area", "Evidence_Required", "Proposed_Plan_Owner", "Quarter_Target_Note", "Actual_Reported", "Actual_Verified", "Achievement_Percent", "Proposed_Project_Serials", "Candidate_Project_Record_IDs_JSON", "Mapping_Status", "Review_Status", "Review_Note", "Ordinary_Budget_AFN", "Development_Budget_AFN", "Total_Budget_AFN", "Source_Reference", "Source_Reading_Date"];
+function mzApprovedPlanRpc_(req){
+ if(Object.keys(req).join(',')!=='op'||req.op!=='urbanApprovedPlan')return {ok:false,code:'INVALID'};
+ try{
+  const c=unContext_();
+  if(!c.admin||!unAdmin_(c.user)||!mzRadarAdmin_(c))return {ok:false,code:'ACCESS'};
+  const s=c.book.getSheetByName('MZ_Approved_Plan_1405');
+  if(!s)return {ok:false,code:'PLAN_NOT_IMPORTED'};
+  const count=s.getLastRow(), width=MZ_APPROVED_PLAN_COLUMNS_.length;
+  if(count<2||count>1000||s.getLastColumn()!==width)return {ok:false,code:'SCHEMA'};
+  const rows=s.getRange(1,1,count,width).getDisplayValues();
+  if(rows.shift().join('|')!==MZ_APPROVED_PLAN_COLUMNS_.join('|'))return {ok:false,code:'SCHEMA'};
+  const liveRows=kind=>(c.db[kind]||[]).filter(r=>r&&r.id&&!['deleted','archived'].includes(r.state));
+  const readTable=(name,key,fields=[])=>{
+   try{
+    const sh=c.book.getSheetByName(name);if(!sh)return null;
+    const h=sh.getLastRow(),w=sh.getLastColumn();if(h<1||h>2000||w<1||w>60)return null;
+    const rows=sh.getRange(1,1,h,w).getDisplayValues(),cols=rows.shift();
+    if([key,...fields].some(k=>cols.indexOf(k)<0||cols.indexOf(k)!==cols.lastIndexOf(k)))return null;
+    return rows.filter(r=>r[cols.indexOf(key)]).map(r=>Object.fromEntries([key,...fields].map(k=>[k,r[cols.indexOf(k)]||''])));
+   }catch(_){return null}
+  };
+  const inspections=liveRows('inspections'),findings=liveRows('findings');
+  const projects=new Map((c.db.projects||[]).filter(p=>p&&p.id&&!['deleted','archived'].includes(p.state)).map(p=>[p.id,p]));
+  const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
+  const number=v=>v==null||String(v).trim()===''?null:(Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100?Number(v):null);
+  const byId=new Set(), actions=[], activities=[];
+  let meta=null,planEnd=null;
+  for(const a of rows){
+   const r=Object.fromEntries(MZ_APPROVED_PLAN_COLUMNS_.map((k,i)=>[k,a[i]||'']));
+   if(!r.Record_ID||byId.has(r.Record_ID)||r.Plan_Year!=='1405')return {ok:false,code:'SCHEMA'};
+   byId.add(r.Record_ID);
+   if(r.Record_Type==='METADATA'){
+    if(meta)return {ok:false,code:'SCHEMA'};
+    planEnd=(r.Review_Note.match(/\b\d{4}-\d{2}-\d{2}\b/)||[])[0]||null;
+    meta={end:planEnd,ordinary:r.Ordinary_Budget_AFN,development:r.Development_Budget_AFN,total:r.Total_Budget_AFN,source:r.Source_Archive,quarter:r.Quarter_Target_Note,note:r.Review_Note,ref:r.Source_Reference};continue;
+   }
+   if(r.Record_Type!=='ACTIVITY')return {ok:false,code:'SCHEMA'};
+   let ids;try{ids=JSON.parse(r.Candidate_Project_Record_IDs_JSON)}catch(_){return {ok:false,code:'SCHEMA'}}
+   if(!Array.isArray(ids)||ids.length>12||ids.some(i=>typeof i!=='string'))return {ok:false,code:'SCHEMA'};
+   const linked=ids.map(id=>{
+    const p=projects.get(id);
+    if(!p)return {id,missing:true};
+    const reported=number(p.reported),verified=number(p.verified),due=validDate(p.extended)?p.extended:validDate(p.due)?p.due:null;
+    const visits=inspections.filter(i=>i.project===id),visitIds=new Set(visits.map(i=>i.id));
+    const linkedFindings=findings.filter(f=>visitIds.has(f.inspection));
+    return {id,title:p.name,state:p.state,reported,verified,due,date:validDate(p.date)?p.date:null,inspectionCount:visits.length,findingCount:linkedFindings.length,late:!!(due&&due<c.today&&(reported===null||reported<100)),afterPlan:!!(due&&planEnd&&due>planEnd)};
+   });
+   const item={id:r.Record_ID,row:r.Source_Row_Label,rowStatus:r.Row_Number_Status,goal:r.Program_Goal_Readout,target:r.Annual_Target_Readout,area:r.Proposed_Area,evidence:r.Evidence_Required,owner:r.Proposed_Plan_Owner,page:r.Source_Page,quarter:r.Quarter_Target_Note,review:r.Review_Status,note:r.Review_Note,mapping:r.Mapping_Status,linked,
+    actualReported:r.Actual_Reported||null,actualVerified:r.Actual_Verified||null,achievement:r.Achievement_Percent||null};
+   activities.push(item);
+   for(const p of linked){
+    if(p.missing)actions.push({priority:1,when:'today',id:item.id,project:p.id,action:'پیوند احتمالی پروژه موجود نیست؛ مرجع و کود را تطبیق کنید.'});
+    else if(p.late)actions.push({priority:1,when:'today',id:item.id,project:p.id,action:'مهلت ثبت‌شده گذشته؛ سند تمدید/تحویل و پیشرفت ساحوی را تثبیت کنید.'});
+    if(!p.missing&&p.date&&p.date>c.today&&p.reported>0)actions.push({priority:1,when:'today',id:item.id,project:p.id,action:'ناسازگاری تاریخ آغاز و پیشرفت گزارش‌شده؛ اسناد را بررسی کنید.'});
+    if(!p.missing&&p.reported===null)actions.push({priority:2,when:'upcoming',id:item.id,project:p.id,action:'پیشرفت گزارش‌شده ثبت نیست؛ راپور مستند و مؤرخ را دریافت کنید.'});
+    if(!p.missing&&p.afterPlan)actions.push({priority:2,when:'upcoming',id:item.id,project:p.id,action:'مهلت بعد از ختم عمومی پلان؛ حدود، انتقال و تمدید منظور را تثبیت کنید.'});
+    if(!p.missing&&p.reported===100&&p.verified!==100)actions.push({priority:2,when:'upcoming',id:item.id,project:p.id,action:'۱۰۰٪ گزارش‌شده؛ سند تحویل‌گیری و اجراآت تأییدشده را بررسی کنید.'});
+   }
+   if(item.rowStatus==='PROVISIONAL'||item.mapping==='CANDIDATE_TITLE_MISMATCH'||item.mapping==='CANDIDATE_MULTI_PHASE')actions.push({priority:1,when:'today',id:item.id,action:'شماره، عنوان یا حدود فعالیت و پیوند احتمالی را با اصل سند تطبیق کنید.'});
+   if(!linked.length)actions.push({priority:3,when:'upcoming',id:item.id,action:'اجراآت مستند این فعالیت را از مرجع پیشنهادی دریافت و هدف را با اصل سند تثبیت کنید.'});
+  }
+  if(!meta)return {ok:false,code:'SCHEMA'};
+  const allProjects=activities.flatMap(a=>a.linked.filter(p=>!p.missing));
+  const authority=readTable('Authority_Instructions','Instruction_ID',['Owner','Deadline','Task_Record_ID']);
+  const parents=readTable('Authority_Register','Authority_ID');
+  const annual=readTable('Dept_Annual_Plans','Dept_Plan_ID',['Actual_Achieved']);
+  const capa=readTable('Corrective_Actions_CAPA','CAPA_ID');
+  const plans=readTable('plans','id'), activityRegister=readTable('activities','id'), workPlan=readTable('ME_Action_Plan','Plan_ID');
+  const system={
+   authorityLetters:parents?.length??null,authorityInstructions:authority?.length??null,
+   authorityNoOwner:authority?.filter(x=>!x.Owner).length??null,authorityNoDeadline:authority?.filter(x=>!x.Deadline).length??null,authorityNoTask:authority?.filter(x=>!x.Task_Record_ID).length??null,
+   plans:plans?.length??null,activities:activityRegister?.length??null,workPlan:workPlan?.length??null,departmentPlans:annual?.length??null,departmentActualEvidence:annual?.filter(x=>x.Actual_Achieved!=='').length??null,
+   correctiveActions:capa?.length??null,inspections:inspections.length,findings:findings.length,tasks:liveRows('tasks').length,
+   candidateWithoutReported:allProjects.filter(p=>p.reported===null).length,candidateWithoutVerified:allProjects.filter(p=>p.verified===null).length,candidateWithoutVisits:allProjects.filter(p=>p.inspectionCount===0).length,
+  };
+  actions.push({priority:0,when:'today',role:'عضو مسلکی، اسناد و تحلیل؛ پیشنهاد برای تأیید آمر',action:'اصل واضح/اکسل مصوب، راپور تجمعی ربع سوم و اسناد اجراآت اداره‌ها را برای تطبیق هدف و تحقق واقعی دریافت کنید.'});
+  if(system.candidateWithoutReported||system.candidateWithoutVerified)actions.push({priority:0,when:'today',role:'عضو مسلکی، اسناد و ساحه؛ پیشنهاد',action:'برای '+system.candidateWithoutReported+' پیوند احتمالی پروژه بدون رقم گزارش و '+system.candidateWithoutVerified+' بدون رقم ثبت‌شده تأیید، رقم مؤرخ و شواهد را اخذ کنید.'});
+  if(system.authorityNoOwner||system.authorityNoDeadline)actions.push({priority:0,when:'today',role:'عضو مسلکی، مکاتیب؛ پیشنهاد',route:'documents',action:'فقرات مکاتیب دارای مسئول یا مهلت خالی را از روی اصل مرور کنید؛ نسخۀ معلوماتی را از تکلیف اجرایی تفکیک و فقط تکلیف مستند را برای تأیید آمر پیشنهاد کنید.'});
+  actions.push({priority:0,when:'upcoming',role:'هر دو عضو مسلکی؛ پیشنهاد',action:'راپورهای امضاشده ربع چهارم، مقدار واقعی، انحراف و دلیل آن را طبق اصل پلان و شواهد جمع‌آوری کنید.'});
+  actions.push({priority:0,when:'upcoming',role:'عضو مسلکی، بازدید ساحوی؛ پیشنهاد',route:'projects',action:'برای پروژه‌های دارای خطر/فقدان شاهد، بازدید ساحوی و پیگیری یافته‌ها و اقدامات اصلاحی با شواهد و تأیید آمر پیشنهاد کنید.'});
+  const ordered=actions.sort((a,b)=>a.priority-b.priority||String(a.id||'').localeCompare(String(b.id||'')));
+  const distinct=new Set(activities.flatMap(a=>a.linked.filter(p=>!p.missing).map(p=>p.id)));
+  const summary={activities:activities.length,quarterSchedulesRead:activities.filter(a=>a.quarter.includes('خوانش ستون‌های ربعوار')).length,actualEvidence:activities.filter(a=>a.actualVerified!==null).length,missingActual:activities.filter(a=>a.actualReported===null).length,candidateProjects:distinct.size,riskSuggestions:ordered.length};
+  return {ok:true,value:{date:c.today,meta,summary,system,activities,actions:ordered}};
+ }catch(_){return {ok:false,code:'SERVICE'}}
+}

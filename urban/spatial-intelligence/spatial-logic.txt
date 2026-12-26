@@ -1,0 +1,88 @@
+      // Cached public OSM vector snapshot. Public data and authorized municipal records are never conflated.
+      const publicPane=map.createPane('muPublic');publicPane.style.zIndex='410';
+      const municipalPane=map.createPane('muMunicipal');municipalPane.style.zIndex='440';
+      const publicRenderer=L.canvas({pane:'muPublic',padding:0.2}),municipalRenderer=L.canvas({pane:'muMunicipal',padding:0.2});
+      const groups={roads:L.layerGroup(),water:L.layerGroup(),records:L.layerGroup()};
+      const layerActive={base:full,roads:true,water:true,records:true,district:true};
+      const base=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',updateWhenIdle:true,keepBuffer:1});
+      const publicSource=PUBLIC_LINES;
+      let tileError=false,tileLoaded=false;
+      const stext=(tag,value,dir)=>{const el=document.createElement(tag);el.textContent=String(value??'');if(dir)el.dir=dir;return el};
+      const publicType={primary:T('سرک درجه اول','لومړۍ درجه سړک','Primary'),secondary:T('سرک درجه دوم','دویمه درجه سړک','Secondary'),tertiary:T('سرک درجه سوم','درېیمه درجه سړک','Tertiary'),trunk:T('سرک عمومی','عمومي سړک','Trunk'),motorway:T('شاهراه','لویه لار','Motorway'),canal:T('کانال','کانال','Canal'),drain:T('آبرو','اوبه لاره','Drain'),ditch:T('جوی','ویاله','Ditch'),river:T('دریا','سیند','River'),stream:T('جوی طبیعی','طبیعي ویاله','Stream')};
+      for(const f of publicSource.features){
+        const line=L.polyline(f.paths,{renderer:publicRenderer,pane:'muPublic',color:f.kind==='water'?'#0878bb':({trunk:'#c8751c',primary:'#ae711a',secondary:'#ad8a40',tertiary:'#92784f'}[f.type]||'#b59b70'),weight:f.kind==='water'?2.9:f.type==='trunk'||f.type==='primary'?3.5:2.1,opacity:0.85,smoothFactor:0.6});
+        const detail=document.createElement('div');detail.append(stext('b',f.name||publicType[f.type]||f.type,'auto'),document.createElement('br'),stext('small',T('هندسه عمومی OSM؛ سند سروی یا قرارداد نیست.','عامه نقشه؛ رسمي سند نه دی.','Public OSM geometry, not an official survey or contract.')));
+        const source=document.createElement('a');source.href='https://www.openstreetmap.org/way/'+f.id;source.target='_blank';source.rel='noopener noreferrer';source.textContent='OSM way '+f.id;detail.append(document.createElement('br'),source);
+        line.bindPopup(detail);groups[f.kind].addLayer(line);
+      }
+      const relevantTypes=new Set(['projects','inspections','findings','violations','tasks','complaints']);
+      const list=x=>Array.isArray(x)?x:[];
+      const confidential=r=>r.k==='complaints'||list(r.related).some(x=>String(x).startsWith('complaints|'));
+      const titleOf=r=>confidential(r)?T('پیگیری شکایت شهروندی','د شکایت تعقیب','Citizen complaint follow-up'):String(r.title||r.serial||r.id||'').slice(0,200);
+      const isClosed=r=>r.sla==='closed'||r.phase==='finished'||['verified','archived','cancelled','canceled','closed','done','completed','rejected'].includes(r.state);
+      const boundPoint=p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=publicSource.bbox[1]&&p[0]<=publicSource.bbox[3]&&p[1]>=publicSource.bbox[0]&&p[1]<=publicSource.bbox[2];
+      function usable(g){
+        if(!g||!['Point','LineString','Polygon'].includes(g.type))return false;
+        let c=g.coordinates;
+        return g.type==='Point'?boundPoint(c):g.type==='LineString'?Array.isArray(c)&&c.length>=2&&c.length<=2500&&c.every(boundPoint):Array.isArray(c)&&c.length>0&&c.every(r=>Array.isArray(r)&&r.length>=4&&r.length<=2500&&r.every(boundPoint)&&r[0][0]===r.at(-1)[0]&&r[0][1]===r.at(-1)[1]);
+      }
+      // Precise locations of complaints and linked records are not rendered; only redacted aggregate counts.
+      const geoRows=data.records.map((r,index)=>({r,index,geos:!confidential(r)?list(r.layers).filter(usable):[]})).filter(({r})=>relevantTypes.has(r.k)&&r.state!=='deleted'&&!/^(demo|sample|test|preview|smoke)([-_]|$)/i.test(r.id||''));
+      const kindColor={projects:'#8a4c18',inspections:'#0d8078',findings:'#b23437',violations:'#9532a7',tasks:'#344c98'};
+      for(const x of geoRows){for(const g of x.geos){
+        const color=kindColor[x.r.k]||'#405d62';
+        const feature=L.geoJSON({type:'Feature',geometry:g,properties:{}},{renderer:municipalRenderer,pane:'muMunicipal',style:{color,weight:4,fillOpacity:0.25},pointToLayer:(_,latlng)=>L.circleMarker(latlng,{renderer:municipalRenderer,pane:'muMunicipal',radius:7,color,weight:2,fillColor:'#fff',fillOpacity:1})});
+        const detail=document.createElement('div');detail.append(stext('b',titleOf(x.r),'auto'),document.createElement('br'),stext('small',x.r.serial||x.r.id,'ltr'));
+        const open=stext('button',T('بازکردن دوسیه','دوسیه پرانیستل','Open original case'));open.type='button';open.onclick=()=>api.open(x.index);detail.append(document.createElement('br'),open);feature.bindPopup(detail);groups.records.addLayer(feature);
+      }}
+      function geoSummary(){
+        const zoneId=selected?'N'+String(selected.n).padStart(2,'0'):null;
+        const rows=geoRows.filter(x=>!zoneId||list(x.r.districts).includes(zoneId));
+        const nonprivate=rows.filter(x=>!confidential(x.r));
+        const placed=nonprivate.filter(x=>x.geos.length);
+        const active=nonprivate.filter(x=>x.r.state!=='draft'&&!isClosed(x.r));
+        const missing=active.filter(x=>!x.geos.length);
+        const district=selected?publicSource.districts[String(selected.n)]:null;
+        const miles=v=>number(Math.round(v*10)/10)+' '+T('کیلومتر','کیلومتر','km');
+        const missingPreview=missing.sort((a,b)=>Number(b.r.sla==='late'||b.r.sla==='overdue')-Number(a.r.sla==='late'||a.r.sla==='overdue')).slice(0,4);
+        const overview=panel.querySelector('[data-geo-stats]');overview.replaceChildren();
+        const stats=[
+          [T('محور سرک‌های عمده OSM','اصلي سړکونه','Mapped major-road centreline'),miles(district?district.roads:publicSource.totals.roads.km)],
+          [T('آبراه‌های OSM','نقشه شوې اوبه لارې','Mapped waterway centreline'),miles(district?district.water:publicSource.totals.water.km)],
+          [T('ثبت‌های دارای موقعیت','ثبت شوي موقعیتونه','Records with usable geometry'),number(placed.length)+' / '+number(nonprivate.length)],
+          [T('موارد باز بدون موقعیت قابل نمایش','پرانيستي بې موقعیته موارد','Open cases lacking usable location'),number(missing.length)]
+        ];
+        const grid=document.createElement('div');grid.className='muGeoGrid';for(const [label,value] of stats){const item=document.createElement('div');item.append(stext('small',label),stext('strong',value));grid.append(item)}overview.append(grid);
+        const note=stext('small',selected?T('طول‌ها براساس تقاطع با حدود تقریبی ۲۰۲۲؛ نه رقم رسمی ناحیه.','اټکلي پولې، رسمي شمېرې نه دي.','Lengths intersect approximate 2022 boundaries, not certified district statistics.'):
+          T('ساحۀ ثابت بررسی عمومی، شامل حومه؛ تنها محورهای عمده و آبراه‌های نقشه‌شده. مجموع شبکۀ شهر نیست.','ټاکلې عامه ساحه؛ ټولې لارې نه دي.','Fixed public screening extent, including outskirts. Only mapped major roads and waterways, not a complete city network.'));
+        const sourceDate=publicSource.sourceAt.replace('T',' ').slice(0,16)+' UTC';
+        const source=document.createElement('small');source.append(stext('span',T('زمان منبع OSM: ','د OSM وخت: ','OSM source timestamp: ')+sourceDate+' · '+T('نسخۀ ذخیره‌شده؛ تغییرات فزیکی اثبات نشده.','خوندي نسخه؛ بدلون نه دی تایید.','Cached snapshot; physical changes not established.')));
+        const osm=stext('a',' © OpenStreetMap · ODbL');osm.href='https://www.openstreetmap.org/copyright';osm.target='_blank';osm.rel='noopener noreferrer';source.append(osm);
+        overview.append(note,source);
+        const extent=stext('small',T('حد ثابت بررسی: ','د څېړنې حدود: ','Screening bounding box: ')+publicSource.bbox.join(', ')+' · '+(publicSource.partialDistricts.length?T('ناحیه‌های با پوشش ناقص حدود: ','نیمګړې ناحیې: ','Approximate districts partly outside: ')+publicSource.partialDistricts.join(', '):T('تمام ۱۲ حدود تقریبی ۲۰۲۲ (شامل ۱۱ و ۱۲) در داخل این محدوده است؛ کامل بودن معلومات OSM اثبات نشده.','ټولې ۱۲ اټکلي ناحیې په دې چوکاټ کې دي؛ د OSM بشپړتیا نه ده تایید شوې.','All 12 approximate 2022 polygons, including 11 and 12, are inside the box. OSM completeness is not established.')));overview.append(extent);
+        if(full){
+          const detail=document.createElement('details');detail.className='muGeoDistrictTable';detail.open=true;detail.append(stext('summary',T('جدول تحلیل مکانی نواحی','د ناحیو مکاني جدول','District spatial screening table')));
+          const table=document.createElement('table');const cap=stext('caption',T('طول نقشه‌شده به کیلومتر؛ حدود تقریبی ۲۰۲۲','نقشه شوی اوږدوالی په کیلومتر؛ اټکلي پولې','Mapped kilometres within approximate 2022 boundaries'));table.append(cap);
+          const head=document.createElement('thead'),hr=document.createElement('tr');for(const label of [T('ناحیه','ناحیه','District'),T('محور سرک عمده','اصلي سړک','Major roads'),T('آبراه','اوبه لاره','Waterways'),T('حدود در محدوده','په چوکاټ کې','Extent in box')]){const th=stext('th',label);th.scope='col';hr.append(th)}head.append(hr);table.append(head);
+          const body=document.createElement('tbody');for(let n=1;n<=12;n++){const x=publicSource.districts[String(n)];const tr=document.createElement('tr');if(selected?.n===n)tr.setAttribute('aria-current','true');const label=stext('th',T('ناحیه ','ناحیه ','District ')+number(n));label.scope='row';tr.append(label,stext('td',number(x.roads)),stext('td',number(x.water)),stext('td',publicSource.partialDistricts.includes(n)?T('ناقص','نیمګړی','Partial'):T('داخل','دننه','Inside')));body.append(tr)}table.append(body);detail.append(table);overview.append(detail);
+        }
+        if(!selected)overview.append(stext('small',T('خارج از حدود تقریبی یا مبهم: ','له اټکلي پولو بهر یا مبهم: ','Outside/ambiguous district coverage: ')+miles(publicSource.districts['0'].roads)+' · '+miles(publicSource.districts['0'].water)));
+        const gaps=document.createElement('details');gaps.className='muGeoGaps';gaps.append(stext('summary',T('کیفیت معلومات و اقدام بعدی','کیفیت او راتلونکی ګام','Data quality and next actions')));
+        gaps.append(stext('small',T('هندسۀ ساختمان‌ها و خدمات عمومی: منبع هنگام دریافت مصروف بود؛ رقم/مساحت قابل تأیید نیست. تصاویر Sentinel تنها فهرست صحنه‌هاست؛ مقایسۀ زمانی هنوز انجام نشده.','د ودانیو او عامه اسانتیاوو هندسه نشته؛ فزیکي بدلون لا نه دی تایید.','Building and public-facility vectors unavailable (provider busy). Sentinel scene catalogue is not physical change detection.')));
+        if(rows.some(x=>confidential(x.r)))gaps.append(stext('small',T('شکایات: موقعیت دقیق محفوظ است، تنها آمار مجاز.','د شکایت دقیق ځای محفوظ دی.','Complaint-related precise locations are protected; only permitted counts.')));
+        if(missing.length){gaps.append(stext('p',T('اقدام: مختصات GPS یا مسیر واقعی را در بازدید ثبت و سپس به دوسیه مرتبط کنید؛ مکان از نام پروژه حدس نمی‌شود.','دقیق GPS په ساحه کې ثبت او دوسیې سره ونښلوئ.','Action: record GPS/actual geometry in the field and associate it with the original dossier. Locations are never inferred from names.')));for(const x of missingPreview){const b=stext('button',titleOf(x.r)+' · '+String(x.r.serial||x.r.id||''),'auto');b.type='button';b.onclick=()=>api.open(x.index);gaps.append(b);}}
+        overview.append(gaps);
+      }
+      function status(){panel.querySelector('[data-geo-status]').textContent=(layerActive.base?(tileError&&!tileLoaded?T('نقشه پس‌زمینه در دسترس نیست؛ خطوط ذخیره‌شده فعال‌اند.','شاليد نشته؛ خوندي کرښې فعالې دي.','Basemap unavailable; cached vectors remain visible.'):tileLoaded?T('نقشه پس‌زمینه فعال','شاليد فعال دی','Street basemap loaded'):T('دریافت نقشه پس‌زمینه…','شاليد ډکېږي…','Loading street basemap…')):T('نمای خطوط ذخیره‌شده؛ پس‌زمینه اختیاری','خوندي کرښې؛ شاليد اختیاري','Cached vectors; optional street basemap'));}
+      base.on('tileerror',()=>{tileError=true;status()});base.on('tileload',()=>{tileLoaded=true;status()});
+      if(full)base.addTo(map);
+      for(const g of Object.values(groups))g.addTo(map);
+      panel.querySelector('.muGeoLayers').addEventListener('click',e=>{
+        const b=e.target.closest('button[data-geo-layer]');if(!b)return;
+        const key=b.dataset.geoLayer;if(!Object.hasOwn(layerActive,key))return;
+        layerActive[key]=!layerActive[key];b.setAttribute('aria-pressed',String(layerActive[key]));
+        if(key==='district'){for(const area of areas){if(layerActive[key]){area.shape.addTo(map);area.marker.addTo(map)}else{map.removeLayer(area.shape);map.removeLayer(area.marker)}}render()}
+        else{const lyr=key==='base'?base:groups[key];if(layerActive[key]){if(key==='base'){tileLoaded=false;tileError=false}lyr.addTo(map)}else map.removeLayer(lyr);status()}
+      });
+      panel.querySelector('[data-geo-centre]').onclick=()=>map.fitBounds(L.latLngBounds([[36.65,67.07],[36.78,67.19]]),{padding:[14,14],animate:false});
+      status();geoSummary();

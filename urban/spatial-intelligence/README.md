@@ -1,0 +1,10 @@
+# Mazar spatial evidence overlay (V156 candidate)
+
+Apply only after V155, to the existing candidate using `node urban/spatial-intelligence/overlay.mjs "$CANDIDATE"`. No private record or database writes. The full map adds source-backed public vector data and explicitly labels the prior district polygons approximate. It preserves legacy satellite/GIS/drawing controls. Coordinates are used only when registered on an authorized record and valid in the screening extent; precise complaint-related locations are not plotted.
+
+## OSM source
+Data from [OSM](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, ODbL 1.0, via [Overpass public API](https://overpass.private.coffee/api/interpreter). Snapshot timestamp 2026-12-26 22:13:08 UTC. Public bounding box south/west/north/east 36.63,67.07,36.82,67.39. Query:
+```
+[out:json][timeout:25][maxsize:67108864];(way[highway~"^(primary|secondary|tertiary|trunk|motorway|primary_link|secondary_link|tertiary_link)$"](36.63,67.07,36.82,67.39);way[waterway~"^(canal|drain|ditch|stream|river)$"](36.63,67.07,36.82,67.39););out tags geom 2500;
+```
+Returned 445 ways without API remark or cap saturation, source timestamp above. Fixed bounding box contains all approximate MSF/REACH 2022 district polygons (including districts 11 and 12). It also includes outskirts. Each retrieved line is clipped to the bounding box; haversine length is calculated per segment before coordinate rounding. Segments are intersected against approximate district edges and allocated only when exactly one district contains the midpoint. Outside/ambiguous segments are kept in a separate total. This is a screening indicator, not complete roads or municipal survey. OSM completeness is not established, local roads are excluded from the vector query, buildings/facility vector pulls returned busy, and no Sentinel physical change has been measured. Normal interactive OSM tile usage is optional; no bulk/preload. Fixed vectors remain available if tiles fail. No recurring public-vector pull in this candidate; existing radar data/source health workflow remains separate.

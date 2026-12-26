@@ -1,0 +1,12 @@
+  function mountRoute(api,esc,number){
+    const view=document.getElementById('view'),native=view?.querySelector('.mapcard');
+    if(!view||!native||!api?.data?.urban||api.data.account?.role==='leadership'||view.querySelector('#muicSpatialRoute'))return;
+    const host=document.createElement('section');host.id='muicSpatialRoute';host.className='muSpatialRoute';
+    const old=native.closest('.grid.middle')||native;old.before(host);
+    mount(host,api,esc,number,true);
+    if(!host.querySelector('.muCanvas')){host.remove();return}
+    host.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.open!=null)api.open(+b.dataset.open);else if(b.dataset.district&&typeof api.district==='function')api.district(+b.dataset.district)});
+    // Existing map/dossier, drawing and satellite controls remain available unchanged.
+    const legacy=document.createElement('details');legacy.className='muSpatialLegacy';const s=document.createElement('summary');s.textContent=api.T('نقشۀ قبلی، تصویر ماهواره‌ای و ابزار GIS (حفظ شد)','پخوانۍ نقشه، سپوږمکۍ او GIS وسایل','Existing map, satellite and GIS tools (preserved)');
+    legacy.append(s);old.before(legacy);legacy.append(old);
+  }

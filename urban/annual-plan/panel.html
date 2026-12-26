@@ -1,0 +1,147 @@
+<style>
+[data-approved-plan] {border:1px solid var(--line);border-radius:12px;padding:12px;margin-block:12px;background:var(--paper)}
+[data-approved-plan] summary {font-weight:bold;cursor:pointer;color:var(--teal)}
+[data-approved-plan] > summary{font-size:1.15rem;min-height:44px;padding:8px 4px;line-height:1.6}
+[data-approved-plan] > summary small{font-weight:normal;display:inline-block;margin-inline-start:8px;font-size:.8rem;color:var(--ink)}
+[data-approved-plan] .plan-controls {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+[data-approved-plan] .plan-controls input,[data-approved-plan] .plan-controls select {padding:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px}
+[data-approved-plan] .plan-table {overflow:auto;max-height:520px;max-width:100%}
+[data-approved-plan] {min-width:0;max-width:100%;overflow-wrap:anywhere}
+[data-approved-plan] td button{max-width:100%;white-space:normal}
+[data-approved-plan] table {border-collapse:collapse;width:100%}
+[data-approved-plan] th,[data-approved-plan] td {text-align:start;border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
+[data-approved-plan] .plan-kpi {padding:8px;background:var(--paper);font-weight:bold}
+[data-approved-plan] .plan-card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:12px 0}
+[data-approved-plan] .plan-card{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:4px;min-width:0}
+[data-approved-plan] .plan-card strong{font-size:1.2rem;color:var(--teal)}
+[data-approved-plan] .plan-meter{height:8px;border-radius:8px;background:#d9e3e3;overflow:hidden}
+[data-approved-plan] .plan-meter span{display:block;height:100%;background:#16746f}
+[data-approved-plan] .plan-meter.plan-gap span{background:#a15b36}
+[data-approved-plan] .plan-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
+[data-approved-plan] .plan-actions details{border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
+[data-approved-plan] .plan-actions ol{padding-inline-start:24px}
+[data-approved-plan] .plan-actions li{border-block-end:1px solid var(--line);padding:8px 0}
+[data-approved-plan] .plan-actions li small{display:block}
+[data-approved-plan] .plan-help{font-size:.9em;color:inherit}
+
+</style>
+<script>
+window.MazarApprovedPlan=(()=>{
+ function mount(root,api){
+  if(root.querySelector('[data-approved-plan]'))return;
+  const target=root.querySelector('[data-pane="today"]')||root;
+  const details=document.createElement('details');details.dataset.approvedPlan='1';details.dir='rtl';
+  function el(tag,text,parent){const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(parent)parent.append(n);return n}
+  const head=el('summary','پلان مصوب ۱۴۰۵ • تحلیل و وظایف پیشنهادی',details);el('small','نمایش شاخص‌ها، مقایسه و برنامه کار | بازکردن',head);
+  const body=el('div',null,details);let data=null;
+  const refresh=el('button','دریافت / تازه‌سازی پلان',body);refresh.type='button';
+  const notice=el('p','برای دریافت پلان از دیتابیس خصوصی، این بخش را باز کنید.',body);
+  const output=el('div',null,body);
+  const missing='نیازمند تثبیت';
+  const pct=v=>v===null||v===''?missing:String(v)+'٪';
+  function render(){
+   output.replaceChildren();
+   const v=data;
+   el('p','منبع: '+v.meta.source+'؛ '+v.meta.ref,output);
+   el('p','بودجه مصوب: '+v.meta.total+' افغانی؛ عادی: '+v.meta.ordinary+'؛ انکشافی: '+v.meta.development+'؛ نه مصرف واقعی.',output);
+   el('p',v.meta.quarter+'؛ '+v.meta.note,output);
+   el('p','خوانش ابتدایی از تصاویر پلان مصوب؛ تمام ردیف‌ها و متن/تاریخ‌ها تا تطبیق نسخۀ واضح، نیازمند تثبیت‌اند. شماره‌های پایانی موقت‌اند.',output);
+   el('p',v.summary.activities+' فعالیت • '+v.summary.candidateProjects+' پروژه با پیوند احتمالی • '+v.summary.missingActual+' فعالیت بدون رقم اجراآت گزارش‌شده',output).className='plan-kpi';
+   el('p','مقایسه‌ها از ارقام ثبت‌شده کنونی بانک پروژه؛ پیوندهای احتمالی و درصدهای گزارش‌شده اثبات تحقق پلان نیستند.',output);
+   const sy=v.system||{};
+   const cards=el('div',null,output);cards.className='plan-card-grid';
+   function card(title,n,total,note,gap=false){
+    const c=el('div',null,cards);c.className='plan-card';el('small',title,c);el('strong',n==null?'دریافت نشد':String(n)+(total==null?'':' / '+total),c);
+    if(Number.isFinite(n)&&Number.isFinite(total)&&total>0){
+     const bar=el('div',null,c);bar.className='plan-meter'+(gap?' plan-gap':'');bar.setAttribute('role','meter');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(total));bar.setAttribute('aria-valuenow',String(n));bar.setAttribute('aria-label',title);
+     el('span',null,bar).style.width=Math.max(0,Math.min(100,n*100/total))+'%';
+    }el('small',note,c);
+   }
+   card('فعالیت‌های خوانده‌شده',v.summary.activities,null,'فهرست پلان، نه اجراآت');
+   card('برنامۀ ربعوار قابل خواندن',v.summary.quarterSchedulesRead,v.summary.activities,'پوشش خوانش؛ هدف ۲۵٪ در هر ربع');
+   card('فاقد رقم اجراآت گزارش‌شده',v.summary.missingActual,v.summary.activities,'پوشش شواهد، نه تحقق',true);
+   card('پیوند احتمالی پروژه',v.summary.candidateProjects,null,'تطبیق عنوان/حدود نیازمند تثبیت');
+   card('پروژه بدون گزارش',sy.candidateWithoutReported,v.summary.candidateProjects,'رقم ناموجود صفر نیست',true);
+   card('پروژه بدون رقم تأییدشده',sy.candidateWithoutVerified,v.summary.candidateProjects,'نیاز به شواهد فنی',true);
+   card('پروژه بدون بازدید پیوندشده',sy.candidateWithoutVisits,v.summary.candidateProjects,'فقدان ثبت، نه عدم بازدید',true);
+   el('p','نمودارها صرفاً پوشش خوانش و کمبود شواهد را نشان می‌دهند؛ تحقق کلی پلان تا تکمیل شواهد محاسبه نمی‌شود.',output).className='plan-help';
+   if(Number(v.summary.quarterSchedulesRead)>0){
+    el('h3','مسیر هدف ربعوار مصوب • خوانش ۲۵٪ در هر ربع',output);
+    const quarters=el('div',null,output);quarters.className='plan-card-grid plan-quarter-grid';
+    for(const [name,targetPct] of [['ربع اول',25],['ربع دوم',50],['ربع سوم',75],['ربع چهارم',100]]){
+     const q=el('div',null,quarters);q.className='plan-card';el('small',name,q);el('strong','هدف تجمعی '+targetPct+'٪',q);
+     const m=el('div',null,q);m.className='plan-meter';m.setAttribute('role','meter');m.setAttribute('aria-valuemin','0');m.setAttribute('aria-valuemax','100');m.setAttribute('aria-valuenow',String(targetPct));m.setAttribute('aria-label',name+' هدف، نه تحقق');
+     el('span',null,m).style.width=targetPct+'%';el('small','اجراآت واقعی: نیازمند تثبیت',q);
+    }
+    el('p','برای '+v.summary.quarterSchedulesRead+' ردیف خوانش شد؛ هدف ربعوار، درصد واقعی اجرا نیست.',output).className='plan-help';
+   }
+   if(/^\d{4}-\d{2}-\d{2}$/.test(v.meta.end||'')&&/^\d{4}-\d{2}-\d{2}$/.test(v.date||'')){
+    const days=Math.round((Date.parse(v.meta.end)-Date.parse(v.date))/86400000);
+    if(Number.isFinite(days))el('p',(days>=0?'روز باقی‌مانده تا ختم عمومی خوانده‌شده: '+days:'روز گذشته از ختم عمومی خوانده‌شده: '+(-days))+'؛ مهلت قرارداد یا تعقیب هر پرونده جداگانه تثبیت شود.',output).className='plan-help';
+   }
+
+
+   el('h3','مقایسه بانک‌های سیستم؛ بدون ادعای پیوند علّی',output);
+   const report=el('ul',null,output);
+   for(const [label,key] of [['پلان‌های ثبت‌شده','plans'],['فعالیت‌ها','activities'],['پلان کاری نظارت','workPlan'],['پلان سالانۀ ادارات','departmentPlans'],['اجراآت در پلان ادارات','departmentActualEvidence'],['دوسیه مکاتیب','authorityLetters'],['فقرات سفارشات','authorityInstructions'],['فقرات بدون مسئول ثبت‌شده','authorityNoOwner'],['فقرات بدون مهلت ثبت‌شده','authorityNoDeadline'],['فقرات بدون وظیفۀ پیوندشده','authorityNoTask'],['بازدیدها','inspections'],['یافته‌ها','findings'],['اقدامات اصلاحی','correctiveActions'],['وظایف ثبت‌شده','tasks'],['پروژه‌های احتمالی بدون بازدید پیوندشده','candidateWithoutVisits']])el('li',label+' : '+(sy[key]==null?'دریافت نشد':sy[key]),report);
+   el('p','تعداد ثبت بدون رقم یا پیوند، اثبات عدم اجرا یا مکلفیت نیست. فقرات مکاتیب باید از اصل دسته‌بندی شوند.',output);
+   const actions=el('div',null,output);actions.className='plan-actions';
+   for(const k of ['today','upcoming']){
+    const groupBox=el('details',null,actions);groupBox.open=k==='today';el('summary',(k==='today'?'امروز':'آینده')+' • '+v.actions.filter(x=>x.when===k).length+' پیشنهاد',groupBox);
+    const list=el('ol',null,groupBox);
+    const group=v.actions.filter(x=>x.when===k);
+    for(const a of group){
+     const item=v.activities.find(x=>x.id===a.id), li=el('li',null,list);el('strong',item?.goal||'کار عمومی پیشنهادی',li);el('p',a.action,li);el('small','مسئول پیشنهادی: '+(a.role||item?.owner||'مطابق تأیید آمر'),li);if(item?.evidence)el('small','چگونه / شواهد لازم: '+item.evidence,li);
+     if(a.project){const b=el('button',' دوسیه پروژه',li);b.type='button';b.onclick=()=>api.openRows({related:['projects|'+a.project]})}else if(a.route){const b=el('button','مشاهده دفتر مرتبط',li);b.type='button';b.onclick=()=>api.go(a.route)}
+    }
+   }
+   el('p','وظایف پیشنهادی‌اند؛ ثبت تکلیف یا مهلت رسمی نشده است.',output);
+   const controls=el('div',null,output);controls.className='plan-controls';
+   const search=el('input',null,controls);search.placeholder='جستجو در پلان';search.setAttribute('aria-label','جستجو در پلان');
+   const select=el('select',null,controls);select.setAttribute('aria-label','محور پلان');
+   el('option','همه محورها',select).value='';
+   for(const area of [...new Set(v.activities.map(x=>x.area))].sort())el('option',area,select).value=area;
+   const status=el('select',null,controls);status.setAttribute('aria-label','وضعیت بررسی');
+   el('option','همه وضعیت‌ها',status).value='';el('option','بدون اجراآت تأییدشده',status).value='missing';el('option','پیوند احتمالی پروژه',status).value='linked';el('option','شماره موقت',status).value='provisional';
+   const print=el('button','چاپ فهرست فلتر شده',controls);print.type='button';
+   const box=el('div',null,output);box.className='plan-table';
+   const table=el('table',null,box);const h=el('tr',null,el('thead',null,table));
+   for(const t of ['ردیف و منبع','فعالیت و هدف','مرجع و شاهد','پروژه مرتبط / گزارش و تأیید','اجراآت واقعی پلان','ملاحظه'])el('th',t,h);
+   const tb=el('tbody',null,table);
+   function filter(){
+    tb.replaceChildren();
+    for(const a of v.activities.filter(a=>(!select.value||a.area===select.value)&&(!status.value||(status.value==='missing'&&a.actualVerified===null)||(status.value==='linked'&&a.linked.length)||(status.value==='provisional'&&a.rowStatus==='PROVISIONAL'))&&[a.goal,a.target,a.area,a.owner,a.row,...a.linked.map(p=>p.title||'')].join(' ').includes(search.value.trim()))){
+     const tr=el('tr',null,tb);
+     el('td',a.row+' · '+a.page+(a.rowStatus==='PROVISIONAL'?' — شماره موقت':''),tr);
+     const goal=el('td',a.goal+' — '+a.target,tr);el('small',a.quarter||missing,goal);el('td',a.owner+' — '+a.evidence,tr);
+     const cell=el('td',a.linked.length?'پیوند احتمالی؛ نیازمند تطبیق':missing,tr);
+     for(const p of a.linked){
+      if(p.missing){el('p','دوسیه یافت نشد',cell);continue}
+      const b=el('button',p.title,cell);b.type='button';b.onclick=()=>api.openRows({related:['projects|'+p.id]});
+      el('small',' گزارش: '+pct(p.reported)+' / رقم ثبت تأیید: '+pct(p.verified)+' / مهلت: '+(p.due||missing)+' / بازدیدهای پیوندشده: '+(p.inspectionCount??missing)+' / یافته‌ها: '+(p.findingCount??missing),cell);
+     }
+     el('td','گزارش فعالیت: '+(a.actualReported||missing)+' / تأیید: '+(a.actualVerified||missing),tr);
+     el('td',(a.review==='NEEDS_SOURCE_VALIDATION'?'خوانش ابتدایی؛ نیازمند تثبیت. ':'')+(a.note||missing),tr);
+    }
+   }
+   search.oninput=filter;select.onchange=filter;status.onchange=filter;filter();
+   print.onclick=()=>{
+    const frame=document.createElement('iframe');frame.title='چاپ پلان';frame.style.cssText='position:fixed;left:-10000px;top:0;width:10px;height:10px;border:0';document.body.append(frame);
+    try{const doc=frame.contentDocument;doc.documentElement.dir='rtl';const style=doc.createElement('style');style.textContent='@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;font-size:10pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:5px;text-align:right;vertical-align:top}tr{break-inside:avoid}thead{display:table-header-group}';doc.head.append(style);
+      const heading=doc.createElement('h2');heading.textContent='پلان مصوب سال ۱۴۰۵ • فهرست فلتر شده';doc.body.append(heading);const caveat=doc.createElement('p');caveat.textContent='خوانش ابتدایی اصل پلان؛ درصدهای پروژه و پیوندهای احتمالی اثبات تحقق پلان نیست. تاریخ بررسی: '+v.date;doc.body.append(caveat);
+      const clone=doc.importNode(table,true);for(const b of clone.querySelectorAll('button')){const t=doc.createTextNode(b.textContent);b.replaceWith(t)}doc.body.append(clone);frame.contentWindow.addEventListener('afterprint',()=>frame.remove(),{once:true});frame.contentWindow.focus();frame.contentWindow.print();
+    }catch(_){frame.remove();notice.textContent='چاپ در این مرورگر ممکن نشد.'}
+   };
+  }
+  async function load(){
+   refresh.disabled=true;notice.textContent='در حال دریافت…';
+   try{const r=await api.rpc({op:'urbanApprovedPlan'});if(!r?.meta||!Array.isArray(r.activities))throw Error('PLAN');data=r;render();notice.textContent='آخرین بررسی: '+r.date}
+   catch(e){notice.textContent='پلان در دسترس نیست یا ثبت نشده؛ با مدیر سیستم بررسی شود.'}
+   finally{refresh.disabled=false}
+  }
+  refresh.onclick=load;details.ontoggle=()=>{if(details.open&&!data&&!refresh.disabled)load()};target.prepend(details);
+ }
+ function open(root){const panel=root?.querySelector('[data-approved-plan]');if(!panel)return false;panel.open=true;panel.scrollIntoView({block:'start'});return true}
+ return {mount,open};
+})();
+</script>
