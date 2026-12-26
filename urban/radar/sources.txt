@@ -1,0 +1,77 @@
+// MZ_RADAR_EXPANDED_V4. Fixed external queries; never attach private municipal
+// records, identities, or user input. Catalogue metadata is not a field inspection.
+function mzRadarExtraSources_(news,direct,city) {
+  const idx=(name,query,kind,domains)=>({...news(name,query,kind,domains),coverage:'indexed'});
+  const src=(name,url,kind,format)=>({...direct(name,url,kind,format),coverage:'direct'});
+  const utc=new Date(),start=new Date(utc.getTime()-14*86400000).toISOString();
+  // Broad approximate city screening box; not a legal municipal boundary.
+  const bbox='66.95,36.60,67.25,36.81', osmBox='36.60,66.95,36.81,67.25';
+  const stac=type=>'https://stac.dataspace.copernicus.eu/v1/search?collections='+type+'&bbox='+bbox+'&datetime='+encodeURIComponent(start+'/'+utc.toISOString())+'&limit=20';
+  const osm='[out:json][timeout:8];(way["highway"](newer:"'+start+'")('+osmBox+');way["building"](newer:"'+start+'")('+osmBox+');relation["building"](newer:"'+start+'")('+osmBox+'););out count;';
+  const local='("Mazar-i-Sharif" OR "Mazar-e-Sharif" OR "مزارشریف" OR "مزار شریف" OR Balkh OR بلخ)';
+  const infra='(تدارکات OR داوطلبی OR قرارداد OR tender OR procurement OR contract OR project OR پروژه OR اجاره)';
+  const feeds=[
+    src('شاروالی · داوطلبی مستقیم','https://mazar-m.gov.af/tenders','government','municipality'),
+    src('شاروالی · اعلانات مستقیم','https://mazar-m.gov.af/announcements','government','municipality'),
+    idx('تدارکات و اجاره شاروالی','site:mazar-m.gov.af '+infra,'government',['mazar-m.gov.af']),
+    idx('پروژه‌ها و افتتاح شاروالی','site:mazar-m.gov.af (پروژه OR افتتاح OR project OR inauguration OR construction OR inspection)','government',['mazar-m.gov.af']),
+    idx('اطلاعیه خدمات شاروالی','site:mazar-m.gov.af (اطلاعیه OR تنظیف OR ترافیک OR عواید OR closure OR maintenance OR sanitation)','government',['mazar-m.gov.af']),
+    idx('NPA / AGEOPS',local+' '+infra+' (site:npa.gov.af OR site:ageops.af OR site:ageops.net)','organization',['npa.gov.af','ageops.af','ageops.net']),
+    idx('AOP',local+' '+infra+' site:aop.gov.af','government',['aop.gov.af']),
+    idx('ACBAR · notices',local+' '+infra+' site:acbar.org','organization',['acbar.org']),
+    src('ACBAR · tender directory','https://www.acbar.org/en/site-rfq','organization','acbar'),
+    idx('Bakhtar / باختر',local+' site:bakhtarnews.af','press',['bakhtarnews.af']),
+    idx('RTA Balkh',local+' site:rta.af','press',['rta.af']),
+    idx('Al-Emarah · civil announcements',local+' (municipal OR road OR development OR سرک OR شاروالی OR پروژه) site:alemarahenglish.af','press',['alemarahenglish.af']),
+    idx('AVA Press',local+' site:avapress.com','press',['avapress.com']),
+    idx('DABS / برشنا',local+' (site:dabs.af OR site:bereshna.com)','organization',['dabs.af','bereshna.com']),
+    idx('آب و خدمات عامه',local+' (water OR electricity OR maintenance OR road closure OR آب OR برق OR تنظیف OR آبرسانی)','press',[]),
+    ...[['Facebook','facebook.com'],['X','x.com'],['Telegram','t.me']].map(([label,domain])=>({...idx(label+' · public index',local+' (municipality OR شاروالی OR ښاروالۍ OR "Balkh Press" OR "مقام ولایت بلخ") site:'+domain,'press',[domain]),format:'indexed-social'})),
+    {...src('Sentinel-1 · catalogue',stac('sentinel-1-grd'),'geo','stac'),coverage:'api'},
+    {...src('Sentinel-2 · catalogue',stac('sentinel-2-l2a'),'geo','stac'),coverage:'api'},
+    {...src('OpenStreetMap · recent edits','https://overpass-api.de/api/interpreter?data='+encodeURIComponent(osm),'geo','osm'),coverage:'api'}
+  ];
+  try{
+    const key=PropertiesService.getScriptProperties().getProperty('MZ_FIRMS_MAP_KEY');
+    if(/^[A-Za-z0-9]{16,80}$/.test(key||''))feeds.push({...src('NASA FIRMS','https://firms.modaps.eosdis.nasa.gov/api/area/csv/'+key+'/VIIRS_SNPP_NRT/'+bbox+'/3','geo','firms'),coverage:'api'});
+  }catch(_){}
+  return feeds;
+}
+function mzRadarMetadata_(feed,body){
+  if(typeof body!=='string'||body.length>700000)throw Error('SIZE');
+  if(feed.format==='stac'){
+    const p=JSON.parse(body);
+    if(p.type!=='FeatureCollection'||!Array.isArray(p.features))throw Error('FORMAT');
+    const dates=p.features.map(x=>x.properties?.datetime||x.properties?.start_datetime).filter(t=>Number.isFinite(Date.parse(t))).sort().reverse();
+    if(p.features.length&&!dates.length)throw Error('FORMAT');
+    const clouds=p.features.map(x=>x.properties?.['eo:cloud_cover']).filter(n=>typeof n==='number'&&n>=0&&n<=100);
+    return {count:p.features.length,detail:(dates[0]?'latest '+dates[0].slice(0,10):'no scenes in result')+(clouds.length?' · min cloud '+Math.round(Math.min(...clouds))+'%':'')+(p.features.length===20?' · capped':'')};
+  }
+  if(feed.format==='osm'){
+    const p=JSON.parse(body);
+    const raw=p.elements?.find(e=>e.type==='count')?.tags?.total;
+    if(typeof raw!=='string'||!/^\d+$/.test(raw)||p.remark||!Number.isSafeInteger(Number(raw)))throw Error('FORMAT');
+    return {count:Number(raw),detail:'edited map objects / 14d'};
+  }
+  if(feed.format==='firms'){
+    const lines=body.trim().split(/\r?\n/);
+    if(!/^latitude,longitude,/.test(lines[0])||!lines[0].includes('acq_date'))throw Error('FORMAT');
+    return {count:lines.slice(1).filter(t=>/^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?,/.test(t)).length,detail:'thermal detections / 3d; not verified fires'};
+  }
+  if(feed.format==='acbar'){
+    const all=[...body.matchAll(/<a\b[^>]*href\s*=\s*["'](?:https:\/\/(?:www\.)?acbar\.org)?\/(?:en|da|pa)\/site-rfq\/(\d+)["'][^>]*>([\s\S]{1,1200}?)<\/a>/gi)];
+    if(!all.length)throw Error('FORMAT');
+    const regional=all.filter(a=>/(?:\bbalkh\b|\bmazar\b|بلخ|مزار)/i.test(mzRadarClean_(a[2])));
+    return {count:new Set(regional.map(a=>a[1])).size,detail:'Balkh/Mazar titles on directory page; check dates at source'};
+  }
+  throw Error('FORMAT');
+}
+function mzRadarOperational_(text,social){
+ if(social)return null;
+ if(/(?:اجاره|مزایده|کرایه|لیلام|\blease\b|\bauctions?\b)/.test(text))return {category:'اجاره و مزایده',action:'اعلان اصلی، مشخصات ملک، شرایط اجاره و وضعیت قرارداد را با مدیریت املاک و تدارکات تطبیق کنید.'};
+ if(/(?:اعطای قرارداد|عقد قرارداد|برنده داوطلبی|عقد تړون|\bcontract award\b|\bawarded\b|\bcontract signed\b)/.test(text))return {category:'اعلان قرارداد',action:'شماره، شرکت، مبلغ و نوع اعلان را با قرارداد امضاشده و ثبت پروژه تطبیق کنید؛ تصمیم اعطا قرارداد نهایی نیست.'};
+ if(/(?:داوطلبی|داوطلبۍ|تدارکات|\btenders?\b|\brfps?\b|\brfqs?\b|\bprocurement\b|\bbid(?:ding|s)?\b)/.test(text))return {category:'داوطلبی و تدارکات',action:'تاریخ آفرگشایی، شرایط و سند اصلی را با مدیریت تدارکات تثبیت کنید؛ اعلان خرید به معنای کمک مالی نیست.'};
+ if(/(?:افتتاح|تهداب گذاری|آغاز کار|شروع کار|پیشرفت پروژه|بازدید از پروژه|بودجه منظور|پرانیست|\b(?:inaugurat\w*|groundbreaking|ribbon cutting|project launch|project progress|inspection visit|budget approval)\b)/.test(text))return {category:'پیشرفت و افتتاح پروژه',action:'با دوسیه پروژه، پلان منظورشده، جدول زمانی و آخرین بازدید ساحوی مقایسه کنید.'};
+ if(/(?:قطع برق|قطع آب|مسدود شدن|مسدودیت|تنظیف|کمپاین صفایی|جمع آوری عواید|\b(?:road closures?|maintenance|outage|water supply|sanitation campaign|revenue collection)\b)/.test(text))return {category:'اطلاعیه خدمات شهری',action:'محدوده، زمان و مرجع مسئول را تثبیت و ضرورت اقدام/اطلاع‌رسانی را بررسی کنید.'};
+ return null;
+}

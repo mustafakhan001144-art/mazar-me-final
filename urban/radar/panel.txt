@@ -1,0 +1,44 @@
+// MZ_RADAR_PANEL_V4
+    function analyticalPanel(){
+      const counts=Object.entries({proc:names.proc,milestone:names.milestone,advisory:names.advisory,risk:names.risk,opportunity:names.opportunity,social:names.social});
+      const current=v.items.filter(fresh);
+      const feeds=v.feeds||[],geo=feeds.filter(f=>f.kind==='geo');
+      const labels={indexed:T('خبرخوان / نمایه عمومی','عامه شاخص','Public index'),api:'API',direct:T('منبع مستقیم','مستقیمه سرچینه','Direct source')};
+      const links={'Sentinel-1 · catalogue':'https://browser.stac.opensearch.dataspace.copernicus.eu/','Sentinel-2 · catalogue':'https://browser.stac.opensearch.dataspace.copernicus.eu/','OpenStreetMap · recent edits':'https://www.openstreetmap.org/#map=12/36.706/67.11','NASA FIRMS':'https://firms.modaps.eosdis.nasa.gov/map/','ACBAR · tender directory':'https://www.acbar.org/en/site-rfq'};
+      const link=f=>links[f.source]?'<a href="'+esc(links[f.source])+'" target="_blank" rel="noopener noreferrer">'+esc(f.source)+' ↗</a>':esc(f.source);
+      const row=f=>'<div class="muLine muItem"><span>'+link(f)+'</span><small>'+esc(labels[f.mode]||f.mode||'')+' · '+esc(f.status)+(f.status==='OK'?' · '+num(f.count)+(f.detail?' · '+esc(f.detail):''):'')+'</small></div>';
+      const pending=current.filter(active).slice(0,3);
+      return '<section class="mrLead" data-intelligence-panel><div class="muLine"><h3>'+
+        T('مرکز تحلیل و دریافت معلومات','د معلوماتو راټولولو او شننې مرکز','Intelligence & pull centre')+
+        '</h3><button data-mr-pull type="button">'+T('دریافت تازه','تازه معلومات','Pull now')+'</button></div><p role="status" data-mr-pull-status>'+
+        T('آخرین بررسی','وروستۍ کتنه','Last scan')+' · '+clock(v.asOf)+'</p><div class="mrFields">'+
+        counts.map(([key,label])=>'<button type="button" data-mr-quick="'+key+'">'+esc(label)+' · '+(v.asOf&&!v.stale?num(current.filter(tests[key]).length):'—')+'</button>').join('')+
+        '</div><h4>'+T('چه باید کنیم؟','څه وکړو؟','What should we do?')+'</h4>'+
+        (pending.length?pending.map(x=>'<div class="muItem"><b>'+esc(x.title)+'</b><br><small>'+esc(x.action)+'</small></div>').join(''):'<small>'+T('پیشنهاد تازه از منابع قابل دسترس ثبت نشده؛ منابع ناموفق را نیز بررسی کنید.','تازه وړاندیز نشته؛ ناکامه سرچینې وګورئ.','No fresh actionable results; check unavailable sources too.')+'</small>')+
+        '<details open><summary>'+T('ماهواره و تغییرات نقشه','سپوږمکۍ او نقشه','Satellite and map updates')+'</summary>'+
+        (geo.length?geo.map(row).join(''):'<small>'+T('پس از دریافت تازه نمایش داده می‌شود.','له تازه کتنې وروسته','Available after a new scan.')+'</small>')+
+        '<small>'+T('محدوده تقریبی شهر است؛ تعداد تصاویر، ویرایش نقشه یا نقاط حرارتی، اثبات پیشرفت، تخلف ساختمانی یا آتش‌سوزی نیست. مقایسه تصاویر و بازدید تخنیکی لازم است.','دا اټکلي ښاري ساحه ده؛ ساحوي تصدیق اړین دی.','Approximate city screening area. Catalog scenes, map edits and thermal detections are not proof of construction, violations or fires. Compare imagery and verify in the field.')+'</small></details>'+
+        '<details><summary>'+T('منابع تخصصی؛ دریافت مستقیم یا نمایه عمومی','ځانګړې سرچینې','Specialized source coverage')+'</summary>'+
+        feeds.filter(f=>f.mode&&f.kind!=='geo').map(row).join('')+
+        '<small>'+T('فیسبوک، ایکس و تلگرام فعلاً تنها نمایه عمومی‌اند؛ اتصال مستقیم حساب رسمی تأیید نشده. نتیجه صفر دلالت بر نبود رویداد ندارد.','ټولنیزې رسنۍ یوازې عامه شاخص دی.','Facebook, X and Telegram are public-index discovery only; official-account direct access is not confirmed. Zero matches do not establish absence.')+'</small></details></section>';
+    }
+    async function pullNow(button){
+      if(busy)return;
+      busy=true;button.disabled=true;
+      const status=box.querySelector('[data-mr-pull-status]'),before=v.asOf;
+      status.textContent=T('در حال دریافت از منابع…','معلومات راټولېږي…','Pulling sources…');
+      try{
+        const result=await api.rpc({op:'urbanRefresh'});
+        if(!box.isConnected)return;
+        if(!result?.radar?.asOf)throw Error('NO_SNAPSHOT');
+        v=result.radar;render();
+        box.querySelector('[data-mr-pull-status]').textContent=v.asOf===before?T('آخرین بررسی ذخیره‌شده نمایش داده شد؛ دریافت تکراری محدود است.','پخوانۍ کتنه ښودل شوې.','Showing last saved scan; repeated pulls are rate-limited.') : T('دریافت تازه ثبت شد.','نوې کتنه ثبت شوه.','Fresh scan saved.')+' · '+clock(v.asOf);
+      }catch(_){
+        if(!box.isConnected)return;
+        status.textContent=T('دریافت طولانی شد؛ بررسی ذخیره‌شده دوباره خوانده می‌شود.','کتنه بیا لوستل کېږي.','Pull pending; checking the saved scan.');
+        setTimeout(async()=>{
+          if(!box.isConnected||busy)return;
+          try{const result=await api.rpc({op:'urbanIntelligence'});if(result?.radar?.asOf){v=result.radar;render();}}catch(_){}
+        },18000);
+      }finally{busy=false;button.disabled=false}
+    }
