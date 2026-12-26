@@ -73,7 +73,7 @@ test('daily clock installs once, requests use only fixed public addresses withou
     UrlFetchApp:{fetchAll:requests=>{
       calls++;
       assert.equal(locked,false);
-      assert.ok(requests.every(r=>r.url.startsWith('https://')&&!r.headers&&!r.payload&&!r.followRedirects&&r.validateHttpsCertificates));
+      assert.ok(requests.every(r=>r.timeoutSeconds===5&&r.url.startsWith('https://')&&!r.headers&&!r.payload&&!r.followRedirects&&r.validateHttpsCertificates));
       return requests.map((_,i)=>({getResponseCode:()=>offline||i!==0?503:200,getContent:()=>[1],getContentText:()=>'<rss/>'}));
     }}});
   assert.equal(c.mzRadarView_(ctx).needsRefresh,true);
@@ -83,14 +83,14 @@ test('daily clock installs once, requests use only fixed public addresses withou
   assert.equal(first.scheduled,true);
   assert.equal(c.mzRadarView_(ctx).needsRefresh,false);
   c.mzRadarRefresh_(ctx);
-  assert.equal(calls,1);
+  assert.equal(calls,2);
   offline=true;time+=86400000;
   const stale=c.mzRadarDaily_();
   assert.equal(stale.stale,true);
   assert.equal(stale.retainedFrom,first.asOf);
   assert.equal(stale.items.length,1);
   assert.equal(jobs.length,1);
-  assert.equal(calls,2);
+  assert.equal(calls,4);
   const packed=c.mzRadarPack_({...first,items:Array(70).fill({...first.items[0],title:'ز'.repeat(165)})});
   assert.ok(Buffer.byteLength(packed)<=8200);
 });

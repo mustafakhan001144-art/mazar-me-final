@@ -35,11 +35,13 @@ if (existsSync(join(dir,'MazarUrbanUI.html'))) {
     const current=read(file), next=file==='MazarUrbanUI.html' ? ui : source(file);
     if (current===next) continue;
     const installedUI=file==='MazarUrbanUI.html'&&[
+      '207b089d1747a51f8f67c649f7a28ced4ed4e6aa42207cac7d95307c4345afb6',
       'e59ff6a7a4eacc939d5c51923adc58070e67df15c18ebf5eac5a5392c7f69952',
       '22e2d2312c0082f533903058a68983b13c7e991e48c013343acf3779346a2ad7',
       'cefad10e330a9c452a633cc3811e9b366456682fd8fc9bd73a75f587797e96d9'
     ].includes(createHash('sha256').update(current).digest('hex'));
-    if (!installedUI&&(file!=='MazarUrbanUI.html'||current!==spatial))
+    const installedRadar=file==='MazarRadar.js'&&createHash('sha256').update(current).digest('hex')==='23b856eeb4f5fe99a03fda2048e20053cb935d4a6537ab0b60b44c82743e82ce';
+    if (!installedRadar&&!installedUI&&(file!=='MazarUrbanUI.html'||current!==spatial))
       assert.equal(createHash('sha256').update(current).digest('hex'),hash,'Unexpected installed '+file);
     pending.set(file,next);
   }
