@@ -219,6 +219,8 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             page.keyboard.press('Escape')
             root.locator('[data-tab="districts"]').click()
             assert root.locator('[data-zone-file]:visible').count()==12
+            root.locator('[data-district-plot] summary').click()
+            root.locator('[data-district-plot] svg path').first.wait_for(state='attached')
             root.locator('[data-tab="signals"]').click()
             assert root.locator('[data-intel]').is_visible()
             radar=root.locator('[data-radar]')
@@ -255,6 +257,12 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             assert '112' in register.inner_text()
             register.locator('input').first.fill('QA-44')
             assert register.locator('tr[data-authority-id]').count()==1
+            register.get_by_text('جدول پیشرفته',exact=True).click()
+            register.locator('.tabulator-row .tabulator-cell').first.click()
+            register.locator('[data-relationship-graph] summary').first.click()
+            register.locator('[data-relationship-graph] svg path').first.wait_for(state='attached')
+            assert register.locator('.tabulator-row').count()==1
+            assert register.locator('[data-scan]').count()==1
             page.evaluate("go('districts')")
             assert page.locator('#view button[onclick^="ASI.district"]').count()==12
         else:

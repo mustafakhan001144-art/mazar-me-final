@@ -57,9 +57,9 @@ with sync_playwright() as playwright:
             import csv, io
             rows=list(csv.reader(io.StringIO(pending.value.path().read_text(encoding='utf-8-sig'))))
             assert len(rows)==113
-            authority.locator('input').fill('QA-44')
+            authority.locator('input[type=search]').fill('QA-44')
             assert authority.locator('tr[data-authority-id]').count()==1
-            authority.locator('input').fill('no matching item expected')
+            authority.locator('input[type=search]').fill('no matching item expected')
             assert authority.locator('tr[data-authority-id]').count()==0
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+2')
             page.evaluate("go('home')")
@@ -121,4 +121,3 @@ with sync_playwright() as playwright:
         finally:
             page.close()
     browser.close()
-
