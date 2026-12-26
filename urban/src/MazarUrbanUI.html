@@ -45,6 +45,7 @@ html[data-mz-theme=dark] #muicRoot .muWarn{color:#ffb088}
 window.MazarUrban=(()=>{
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function mount(root,api){
+  window.MazarSpatial?.clear();
   const {data,T,num,L}=api,m=data.urban;
   if(!m||!['manager','staff','mayor'].includes(m.role)){root.textContent=T('نمای مرکز در دسترس نیست','د مرکز لید نشته','Centre view unavailable');return}
   const number=v=>Number.isFinite(v)?num(v):'—',manager=m.role==='manager',mayor=m.role==='mayor';
@@ -56,12 +57,20 @@ window.MazarUrban=(()=>{
   const head=`<header class="muHead"><div><small>${role} · <bdi>${esc(m.asOf)}</bdi></small><h2>${title}</h2></div><div class="muNav">${mayor?button('reports',L.reports||'گزارش‌ها'):manager?button('map',T('نقشه','نقشه','GIS'))+button('documents',T('مکاتیب','مکتوبونه','Letters')):button('daily',T('ثبت اجراآت','د کړنو ثبت','Daily log'))}</div></header>`;
   function executive(){
     const a=m.approved,s=a.snapshot;
-    const labels={letters:'مکاتیب',receipts:'اسناد دریافتی',activities:'اجراآت',inspections:'بازدیدها',findings:'یافته‌ها',violations:'تخلفات',tasks:'وظایف'};
-    return `<div class="muArea">${T('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports')} · ${number(a.total)} ${a.latest?' · '+esc(a.latest):''}</div>`+
-      (!s?`<div class="muArea">${T('گزارش تأییدشده برای نمایش موجود نیست.','تایید شوی راپور نشته.','No approved snapshot is available.')}</div>`:
-      `<div class="muGrid">${stat('در انتظار',s.pending)}${stat(late,s.overdue,true)}${stat('مکاتیب معطل',s.overdueLetters,true)}${stat('یافته‌های حل‌نشده',s.unresolvedFindings)}</div>
-      <div class="muArea"><h3>${s.scope==='city'?'تمام شهر':'گزارش با محدودۀ مشخص'} · <bdi>${esc(s.from)} – ${esc(s.to)}</bdi></h3><small>دوره جاری / دوره قبل / تغییر</small>
-      ${s.stats.map(x=>`<div class="muLine muItem"><span>${esc(labels[x.kind])}</span><bdi>${number(x.current)} / ${number(x.previous)} / ${x.change>0?'+':''}${number(x.change)}</bdi></div>`).join('')}</div>`);
+    const labels={
+      letters:T('مکاتیب','مکتوبونه','Letters'),receipts:T('اسناد دریافتی','ترلاسه شوي اسناد','Receipts'),
+      activities:T('اجراآت','کړنې','Activities'),inspections:T('بازدیدها','کتنې','Inspections'),
+      findings:T('یافته‌ها','موندنې','Findings'),violations:T('تخلفات','سرغړونې','Violations'),tasks:T('وظایف','دندې','Tasks')
+    };
+    const summary=`<div class="muArea">${T('گزارش‌های تأییدشده','تایید شوي راپورونه','Approved reports')} · ${number(a.total)} ${a.latest?' · '+esc(a.latest):''}</div>`;
+    if(!s)return summary+`<div class="muArea">${T('گزارش تأییدشده برای نمایش موجود نیست.','تایید شوی راپور نشته.','No approved snapshot is available.')}</div>`;
+    const scope=s.scope==='city'?T('تمام شهر','ټول ښار','Citywide'):T('گزارش با محدودۀ مشخص','محدود راپور','Filtered report');
+    const peak=Math.max(1,...s.stats.flatMap(x=>[x.current,x.previous]));
+    return summary+`<div class="muGrid">${stat(T('در انتظار','په تمه','Pending'),s.pending)}${stat(late,s.overdue,true)}${stat(T('مکاتیب معطل','ځنډېدلي مکتوبونه','Overdue letters'),s.overdueLetters,true)}${stat(T('یافته‌های حل‌نشده','ناحل شوې موندنې','Unresolved findings'),s.unresolvedFindings)}</div>
+      <div class="muArea"><h3>${scope} · <bdi>${esc(s.from)} – ${esc(s.to)}</bdi></h3>
+      <small>${T('دورۀ جاری / دورۀ قبل / تغییر','اوسنۍ دوره / تېره دوره / بدلون','Current / previous / change')}</small>
+      ${s.stats.map(x=>`<div class="muItem"><div class="muLine"><span>${esc(labels[x.kind])}</span><bdi>${number(x.current)} / ${number(x.previous)} / ${x.change>0?'+':''}${number(x.change)}</bdi></div>
+        ${x.current===null?'':`<div class="muTrend" aria-hidden="true"><i style="width:${100*x.current/peak}%"></i></div>`}</div>`).join('')}</div>`;
   }
   function operations(){
    const t=m.totals,f=m.forecast,max=Math.max(1,...f.byDay.map(x=>x.count));
@@ -74,10 +83,12 @@ window.MazarUrban=(()=>{
    const forecast=`<h3>${soon} · ${number(f.next7)}</h3><div class="muDays" dir="ltr">${f.byDay.map(d=>`<div data-day="${esc(d.date)}"><b>${number(d.count)}</b><i style="height:${d.count?Math.round(d.count/max*60):2}px"></i><small>${esc(d.date.slice(5))}</small></div>`).join('')}</div><small>${T('اگر موردی بسته نشود، تا پایان هفت روز مهلت این تعداد می‌گذرد','که کارونه بشپړ نه شي، تر اوو ورځو وروسته به ناوخته شي','Overdue by the end of seven days if nothing closes')} · ${number(f.exposed)}</small>
     <small>بدون مهلت · ${number(t.undated)} &nbsp; بدون مسئول · ${number(t.unassigned)}</small>`;
    return `<div class="muGrid">${stat(open,t.open)}${stat(late,t.overdue,true)}${stat(T('مهلت امروز','د نن مهلت','Due today'),t.today)}${manager?stat(T('در انتظار تأیید','تایید ته منتظر','Approvals'),t.approvals):stat(soon,t.soon)}</div>
+   ${manager?'<div data-mu-spatial></div>':''}
    <div class="muBody"><div><h3>${T('اولویت اقدام','لومړني کارونه','Priority actions')}</h3>${queue.slice(0,3).join('')||'<small>'+esc(L.none)+'</small>'}
    ${queue.length>3?`<details><summary>${T('سایر اولویت‌ها','نور کارونه','More priorities')} · ${number(queue.length-3)}</summary>${queue.slice(3).join('')}</details>`:''}
    ${button('queue',T('تمام موارد قابل اقدام','ټول کارونه','All actionable records'))}</div><div>${forecast}
    ${manager?`<div class="muNav">${button('projects','پروژه‌های دارای هشدار · '+number(m.riskProjects))}${button('complaints',complaints+' · '+number(t.complaints))}</div>`:'<small>دوسیه را باز کنید، سند اجراآت را ضمیمه و برای بررسی ارسال کنید.</small>'}</div></div>
+   ${!manager&&m.spatial?`<details class="muArea" data-staff-map><summary>${T('نقشۀ وظایف من','زما د دندو نقشه','My work map')}</summary><div data-mu-spatial></div></details>`:''}
    ${manager?`<div class="muArea"><div class="muLine"><h3>نواحی دوازده‌گانه</h3><small>پاسخ · ${number(m.coverage.reported)} / ۱۲ &nbsp; تأیید · ${number(m.coverage.verified)} / ۱۲</small></div>
    <div class="muZones">${m.districts.map((d,i)=>`<button type="button" data-district="${i+1}" class="${d.overdue?'late':''}"><b>${esc(d.name)}</b><small>${esc(d.quality)}</small><strong>${number(d.open)}</strong> ${open}<small class="${d.overdue?'muWarn':''}">${late} · ${number(d.overdue)}</small><small>${complaints} · ${number(d.complaints)}</small></button>`).join('')}</div>
    <small>موارد باز دارای ناحیه · ${number(m.coverage.located)} / ${number(t.open)} &nbsp; هر مورد مشترک فقط یک بار در مجموع شهر محاسبه می‌شود.</small>
@@ -86,6 +97,15 @@ window.MazarUrban=(()=>{
    ${m.workload.map(d=>`<div class="muLine muItem"><bdi>${esc(d.owner)}</bdi><small>${number(d.open)} باز · ${number(d.overdue)} معطل · ${number(d.soon)} در هفت روز آینده</small></div>`).join('')}</details></div><div class="muArea" data-intel aria-live="polite">${esc(L.wait)}</div>`:''}`;
   }
   root.innerHTML=`<section class="mu" data-role="${m.role}">${head}${mayor?executive():operations()}</section>`;
+  const spatial=root.querySelector('[data-mu-spatial]');
+  const staffMap=root.querySelector('[data-staff-map]');
+  function showMap(){
+    if(!spatial||!window.MazarSpatial||spatial.childElementCount) return;
+    window.MazarSpatial.mount(spatial,api,esc,number);
+    if(spatial.childElementCount&&manager)root.querySelector('.muZones')?.remove();
+  }
+  if(manager) showMap();
+  if(staffMap)staffMap.ontoggle=()=>{if(staffMap.open)showMap()};
   const extra=root.querySelector('[data-intel]');
   async function intelligence(){
     if(!extra)return;

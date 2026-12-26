@@ -2,6 +2,8 @@
 import {readFileSync,writeFileSync,existsSync,lstatSync,readdirSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {Script} from 'node:vm';
+import {createHash} from 'node:crypto';
+import {assembleUrbanUI} from './spatial.mjs';
 import {applyComplaints} from './complaints/overlay.mjs';
 import assert from 'node:assert/strict';
 const dir=resolve(process.argv[2]||'');
@@ -15,9 +17,29 @@ const replace=(file,anchor,target)=>{
   if (body.split(anchor).length!==2) throw Error('Ambiguous or absent anchor '+file+' '+anchor.slice(0,42));
   pending.set(file,body.replace(anchor,()=>target));
 };
+const source=f=>readFileSync(new URL('./src/'+f,import.meta.url),'utf8');
+const ui=assembleUrbanUI(read('AsiLibraries.html'));
+if (existsSync(join(dir,'MazarUrbanUI.html'))) {
+  // An installed V145 already owns the routing, authorization and daily hooks.
+  const baseline={
+    'MazarOperations.js':'d46ebbf0d278ed2b84c7d36851cdb67f8f006ba8a07a9f8641d920411466d159',
+    'MazarUrbanUI.html':'d64868e2a13fc75b55e8b0182a6d85531adec162a7151246bcd3a7434b0b7167'
+  };
+  assert(read('AsiWorkspace.js').includes("'AsiRouter','MazarUrbanUI',"));
+  assert(read('UnityCore.js').includes('muAttach_(ctx,result);'));
+  for (const [file,hash] of Object.entries(baseline)) {
+    const current=read(file), next=file==='MazarUrbanUI.html' ? ui : source(file);
+    if (current===next) continue;
+    assert.equal(createHash('sha256').update(current).digest('hex'),hash,'Unexpected installed '+file);
+    pending.set(file,next);
+  }
+} else {
+  installBase();
+}
+function installBase() {
 for(const f of ['MazarUrban.js','MazarOperations.js','MazarRadar.js','MazarUrbanUI.html']){
   if(existsSync(join(dir,f)))throw Error('Existing service '+f);
-  pending.set(f,readFileSync(new URL('./src/'+f,import.meta.url),'utf8'));
+  pending.set(f,f==='MazarUrbanUI.html'?ui:source(f));
 }
 replace('AsiWorkspace.js',"'AsiRouter',","'AsiRouter','MazarUrbanUI',");
 replace('UnityCore.js',"unCheck_(JSON.stringify(result).length<4800000,'SIZE');","muAttach_(ctx,result);\n  unCheck_(JSON.stringify(result).length<4800000,'SIZE');");
@@ -41,8 +63,9 @@ applyComplaints(dir);
 const daily=read('Code.js').match(/function runDaily_\(\) \{\s+const config = config_\(\);\s+requireOwner_\(config, true\);/g);
 if (daily?.length!==1)throw Error('Daily owner hook mismatch');
 replace('Code.js',daily[0],daily[0]+'\n  muDailyBootstrap_(config);');
-for(const [file,body] of pending)writeFileSync(join(dir,file),body);
-const js=readdirSync(dir).filter(f=>f.endsWith('.js'));
-new Script(js.map(read).join('\n'),{filename:'Apps Script'});
+}
+const js=[...new Set([...readdirSync(dir),...pending.keys()])].filter(f=>f.endsWith('.js'));
+new Script(js.map(file=>pending.get(file)??read(file)).join('\n'),{filename:'Apps Script'});
 for (const [file,body] of pending)if(file.endsWith('.html'))for(const match of body.matchAll(/<script>([\s\S]*?)<\/script>/gi))new Script(match[1],{filename:file});
+for(const [file,body] of pending)writeFileSync(join(dir,file),body);
 console.log('MUIC assembled and syntax verified',js.length,'server files');

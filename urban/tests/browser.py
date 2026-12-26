@@ -113,6 +113,29 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
         assert 'PRIVATE-MAYOR' not in page.locator('body').inner_text()
         assert len(panel.inner_text().strip())>20
         check_layout(page,root)
+        if role=='staff':
+            assert root.locator('.muCanvas').count()==0
+            root.locator('[data-staff-map] summary').click()
+        if role!='mayor':
+            spatial=root.locator('[data-mu-spatial]')
+            spatial.locator('.leaflet-interactive').first.wait_for(state='attached')
+            assert spatial.locator('path.leaflet-interactive').count()==12
+            assert spatial.locator('path[stroke-dasharray]').count()==2
+            assert spatial.locator('[data-zone]').count()==12
+            assert spatial.locator('[data-district]').count()==(12 if role=='manager' else 0)
+            spatial.locator('select').select_option('open')
+            spatial.locator('[data-zone="1"]').click()
+            assert spatial.locator('[data-zone="1"]').get_attribute('aria-pressed')=='true'
+            assert spatial.locator('.muFocus [data-open]').count()==1
+            spatial.locator('[data-zone="12"]').click()
+            assert spatial.locator('.muFocus [data-open]').count()==0
+            spatial.locator('[data-reset]').click()
+            spatial.locator('select').select_option('overdue')
+            assert spatial.locator('[aria-pressed=true]').count()==0
+            check_layout(page,root)
+        else:
+            assert not root.locator('[data-mu-spatial]').count()
+            assert root.locator('.muTrend').count()==7
         if screenshots:
             root.screenshot(path=screenshots/f'{role}-{width}.png',animations='disabled')
         if role=='manager':
@@ -145,6 +168,7 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
         assert not root.count()
         page.evaluate("go('home')")
         panel.wait_for()
+        assert root.locator('.muCanvas').count()==(1 if role=='manager' else 0)
         check_layout(page,root)
         assert not errors, errors
         print('PASS fa-AF', width, role)
