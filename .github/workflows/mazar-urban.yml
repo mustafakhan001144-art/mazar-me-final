@@ -16,7 +16,7 @@ jobs:
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref == 'integration/mazar-urban-20261226') ||
       (github.event_name == 'push' && (github.ref == 'refs/heads/release/muic-20261226' || github.ref == 'refs/heads/rollback/muic-20261226')))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
       SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
@@ -73,6 +73,8 @@ jobs:
           set -euo pipefail
           python -m pip install playwright==1.51.0
           python -m playwright install --with-deps chromium >/dev/null
+          node urban/tests/external.mjs
+          python urban/tests/live.py
           python urban/tests/browser.py
           python unity/unified-letters-v142-browser.py
       - name: Clean up private source
