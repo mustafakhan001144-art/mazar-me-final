@@ -1,0 +1,5 @@
+      <div class="muGeoStats" data-geo-stats></div>
+      <div class="muGeoLayers" role="group" aria-label="${T('لایه‌های نقشه','د نقشې طبقې','Map layers')}">
+      ${[['base',T('نقشهٔ کامل سرک‌ها','د سړکونو نقشه','Street basemap')],['roads',T('محور سرک‌ها','د سړکونو محور','Mapped major roads')],['water',T('کانال‌ها و آبراه‌ها','کانالونه او اوبه','Mapped waterways')],['records',T('موقعیت‌های ثبت‌شده','ثبت شوي ځایونه','Registered locations')],['district',T('حدود تقریبی','اټکلي پولې','Approximate boundaries')]].map(([key,label])=>`<button type="button" data-geo-layer="${key}" aria-pressed="${key!=='base'||full}">${label}</button>`).join('')}
+      <button type="button" data-geo-centre>${T('مرکز شهر','د ښار مرکز','Central view')}</button></div>
+      <div class="muGeoStatus" data-geo-status aria-live="polite"></div>

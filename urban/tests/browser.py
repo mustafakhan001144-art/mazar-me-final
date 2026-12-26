@@ -200,7 +200,7 @@ def exercise(page, role, width, shell, fixture, live, screenshots):
             assert spatial.locator('.muFocus [data-open]').count()==0
             spatial.locator('[data-reset]').click()
             spatial.locator('select').select_option('overdue')
-            assert spatial.locator('[aria-pressed=true]').count()==0
+            assert spatial.locator('[data-zone][aria-pressed=true]').count()==0
             check_layout(page,root)
         else:
             assert not root.locator('[data-mu-spatial]').count()
