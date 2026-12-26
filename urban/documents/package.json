@@ -1,0 +1,14 @@
+{
+  "name": "mazar-document-tools",
+  "private": true,
+  "dependencies": {
+    "echarts": "6.0.0",
+    "tabulator-tables": "6.3.1",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "6.1.2",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/fas": "1.0.0",
+    "@tesseract.js-data/pus": "1.0.0",
+    "pdfjs-dist": "4.10.38"
+  }
+}

@@ -1,0 +1,241 @@
+<style id="mzDocSkin">
+.mzdBox{min-width:0;max-width:100%;margin-block:10px;padding:12px;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--paper);overflow:hidden}
+.mzdBox summary{cursor:pointer;font-weight:700;color:var(--teal);padding:6px}
+.mzdBox .mzdLine{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:8px}
+.mzdBox :is(input,textarea,select,button){min-height:44px;min-width:0;max-width:100%;font:inherit}
+.mzdBox textarea{display:block;width:100%;padding:10px}
+.mzdBox [hidden]{display:none!important}
+.mzdBox .mzdPlot{width:100%;height:330px;direction:ltr}
+.mzdBox [data-grid].tabulator,.mzdBox [data-grid] :is(.tabulator-header,.tabulator-row,.tabulator-col,.tabulator-table,.tabulator-footer,.tabulator-tableholder){color:var(--ink);background:var(--paper);border-color:var(--line);font:inherit}
+.mzdBox [data-grid] .tabulator-row:hover{background:#11b9a91a;cursor:pointer}
+.mzdBox [data-grid] .tabulator-cell{padding:10px 8px;min-height:44px;border-color:var(--line)}
+.mzdBox [data-grid] .tabulator-cell:first-child{color:var(--teal);text-decoration:underline}
+.mzdBox .tabulator-page{color:var(--ink)!important}
+.mzdBox .tabulator-page.active{border-color:var(--teal)!important}
+@media print{.mzdBox{display:none!important}}
+</style>
+<script>
+window.MZDocs=(()=>{
+ 'use strict';
+ // MZ_DOC_TOOLS_V1. All source files, recognition and rendering stay in this document.
+ const assets=/*MANIFEST*/,pending=new Map();
+ const make=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el};
+ const button=(label,action)=>{const b=make('button',label);b.type='button';b.onclick=action;return b};
+ const cache=(key,start)=>{if(!pending.has(key))pending.set(key,start().catch(e=>{pending.delete(key);throw e}));return pending.get(key)};
+ const lib=key=>cache(key,async()=>{
+   const binary=Uint8Array.from(atob(assets[key].gzip),c=>c.charCodeAt(0));
+   const src=await new Response(new Blob([binary]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+   const el=make(key==='skin'?'style':'script',src);document.head.append(el);
+   if(key!=='skin')el.remove();
+ });
+ async function bytes(key){
+   const {url,sha}=assets[key];
+   for(const base of ['https://cdn.jsdelivr.net/npm/','https://unpkg.com/']){
+     try{
+       const r=await fetch(base+url,{referrerPolicy:'no-referrer',credentials:'omit',signal:AbortSignal.timeout(25000)});
+       if(!r.ok)continue;
+       const data=await r.arrayBuffer();
+       const sum=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
+       if(sum===sha)return new Uint8Array(data);
+     }catch(_){}
+   }
+   throw Error('asset');
+ }
+ const box=(label,parent)=>{
+   const d=make('details');d.className='mzdBox';d.append(make('summary',label));parent.append(d);return d;
+ };
+ function lifetime(el,fn){
+   const watch=new MutationObserver(()=>{if(!el.isConnected){watch.disconnect();fn()}});
+   watch.observe(document.body,{subtree:true,childList:true});
+ }
+ function plot(parent,options,onClick){
+   const canvas=make('div');canvas.className='mzdPlot';parent.append(canvas);
+   let chart;
+   const resize=new ResizeObserver(()=>{if(canvas.clientWidth)chart?.resize()});
+   resize.observe(canvas);
+   lifetime(canvas,()=>{resize.disconnect();chart?.dispose()});
+   const draw=async()=>{
+     try{
+       await lib('charts');if(!canvas.isConnected||!canvas.clientWidth)return;
+       const ink=getComputedStyle(parent).color;
+       chart??=window.echarts.init(canvas,null,{renderer:'svg'});
+       chart.setOption({animation:false,textStyle:{color:ink,fontFamily:'sans-serif'},color:['#24bcb1','#df9e42','#8a9ffd','#e47468'],tooltip:{renderMode:'richText',confine:true},...options(ink)},true);
+       chart.off('click');chart.on('click',onClick);
+     }catch(_){canvas.textContent='نمای تحلیلی در دسترس نیست. فهرست اصلی را ببینید.'}
+   };
+   return draw;
+ }
+ function dashboard(root,api){
+   const pane=root.querySelector('[data-pane=districts]');if(!pane||pane.querySelector('[data-district-plot]'))return;
+   const {T,data}=api,ds=data.urban.districts;
+   const d=box(T('مقایسۀ اجراآت ۱۲ ناحیه','د ۱۲ ناحیو پرتله','Compare 12 districts'),pane);
+   d.dataset.districtPlot='';pane.prepend(d);
+   const draw=plot(d,ink=>({
+     legend:{textStyle:{color:ink}},grid:{left:32,right:12,bottom:32,top:46},
+     xAxis:{type:'category',data:ds.map(x=>x.id),axisLabel:{color:ink,interval:0,fontSize:10,rotate:30}},
+     yAxis:{type:'value',minInterval:1,axisLabel:{color:ink},splitLine:{lineStyle:{color:'#82999c33'}}},
+     series:[['open',T('باز','پرانیستي','Open')],['overdue',T('مهلت گذشته','ناوخته','Overdue')]].map(([k,name])=>({name,type:'bar',data:ds.map(x=>x[k]),itemStyle:{borderRadius:[4,4,0,0]}}))
+   }),e=>api.district(e.dataIndex+1));
+   d.ontoggle=()=>{if(d.open)draw()};
+ }
+ function register({el,controls,charts,wrap,dossier,cols,showDossier,pUnit,iUnit,relatedInstructions,unitMap,department,search,render,tr,norm}){
+   const toolbar=make('div');toolbar.className='mzdBox';controls.after(toolbar);
+   const line=make('div');line.className='mzdLine';toolbar.append(line);
+   const panel=make('div');toolbar.append(panel);
+   const gridBox=make('div');gridBox.className='mzdBox';gridBox.hidden=true;wrap.before(gridBox);
+   const grid=make('div');grid.dataset.grid='';gridBox.append(grid);
+   const tableTitle=tr('جدول پیشرفته','پرمختللی جدول','Advanced table'),original=tr('جدول عادی','عادي جدول','Standard table');
+   let current=[],table,mode=false,ready=false,rows=[];
+   const toggle=button(tableTitle,async()=>{
+     toggle.disabled=true;
+     try{
+       if(!mode)await Promise.all([lib('skin'),lib('table')]);
+       if(!el.isConnected)return;
+       mode=!mode;wrap.hidden=mode;gridBox.hidden=!mode;toggle.textContent=mode?original:tableTitle;
+       if(mode&&!table){
+         table=new window.Tabulator(grid,{data:rows,index:'key',height:485,layout:'fitDataStretch',textDirection:getComputedStyle(el).direction,
+           placeholder:tr('موردی یافت نشد','معلومات نشته','No matches'),columns:cols.map((title,i)=>({title,field:'c'+i,width:[145,130,165,310,210,115,130][i],formatter:'plaintext',variableHeight:true,sorter:i===5?'number':'string',headerSortTristate:true}))});
+         table.on('rowClick',(_,row)=>showDossier(row.getData().record));
+         table.on('tableBuilt',()=>{ready=true;if(table)table.replaceData(rows)});
+       }else if(mode)table.redraw(true);
+     }catch(_){mode=false;wrap.hidden=false;gridBox.hidden=true;toggle.textContent=tableTitle;panel.textContent='جدول عادی در دسترس است.'}
+     finally{toggle.disabled=false}
+   });
+   line.append(toggle);
+   lifetime(toolbar,()=>{table?.destroy();table=null});
+   const analysis=box(tr('نمودار مکاتیب و پیگیری‌ها','د مکتوبونو او تعقیب چارټ','Letters and follow-ups'),panel);
+   let sorted=[];
+   const draw=plot(analysis,ink=>{
+     const map=new Map();
+     for(const p of current){
+       const ins=relatedInstructions(p);
+       for(const key of new Set([pUnit(p).key,...ins.map(i=>iUnit(i).key)])){
+         if(department.value&&key!==department.value)continue;
+         const x=map.get(key)||{key,name:unitMap.get(key)?.name||key,count:0,follow:0};
+         x.count++;x.follow+=ins.filter(i=>iUnit(i).key===key).length;map.set(key,x);
+       }
+     }
+     sorted=[...map.values()].sort((a,b)=>b.count-a.count);
+     return {legend:{textStyle:{color:ink}},grid:{top:38,left:'42%',right:38,bottom:20},xAxis:{type:'value',minInterval:1,axisLabel:{color:ink}},
+       yAxis:{type:'category',inverse:true,data:sorted.map(x=>x.name),axisLabel:{width:Math.max(65,analysis.clientWidth*.35),overflow:'truncate',color:ink}},
+       dataZoom:sorted.length>7?[{type:'slider',orient:'vertical',yAxisIndex:0,startValue:0,endValue:6,width:14,right:2,showDetail:false}]:[],
+       series:[['count',tr('مکاتیب','مکتوبونه','Letters')],['follow',cols[5]]].map(([key,name])=>({name,type:'bar',data:sorted.map(x=>x[key])}))};
+   },e=>{if(sorted[e.dataIndex]){department.value=sorted[e.dataIndex].key;render()}});
+   analysis.ontoggle=()=>{charts.hidden=analysis.open;if(analysis.open)draw()};
+   const scan=box(tr('خواندن تصویر یا PDF مکتوب','د مکتوب انځور یا PDF لوستل','Read a scan or PDF'),panel);
+   scan.dataset.scan='';
+   reader(scan,tr,search,render);
+   function update(records){
+     current=records;
+     rows=records.map((p,key)=>({key,record:p,c0:p.Official_Number||p.Authority_ID,c1:p.Issue_Date,c2:p.Issuer,c3:p.Subject,c4:p.Responsible_Unit,c5:p.ordinaryId?null:relatedInstructions(p).length,c6:p.Status}));
+     if(ready&&table)table.replaceData(rows);
+     if(analysis.open)draw();
+   }
+   function graph(parent,p,open){
+     const d=box(tr('نقشۀ روابط مکتوب','د مکتوب اړیکې','Letter relationship graph'),parent);
+     const items=p.instructions.length?p.instructions:[null];
+     let targets=[];
+     const note=make('p');d.append(note);
+     const draw=plot(d,ink=>{
+       const nodes=[],links=[],index=new Map();targets=[];
+       function add(nodeKey,label,level,action){
+         if(index.has(nodeKey))return index.get(nodeKey);
+         const id=String(nodes.length);index.set(nodeKey,id);
+         nodes.push({id,name:String(label||'—'),level,value:level,symbolSize:level===0?36:24,itemStyle:{color:['#29c6b7','#dfa543','#8396f5','#d97988'][level]}});
+         targets.push(action);return id;
+       }
+       const edge=(a,b)=>{if(!links.some(l=>l.source===a&&l.target===b))links.push({source:a,target:b})};
+       const letter=add('letter',p.Official_Number||p.Authority_ID,0,()=>note.textContent=p.Subject);
+       const unit=u=>add('unit:'+u.key,u.name,2,()=>{department.value=u.key;render()});
+       edge(letter,unit(pUnit(p)));
+       items.forEach((i,j)=>{
+         if(!i)return;
+         const n=add('item:'+j,i.Clause_No||i.Instruction_ID,1,()=>{const sub=parent.parentNode.querySelectorAll('details[data-instruction-id]')[j];if(sub){sub.open=true;sub.scrollIntoView({block:'nearest'})}});
+         edge(letter,n);if(i.Responsible_Unit)edge(n,unit(iUnit(i)));
+         for(const [kind,id] of [['tasks',i.Task_Record_ID],['decisions',i.Decision_Record_ID]])if(id)edge(n,add(kind+id,id,3,()=>open(kind,id)));
+       });
+       const width=d.clientWidth;
+       for(const n of nodes){const group=nodes.filter(a=>a.level===n.level);n.x=n.level*190;n.y=(group.indexOf(n)+.5-group.length/2)*83;n.label={show:true,color:ink,position:'bottom',overflow:'truncate',width:Math.max(55,width/5),fontSize:11}}
+       note.textContent=tr('برای مشاهدۀ فقره، اداره یا وظیفه روی آن بزنید.','پر فقره، اداره یا دنده کلیک وکړئ.','Select a clause, unit or task to inspect it.');
+       return {series:[{type:'graph',layout:'none',roam:true,left:'13%',right:'13%',top:'12%',bottom:'16%',scaleLimit:{min:.6,max:8},data:nodes,links,edgeSymbol:['none','arrow'],edgeSymbolSize:7,lineStyle:{color:'#869ca6',width:1.6,opacity:.8},emphasis:{focus:'adjacency'}}]};
+     },e=>{if(e.dataType==='node')targets[e.dataIndex]?.()});
+     d.ontoggle=()=>{if(d.open)draw()};
+   }
+   return {update,graph};
+ }
+ function reader(parent,tr,search,render){
+   const file=make('input');file.type='file';file.accept='image/*,application/pdf';file.setAttribute('aria-label',tr('تصویر یا PDF','انځور یا PDF','Image or PDF'));
+   const select=make('select');select.setAttribute('aria-label',tr('زبان مکتوب','ژبه','Letter language'));
+   for(const [code,label] of [['fas','دری'],['pus','پښتو'],['eng','English']])select.add(new Option(label,code));
+   const hint=make('small',tr('تصویر و متن در همین دستگاه می‌ماند. متن را پیش از استفاده بررسی کنید. حداکثر ۱۲ صفحه و ۲۵ مگابایت.','انځور او متن په همدې وسیله پاتې کېږي. تر کارولو مخکې یې وګورئ.','The document stays on this device. Review before use. Up to 12 pages and 25 MB.'));
+   const status=make('div');status.role='status';
+   const output=make('textarea');output.rows=8;output.dir='auto';output.setAttribute('aria-label',tr('متن استخراج‌شده','راایستل شوی متن','Extracted text'));
+   const controls=make('div'),results=make('div'),actions=make('div');controls.className=actions.className='mzdLine';results.hidden=true;
+   const lookup=button(tr('جستجو در مکاتیب','لټون','Search register'),()=>{
+     const choice=output.value.slice(output.selectionStart,output.selectionEnd).trim();
+     const found=output.value.match(/(?:شماره|نمبر|number|ref\.?)\s*[:：#-]?\s*([0-9۰-۹٠-٩][0-9۰-۹٠-٩./-]*)/i);
+     search.value=(choice||found?.[1]||output.value.split('\n')[0]).slice(0,120);render();search.focus();
+   });
+   const copy=button(tr('کاپی متن','متن کاپي','Copy text'),async()=>{
+     try{await navigator.clipboard.writeText(output.value);status.textContent=tr('کاپی شد','کاپي شو','Copied')}
+     catch(_){output.focus();output.select();status.textContent=tr('متن را کاپی کنید.','متن کاپي کړئ.','Use Copy on the selection.')}
+   });
+   let running=false,cancelled=false,worker;
+   const clear=()=>{file.value='';output.value='';results.hidden=true;status.textContent='';start.disabled=true};
+   const stop=()=>{cancelled=true;worker?.terminate();clear()};
+   lifetime(parent,stop);
+   const reset=button(tr('پاک کردن','پاکول','Clear'),stop);
+   const start=button(tr('خواندن مکتوب','لوستل','Read letter'),async()=>{
+     const input=file.files?.[0];if(!input||running)return;
+     if(input.size>25*1024*1024){status.textContent='حداکثر ۲۵ مگابایت';return}
+     file.disabled=start.disabled=select.disabled=running=true;cancelled=false;
+     output.value='';results.hidden=true;
+     let pdf,image,loading;
+     const urls=[];
+     const blob=data=>{const url=URL.createObjectURL(new Blob([data],{type:'text/javascript'}));urls.push(url);return url};
+     const progress=msg=>{if(!cancelled)status.textContent=msg};
+     try{
+       progress(tr('آماده‌سازی ابزار خواندن…','چمتو کېږي…','Preparing local reader…'));
+       const code=select.value;
+       const [js,core,language]=await Promise.all([bytes('worker'),bytes('core'),bytes(code),lib('ocr')]);
+       if(cancelled)return;
+       let page=1;
+       worker=await window.Tesseract.createWorker([{code,data:language}],1,{workerPath:blob(js),workerBlobURL:false,corePath:blob(core)+'#core.js',cacheMethod:'none',
+         errorHandler:()=>{},logger:m=>{if(m.status==='recognizing text')progress(page+' · '+Math.round(100*m.progress)+'%')}});
+       if(cancelled)return;
+       if(input.type==='application/pdf'||/\.pdf$/i.test(input.name)){
+         const [main,helper]=await Promise.all([bytes('pdf'),bytes('pdf.worker')]);
+         const pdfjs=await import(blob(main));pdfjs.GlobalWorkerOptions.workerSrc=blob(helper);
+         loading=pdfjs.getDocument({data:new Uint8Array(await input.arrayBuffer()),isEvalSupported:false,disableFontFace:true,enableXfa:false,maxImageSize:25000000});
+         pdf=await loading.promise;
+         if(pdf.numPages>12){progress('حداکثر ۱۲ صفحه');return}
+       }else{
+         const url=URL.createObjectURL(input);urls.push(url);image=new Image();image.src=url;await image.decode();
+       }
+       const pages=pdf?.numPages||1;
+       for(;page<=pages&&!cancelled;page++){
+         const doc=pdf?await pdf.getPage(page):null;
+         const base=doc?doc.getViewport({scale:1}):{width:image.naturalWidth,height:image.naturalHeight};
+         const scale=Math.min(doc?3:1,2100/Math.max(base.width,base.height));
+         const c=make('canvas');c.width=Math.ceil(base.width*scale);c.height=Math.ceil(base.height*scale);
+         const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
+         if(doc)await doc.render({canvasContext:ctx,viewport:doc.getViewport({scale})}).promise;
+         else ctx.drawImage(image,0,0,c.width,c.height);
+         const {data}=await worker.recognize(c);c.width=c.height=1;doc?.cleanup();
+         if(cancelled)return;
+         output.value+=(page>1?'\n\n':'')+data.text.trim();results.hidden=false;
+       }
+       progress(output.value.trim()?tr('متن ابتدایی برای بازبینی','د کتنې لپاره متن','Draft for review'):tr('متنی خوانده نشد. تصویر واضح‌تر انتخاب کنید.','روښانه انځور وټاکئ.','No readable text. Try a clearer scan.'));
+     }catch(_){progress(tr('خواندن تکمیل نشد. اتصال، زبان و کیفیت فایل را بررسی کنید.','لوستل بشپړ نه شول.','Incomplete. Check the connection, language and file.'))}
+     finally{
+       try{await worker?.terminate();await loading?.destroy()}catch(_){}
+       worker=null;urls.forEach(url=>URL.revokeObjectURL(url));if(image)image.src='';
+       running=file.disabled=select.disabled=false;start.disabled=!file.files?.length;
+     }
+   });
+   start.disabled=true;file.onchange=()=>{output.value='';results.hidden=true;status.textContent='';start.disabled=!file.files?.length};
+   actions.append(copy,lookup);controls.append(file,select,start,reset);results.append(output,actions);parent.append(hint,controls,status,results);
+ }
+ return {dashboard,register};
+})();
+</script>
