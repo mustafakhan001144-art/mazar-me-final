@@ -1,0 +1,23 @@
+// MZ_MANAGER_AGENT_RPC_V1; reuses existing owner-approved advisor and configured model.
+// Status performs no provider request; plan is explicitly approved per click, strictly
+// constrained to the existing anonymous candidate/workload payload and its rate limit.
+function muAgentRpc_(request){
+ const status=request.op==='urbanAgentStatus';
+ if(status?Object.keys(request).join(',')!=='op':request.op!=='urbanAgentPlan'||
+   Object.keys(request).sort().join(',')!=='confirm,language,op'||request.confirm!==true||!['fa','en'].includes(request.language))
+   return {ok:false,code:'INVALID'};
+ try{
+   const ctx=unContext_();
+   if(!ctx.admin||!unAdmin_(ctx.user)||!mzRadarAdmin_(ctx))return {ok:false,code:'ACCESS'};
+   const enabled=typeof advisor_==='function'&&typeof aiEnabled_==='function'&&aiEnabled_(ctx.config);
+   if(status)return {ok:true,value:{enabled}};
+   if(!enabled)return {ok:false,code:'AI_NOT_CONFIGURED'};
+   const r=advisor_(ctx.config,ctx.db,ctx.user,{action:'officePlan',language:request.language},ctx.today);
+   const clean=(v,n=240)=>typeof v==='string'?v.slice(0,n):'';
+   const actions=(Array.isArray(r.actions)?r.actions:[]).slice(0,3).map(a=>({
+      kind:clean(a.kind,40),id:clean(a.id,100),title:clean(a.title||a.name),action:clean(a.action,400),
+      expert:clean(a.expert?.name),suggestedDate:clean(a.suggestedDate,10)
+   })).filter(a=>a.action);
+   return {ok:true,value:{actions,issue:clean(r.issue)}};
+ }catch(_){return {ok:false,code:'SERVICE'}}
+}
