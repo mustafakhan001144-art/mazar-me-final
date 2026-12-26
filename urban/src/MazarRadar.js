@@ -24,16 +24,18 @@ function mzRadarSources_() {
     news('فراخوان‌های بین‌المللی','("call for proposals" OR "municipal grants" OR "call for applications") (urban OR city OR climate) '+sites(donors),'funding',donors),
     direct('شاروالی مزارشریف','https://mazar-m.gov.af/dr','government','municipality'),
     direct('ملل متحد در افغانستان','https://afghanistan.un.org/en/press-centre/press-releases','organization','unpress'),
-    direct('پژواک','https://pajhwok.com/feed/','press'),
-    direct('طلوع‌نیوز','https://www.tolonews.com/rss.xml','press'),
-    direct('آریانا نیوز','https://www.ariananews.af/feed/','press'),
+    news('نشرات رسمی شاروالی','site:mazar-m.gov.af (شاروالی OR ښاروالۍ OR municipality)','government',['mazar-m.gov.af']),
+    news('پروژه‌های انکشافی افغانستان','(Afghanistan OR Balkh) (municipal OR urban OR sanitation OR drainage) '+sites(partners),'organization',partners),
+    news('آریانا نیوز',city+' site:ariananews.af','press',['ariananews.af']),
     direct('خامه پرس','https://www.khaama.com/feed/','press'),
     direct('آمو','https://amu.tv/feed/','press'),
     news('بلخ و مزارشریف','("مزار شریف" OR "مزارشریف" OR "بلخ") (شاروالی OR ښاروالۍ OR سرک OR سړک OR تنظیف OR ترافیک)','press'),
     news('نهادهای ملل متحد',city+' '+sites(agencies),'organization',agencies),
     news('نهادهای انکشافی و بشردوستانه',city+' '+sites(partners),'organization',partners),
     news('تدارکات ملل متحد','(Afghanistan OR Balkh OR Mazar) (tender OR procurement OR bid OR proposal) '+sites(notices),'funding',notices),
-    social('مزارشریف'),social('Mazar-i-Sharif'),
+    social('مزارشریف'),
+    {source:'Mastodon · Mazar-i-Sharif',kind:'social',format:'mastodon',host:'mastodon.social',
+      url:'https://mastodon.social/api/v1/timelines/tag/mazarisharif?limit=30'},
     {source:'Hacker News · public discussion',kind:'comments',host:'news.ycombinator.com',
       url:'https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage=30&query=Mazar-i-Sharif'},
     {source:'Mastodon · Afghanistan',kind:'social',format:'mastodon',host:'mastodon.social',
@@ -151,11 +153,16 @@ function mzRadarDistrict_(text) {
   return districts.size===1?[...districts][0]:'';
 }
 
+function mzRadarRelevantText_(text){
+  // Marketing, broadcast and messaging channels are not physical infrastructure.
+  return text.replace(/کانال(?: *های?)? *(?:بازاریابی|فروش|توزیع محصولات|یوتیوب|تلگرام|واتساپ|تلویزیون|انترنت|خبری|رسانه|نشراتی|ارتباطی)/g,' ')
+    .replace(/\b(?:sales|marketing|media|youtube|news|broadcast|telegram|communication|distribution) channels?\b/g,' ');
+}
 function mzRadarSignal_(feed,row,now) {
   const source=mzRadarPublisher_(feed,row);
   const stamp=Date.parse(String(row.date||''));
   if(!source||!Number.isFinite(stamp)||stamp>now+600000||now-stamp>14*86400000)return null;
-  const cleaned=mzRadarClean_(row.title),text=mzRadarNorm_(cleaned);
+  const cleaned=mzRadarClean_(row.title),text=mzRadarRelevantText_(mzRadarNorm_(cleaned));
   const local=feed.format==='municipality'||/(?:مزار\s*(?:شریف|ښاروال|شاروال)|شاروالی (?:شهر )?مزار(?: |$)|\bmazar\s*(?:(?:i\s*|e\s*)?sharif|municipality|city)\b|\bmayor of mazar\b|мазари? шариф|мозори шариф|\bmozori sharif\b)/.test(text);
   const balkh=/(?:بلخ|\bbalkh\b|балх)/.test(text);
   const national=feed.format==='unpress'||/(?:افغانستان|\bafghanistan\b|афганистан)/.test(text);
@@ -231,14 +238,28 @@ function mzRadarPulse_(rows,now) {
 }
 function mzRadarCollect_(now) {
   const sources=mzRadarSources_(),items=[],feeds=[];
-  const requests=sources.map(f=>({url:f.url,method:'get',followRedirects:false,muteHttpExceptions:true,validateHttpsCertificates:true}));
-  let replies;
-  try{replies=UrlFetchApp.fetchAll(requests);}catch(_){
-    // A transport failure in one network must not disable every other source.
-    replies=[];
-    for(let i=0;i<requests.length;i+=2){
-      try{replies.push(...UrlFetchApp.fetchAll(requests.slice(i,i+2)));}catch(_){replies.push(null,null);}
+  const requests=sources.map(f=>({url:f.url,timeoutSeconds:5,method:'get',followRedirects:false,muteHttpExceptions:true,validateHttpsCertificates:true}));
+  const replies=Array(requests.length-1).fill(null),started=Date.now();
+  function fetchGroup(batch,offset){
+    if(!batch.length||Date.now()-started>16000)return;
+    try{
+      const result=UrlFetchApp.fetchAll(batch);
+      for(let j=0;j<batch.length;j++)replies[offset+j]=result[j];
+    }catch(_){
+      if(batch.length===1)return;
+      const mid=Math.ceil(batch.length/2);
+      fetchGroup(batch.slice(0,mid),offset);
+      fetchGroup(batch.slice(mid),offset+mid);
     }
+  }
+  // Timeout of a single government web server must never discard a reachable UN bulletin.
+  const slow=sources.findIndex(f=>f.format==='municipality');
+  if(slow<0)fetchGroup(requests,0);
+  else{
+    const ordered=requests.slice(),isolated=ordered.splice(slow,1);
+    fetchGroup(ordered,0);
+    replies.splice(slow,0,null);
+    fetchGroup(isolated,slow);
   }
   sources.forEach((feed,i)=>{
     let status='OFFLINE',count=0;
@@ -312,7 +333,8 @@ function mzRadarView_(ctx){
     const saved=mzRadarRead_(PropertiesService.getScriptProperties(),mzRadarKey_(ctx.config));
     if(!saved)return empty;
     const age=Date.now()-Date.parse(saved.asOf);
-    const data={...saved,stale:!saved.healthy||age>6*3600000,needsRefresh:!Number.isFinite(age)||age>4*3600000};
+    const data={...saved,stale:!saved.healthy||age>6*3600000,needsRefresh:saved.collector!==3||!Number.isFinite(age)||age>4*3600000};
+    if(saved.collector!==3)data.items=data.items.filter(mzRadarKeep_);
     if(ctx.book){
       try{
         const log=mzRadarTab_(ctx.book,'reviews',false);
@@ -337,6 +359,10 @@ function mzRadarInterval_(){
   const c=config_();requireOwner_(c,true);
   if(c.mode==='live')return mzRadarWorker_(c,false);
 }
+function mzRadarKeep_(x){
+  const text=mzRadarNorm_(x.title);
+  return x.topic!=='آب و آبرو'||mzRadarRelevantText_(text)===text;
+}
 function mzRadarWorker_(config,daily){
   if(config.mode!=='live'||!config.book)return null;
   const props=PropertiesService.getScriptProperties(),key=mzRadarKey_(config);
@@ -346,7 +372,7 @@ function mzRadarWorker_(config,daily){
   let scheduled=false,interval=false,previous;
   try{
     previous=last();
-    if((Number(props.getProperty(key+'_claim'))||0)>now||previous&&now-Date.parse(previous.asOf)<(daily?0.25:1)*3600000)return previous;
+    if((Number(props.getProperty(key+'_claim'))||0)>now||previous?.collector===3&&now-Date.parse(previous.asOf)<(daily?0.25:1)*3600000)return previous;
     props.setProperty(key+'_claim',claim);
     try{
       const jobs=ScriptApp.getProjectTriggers(),has=name=>jobs.some(t=>t.getHandlerFunction()===name);
@@ -357,11 +383,11 @@ function mzRadarWorker_(config,daily){
   try{
     // Fixed public queries only. No app lock while waiting for networks.
     const snapshot=mzRadarCollect_(now);
-    snapshot.scheduled=scheduled;snapshot.interval=interval;
+    snapshot.scheduled=scheduled;snapshot.interval=interval;snapshot.collector=3;
     for(const x of snapshot.items){
       if(typeof unSha_==='function')x.id='SIG-'+unSha_(JSON.stringify([x.source,x.url,x.date,x.title,...(x.social?[x.sentiment,x.scope,x.district]:[])])).slice(0,32);
     }
-    const stillValid=(previous?.items||[]).filter(x=>Date.parse(x.date)>=now-14*86400000);
+    const stillValid=(previous?.items||[]).filter(mzRadarKeep_).filter(x=>Date.parse(x.date)>=now-14*86400000);
     if(!snapshot.healthy&&stillValid.length){
       snapshot.items=stillValid;snapshot.retainedFrom=previous.retainedFrom||previous.asOf;
     }else if(stillValid.length){

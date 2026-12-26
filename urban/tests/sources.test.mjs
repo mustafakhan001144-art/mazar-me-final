@@ -87,9 +87,9 @@ test('public Mastodon replies retain no raw text, personal links or account name
 });
 
 test('emerging issue accounts for prior week, syndicated titles, aligned domains, city scope and public replies',()=>{
-  const direct=feeds.find(x=>x.channel==='press'&&x.host==='pajhwok.com'),press=feeds.find(x=>x.kind==='press'&&x.domains.length===0);
+  const direct=feeds.find(x=>x.channel==='press'&&x.host==='amu.tv'),press=feeds.find(x=>x.kind==='press'&&x.domains.length===0);
   const a=make(direct,'Mazar-e-Sharif municipality faces water shortage in District 8');
-  const b=indexed(press,'Mazar-i-Sharif water supply crisis','pajhwok.com');
+  const b=indexed(press,'Mazar-i-Sharif water supply crisis','amu.tv');
   const other=make(feeds[0],'Mazar-i-Sharif residents complain about drinking water shortage');
   const social=make(feeds.find(x=>x.kind==='social'),'Mazar-i-Sharif water complaints');
   const repeat=items=>c.mzRadarPulse_(c.mzRadarRank_(items),now).find(x=>x.url===a.url);
@@ -118,4 +118,26 @@ test('localized reputation signals stay separate from positive, unrelated or mis
   assert.equal(make(feeds[0],'سرک ناحیه دوم و سوم شاروالی شهر مزار').district,'');
   assert.equal(make(feeds[0],'Football tournament in Mazar-i-Sharif'),null);
   assert.equal(make(feeds[0],'Traffic crisis in another country'),null);
+});
+
+test('non-infrastructure uses of channel are filtered without suppressing real drainage',()=>{
+  const feed=feeds.find(x=>x.kind==='government');
+  const text='مؤثریت کانال های بازاریابی محصولات بادام در ولایت بلخ';
+  assert.equal(indexed(feed,text,'journals.edu.gov.af'),null);
+  assert.equal(indexed(feed,'مزارشریف کانال تلگرامی','example.gov.af'),null);
+  assert.equal(indexed(feed,'کار ترمیم کانال دشت شور مزارشریف','mazar-m.gov.af').topic,'آب و آبرو');
+  assert.equal(c.mzRadarKeep_({topic:'آب و آبرو',title:text}),false);
+});
+test('an unreachable official website cannot erase an unrelated UN release or misalign sources',()=>{
+  const local=feeds.find(x=>x.format==='municipality'),un=feeds.find(x=>x.format==='unpress');
+  const raw='<div>03 December 2026</div><a href="/en/311234-city">Drinking water disruption in Afghanistan</a>';
+  c.UrlFetchApp={fetchAll:reqs=>{
+    if(reqs.some(r=>r.url===local.url))throw Error('timeout');
+    return reqs.map(r=>({getResponseCode:()=>r.url===un.url?200:503,getContent:()=>[1],getContentText:()=>raw}));
+  }};
+  const result=c.mzRadarCollect_(now);
+  assert.equal(result.healthy,1);
+  assert.equal(result.feeds.find(f=>f.source===un.source).count,1);
+  assert.equal(result.feeds.find(f=>f.source===local.source).status,'OFFLINE');
+  assert.equal(result.items[0].source,un.source);
 });

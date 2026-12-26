@@ -134,9 +134,22 @@ window.MazarRadarUI=(()=>{
     };
     render();
     if(v?.needsRefresh){
-      api.rpc({op:'urbanRefresh'}).then(result=>{if(!busy){v=result.radar;render()}}).catch(()=>{
-        if(box.isConnected)box.insertAdjacentHTML('beforeend','<small>'+T('تازه‌سازی تأیید نشد.','تازه نه شو.','Refresh not confirmed.')+'</small>');
-      });
+      const accept=result=>{
+        if(!busy&&box.isConnected&&result?.radar?.asOf&&!result.radar.needsRefresh){
+          v=result.radar;render();return true;
+        }
+        return false;
+      };
+      const recheck=()=>{
+        if(!box.isConnected||busy)return;
+        // A long scan can outlive the transport. Only re-read the saved snapshot.
+        setTimeout(async()=>{
+          if(!box.isConnected||busy)return;
+          try{if(accept(await api.rpc({op:'urbanIntelligence'})))return;}catch(_){}
+          if(box.isConnected)box.insertAdjacentHTML('beforeend','<small>'+T('تازه‌سازی تأیید نشد.','تازه نه شو.','Refresh not confirmed.')+'</small>');
+        },17000);
+      };
+      api.rpc({op:'urbanRefresh'}).then(result=>{if(!accept(result))recheck()},recheck);
     }
   }
   return {mount};
