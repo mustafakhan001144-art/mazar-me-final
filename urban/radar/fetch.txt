@@ -1,0 +1,18 @@
+  const replies=Array(requests.length).fill(null),started=Date.now();
+  function fetchGroup(indices){
+    if(!indices.length||Date.now()-started>45000)return;
+    try{
+      const result=UrlFetchApp.fetchAll(indices.map(i=>requests[i]));
+      result.forEach((value,j)=>replies[indices[j]]=value);
+    }catch(_){
+      if(indices.length===1)return;
+      const mid=Math.ceil(indices.length/2);
+      fetchGroup(indices.slice(0,mid));fetchGroup(indices.slice(mid));
+    }
+  }
+  const ordinary=sources.map((_,i)=>i).filter(i=>!['municipality','acbar','stac','osm','firms'].includes(sources[i].format));
+  // One bounded batch of indexed feeds, then direct/API sources separately.
+  fetchGroup(ordinary);
+  const api=sources.map((_,i)=>i).filter(i=>['stac','osm','firms'].includes(sources[i].format));
+  fetchGroup(api);
+  sources.forEach((f,i)=>{if(['municipality','acbar'].includes(f.format))fetchGroup([i])});
