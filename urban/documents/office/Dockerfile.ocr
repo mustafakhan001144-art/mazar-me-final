@@ -1,0 +1,6 @@
+# Build before archive startup: no apt/network access is required at runtime.
+FROM ghcr.io/paperless-ngx/paperless-ngx:3.6.3
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-fas tesseract-ocr-pus && rm -rf /var/lib/apt/lists/* \
+    && tesseract --list-langs | grep -Fx fas \
+    && tesseract --list-langs | grep -Fx pus
