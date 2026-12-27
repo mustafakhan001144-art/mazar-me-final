@@ -29,7 +29,9 @@ jobs:
           node-version: '22'
       - run: npm install -g @google/clasp@3.4.1
       - name: Acquire pinned document tools browser dependencies
-        run: npm install --prefix urban/documents --ignore-scripts --no-fund --no-audit --omit=optional
+        run: |
+          npm install --prefix urban/documents --ignore-scripts --no-fund --no-audit --omit=optional
+          npm install --prefix urban/mobile-intake --ignore-scripts --no-fund --no-audit
       - name: Read production version and compare editor privately
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -89,10 +91,12 @@ jobs:
           test "$PINNED" = 163
           [[ "$LATEST" == 163 || "$LATEST" == 164 ]]
           node urban/workspace-analytics/overlay.mjs "$V139_CANDIDATE"
+          node urban/mobile-intake/overlay.mjs "$V139_CANDIDATE"
           cp -a "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
           node urban/workspace-analytics/overlay.mjs "$PRIVATE_ROOT/check"
+          node urban/mobile-intake/overlay.mjs "$PRIVATE_ROOT/check"
           diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
-          files=(MazarUrbanUI.html MazarUrban.js UnityCore.js Asifa.html Asips.html Asien.html)
+          files=(MazarUrbanUI.html MazarUrban.js UnityCore.js Asifa.html Asips.html Asien.html UnifiedCenter.html Workflow.html)
           for file in "${files[@]}"; do
             test -f "$PRIVATE_ROOT/base/$file"
             test -s "$V139_CANDIDATE/$file" && test ! -L "$V139_CANDIDATE/$file" || exit 1
@@ -116,7 +120,7 @@ jobs:
         if: github.event.ref != 'rollback/workspace-analytics-164'
         run: |
           set -euo pipefail
-          python -m pip install playwright==1.51.0
+          python -m pip install playwright==1.51.0 openpyxl==3.1.5
           python -m playwright install --with-deps chromium webkit >/dev/null
           
           python urban/documents/browser.py
@@ -134,6 +138,8 @@ jobs:
           python urban/annual-plan/browser.py
           python urban/annual-plan-ui/browser.py
           python urban/workspace-analytics/browser.py
+          python urban/mobile-intake/browser.py
+          (cd urban/mobile-intake/odk && python -m unittest -v test_odk.py)
           python urban/tests/regression.py
       - name: Promote tested immutable V164 at existing endpoint or return to V163
         if: github.event_name == 'create'
