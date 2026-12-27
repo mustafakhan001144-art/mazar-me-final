@@ -59,7 +59,7 @@ jobs:
           echo "LATEST=$latest" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
-      - name: Build on immutable V158 and run isolated regression tests
+      - name: Build on immutable V159 and run isolated regression tests
         if: github.event.ref != 'rollback/openai-agent-160'
         run: |
           set -euo pipefail
@@ -105,7 +105,7 @@ jobs:
           python urban/spatial-intelligence/browser.py
           python urban/annual-plan/browser.py
           python urban/tests/regression.py
-      - name: Promote tested immutable V159 at existing endpoint or return to V158
+      - name: Promote tested immutable V160 at existing endpoint or return to V159
         if: github.event_name == 'create'
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
@@ -150,7 +150,7 @@ jobs:
               esac
               sleep 3
             done
-            echo "V159 immutable readback unavailable. Stopping before promotion."
+            echo "V160 immutable readback unavailable. Stopping before promotion."
             return 1
           }
           fallback(){
@@ -158,7 +158,7 @@ jobs:
             current="$(live)"
             [[ "$current" == 159 || "$current" == 160 ]] || return 1
             echo 'Restoring immutable version 159'
-            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 159 -d 'Mazar OpenAI management agent rollback V158' >/dev/null
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 159 -d 'Mazar OpenAI management agent rollback V159' >/dev/null
             verify 159
           }
           if [[ "$RELEASE_REF" == rollback/openai-agent-160 ]]; then
@@ -182,12 +182,12 @@ jobs:
             diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE"
             test "$(latest)" = 159
             # A network error can follow a successful creation. Retry only the reads.
-            clasp create-version "Municipal OpenAI management agent V159 $GITHUB_SHA" || echo "Checking whether Google saved V159"
+            clasp create-version "Municipal OpenAI management agent V160 $GITHUB_SHA" || echo "Checking whether Google saved V160"
           fi
           verify_candidate
           verify 159
-          echo "Verified V159 readback, promoting at original endpoint"
-          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 160 -d "Mazar OpenAI management agent V159" >/dev/null || ! verify 160; then
+          echo "Verified V160 readback, promoting at original endpoint"
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 160 -d "Mazar OpenAI management agent V160" >/dev/null || ! verify 160; then
             fallback; exit 1
           fi
           rm -f "$HOME/.clasprc.json"
