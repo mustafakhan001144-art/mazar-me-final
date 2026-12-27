@@ -16,6 +16,8 @@ export function apply(dir){
  for(const n of names){
   let s=source[n];
   s=one(s,staff,staff+'window.MZMobileQueue?.mount(s);');
+  const entry='if(a.Status==="چاپ شده"&&!n.readOnly)entry(n,i);';
+  s=one(s,entry,'if(a.Status==="چاپ شده"&&!n.readOnly&&n.manager===true&&window.MZMobileQueue)i.body.append(button("دانلود سوالات برای پیش‌نویس ODK",()=>window.MZMobileQueue.exportDraft(n)));'+entry);
   s=one(s,'async function files(e){const t=Array.from(e.files||[]);','async function files(e){const t='+fileSel('e')+';');
   if(n==='Workflow.html'){
    s=one(s,'async function filePayload(t){const a=[...t.files];','async function filePayload(t){const a='+fileSel('t')+';');

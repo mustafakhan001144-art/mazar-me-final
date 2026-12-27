@@ -40,5 +40,11 @@ function mount(input){
 }
 const observer=new MutationObserver(()=>{for(const x of active){if(x.input.isConnected)x.mounted=true;else if(x.mounted)x.dispose()}});
 observer.observe(document.documentElement,{childList:true,subtree:true});
-window.MZMobileQueue={mount,selection};
+function exportDraft(snapshot){
+ const f=snapshot?.form,questions=snapshot?.template?.questions;
+ if(snapshot?.manager!==true||snapshot?.readOnly||f?.Status!=='چاپ شده'||typeof f.Form_Serial!=='string'||!/^FRM-[A-Za-z0-9-]{1,60}$/.test(f.Form_Serial)||!Array.isArray(questions)||!questions.length)return false;
+ const data={draft:true,form:{Form_Serial:f.Form_Serial,Status:f.Status},template:{questions}};
+ const a=el('a'),u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=u;a.download=f.Form_Serial+'-ODK-draft.json';a.hidden=true;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);return true;
+}
+window.MZMobileQueue={mount,selection,exportDraft};
 })();

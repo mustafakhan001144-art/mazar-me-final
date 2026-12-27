@@ -10,6 +10,7 @@ helper=re.search(r'(async function files\(e\)\{.*?\})async function open',work,r
 for name in ['Workflow.html','UnifiedCenter.html']:
  s=(base/name).read_text()
  assert 'window.MZMobileQueue?.mount(s);' in s
+ assert 'n.manager===true&&window.MZMobileQueue' in s
  assert 'a.Status==="چاپ شده"&&!n.readOnly' in s
  assert "serial:t.form.Form_Serial,date:i.value,answers:e,notes:r.value,files:await files(s)" in s
  assert s.count('MZMobileQueue164')==1
@@ -45,6 +46,8 @@ with sync_playwright() as pw:
    assert p.evaluate("testFiles(document.querySelector('#fallback'))")[0]['name']=='fallback.pdf'
    assert not [u for u in requests if u.startswith(('http://','https://'))],requests
    assert not errors,errors
+   assert p.evaluate("MZMobileQueue.exportDraft({manager:false})") is False
+   # JSON is a local download only; a non-manager cannot export.
    p.close()
   b.close()
 print('PASS: real Uppy Core; cumulative native selection, duplicate-safe same payload retries, remove, two-file and byte caps, HEIC rejection, fallback, no network in Chromium/WebKit mobile and desktop')
