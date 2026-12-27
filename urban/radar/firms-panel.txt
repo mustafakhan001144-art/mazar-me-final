@@ -1,0 +1,38 @@
+function mzFirmsPanel164(box,T){
+ const d=document.createElement('details');d.style.marginBlock='8px';
+ d.dataset.firmsSetup164='';
+ d.innerHTML='<summary></summary><p data-note></p><p role="status">…</p><label><input type="password" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" style="box-sizing:border-box;width:100%"></label><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div>';
+ const title=d.querySelector('summary'),note=d.querySelector('[data-note]'),status=d.querySelector('[role=status]'),field=d.querySelector('input'),bar=d.querySelector('div');
+ title.textContent=T('فعال‌سازی NASA FIRMS (نقاط حرارتی)','د NASA FIRMS فعالول','Activate NASA FIRMS (thermal detections)');
+ note.textContent=T('کلید MAP_KEY فقط در تنظیمات محرم سرور ثبت می‌شود و هرگز نمایش داده نمی‌شود. آزمایش با محدوده عمومی شهر انجام می‌شود؛ معلومات شاروالی ارسال نمی‌شود.','کیلي یوازې په سرور کې ساتل کېږي.','The MAP_KEY is saved only in private server settings and is never shown again. Verification uses the public city screening box; no municipal data is sent.');
+ field.placeholder=T('کلید MAP_KEY ناسا FIRMS','د FIRMS MAP_KEY','NASA FIRMS MAP_KEY');
+ field.setAttribute('aria-label',field.placeholder);
+ const messages={
+  ACCESS:T('فقط آمر سیستم صلاحیت دارد.','اجازه نشته.','Manager access required.'),
+  KEY:T('کلید معتبر FIRMS را وارد کنید.','سمه کیلي ولیکئ.','Enter a valid FIRMS MAP_KEY.'),
+  AUTH:T('کلید پذیرفته نشد.','کیلي تایید نه شوه.','Key rejected by NASA FIRMS.'),
+  LIMIT:T('محدودیت درخواست FIRMS؛ بعداً کوشش کنید.','وروسته بیا کوشش وکړئ.','FIRMS rate limit; try again later.'),
+  NETWORK:T('اتصال به FIRMS برقرار نشد.','اړیکه ونه شوه.','Could not reach NASA FIRMS.'),
+  SERVICE:T('خدمات در دسترس نبود.','خدمت نشته.','Service unavailable.')
+ };
+ let busy=false;
+ const btn=(label,op)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=e=>{e.stopPropagation();run(op)};bar.append(b);return b};
+ const enable=btn(T('آزمایش و ثبت کلید','ازموینه او ثبت','Verify and save key'),'enable');
+ const disable=btn(T('حذف کلید','کیلي ړنګول','Remove key'),'disable');
+ function run(op){
+  if(busy)return;
+  const key=field.value.trim();field.value='';
+  if(op==='enable'&&!key){status.textContent=messages.KEY;return}
+  busy=true;enable.disabled=disable.disabled=field.disabled=true;status.textContent='…';
+  const finish=r=>{
+   busy=false;enable.disabled=disable.disabled=field.disabled=false;
+   if(!r?.ok){status.textContent=messages[r?.code]||messages.SERVICE;return}
+   status.textContent=r.configured?T('FIRMS فعال است؛ در دریافت بعدی رادار نمایش داده می‌شود.','FIRMS فعال دی.','FIRMS configured; it will appear in the next radar scan.'):T('کلید FIRMS ثبت نشده؛ رادار KEY REQUIRED نشان می‌دهد.','کیلي نشته.','No FIRMS key saved; radar shows KEY REQUIRED.');
+   field.placeholder=r.configured?T('کلید ثبت‌شده؛ برای تغییر کلید جدید وارد کنید','کیلي ثبت شوې','Key saved; enter a new key only to replace it'):T('کلید MAP_KEY ناسا FIRMS','د FIRMS MAP_KEY','NASA FIRMS MAP_KEY');
+  };
+  try{google.script.run.withSuccessHandler(finish).withFailureHandler(()=>finish(null)).mzFirmsSetup164(op==='enable'?{op,key}:{op})}catch(_){finish(null)}
+ }
+ d.onclick=e=>e.stopPropagation();
+ d.ontoggle=()=>{field.value='';if(d.open)run('status')};
+ const opener=document.createElement('button');opener.type='button';opener.textContent=title.textContent;opener.onclick=e=>{e.stopPropagation();opener.replaceWith(d);d.open=true};box.append(opener);
+}

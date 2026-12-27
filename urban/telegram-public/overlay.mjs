@@ -29,6 +29,16 @@ if(!html.includes('MZ_TELEGRAM_COUNT_159')){
  if(html.split(a).length!==2)throw Error('Missing complaint dashboard anchor');
  html=html.replace(a,"ثبت عمومی · ${number(c.incoming)} &nbsp; تلگرام · ${number(c.telegram)}<!-- MZ_TELEGRAM_COUNT_159 -->");
 }
+if(js.includes('MZ_TELEGRAM_PUBLIC_159')&&!js.includes('deleteWebhook')){
+ js=js.replace("'setMyCommands','sendMessage']","'setMyCommands','sendMessage','deleteWebhook']")
+  .replace("if(op!=='status'&&op!=='enable'&&op!=='pair')","if(op!=='status'&&op!=='enable'&&op!=='pair'&&op!=='clear-webhook')")
+  .replace('const id=mzt159Identity_(token);',()=>'const id=mzt159Identity_(token);\n  if(op===\'clear-webhook\'){\n   mzt159Api_(token,\'deleteWebhook\',{drop_pending_updates:false});\n   return {ok:true,active:false,webhookCleared:true};\n  }');
+}
+if(html.includes('function mzCitizenPanel159(')&&!html.includes('clear-webhook')){
+ html=html.replace("const enable=btn(",()=>"const clear=btn(T('حذف Webhook و آماده‌سازی','Webhook ړنګول','Clear webhook'),'clear-webhook');clear.style.display='none';\n const enable=btn(")
+  .replace("+' ('+(r?.code||'SERVICE')+')';return}",()=>"+' ('+(r?.code||'SERVICE')+')';if(r?.code==='WEBHOOK')clear.style.display='';return}")
+  .replace("status.textContent=(r.active?",()=>"if(r.webhookCleared){clear.style.display='none';status.textContent=T('Webhook حذف شد. اکنون «فعال‌سازی» را بزنید.','Webhook ړنګ شو؛ اوس فعالول ووهئ.','Webhook cleared. Now tap Activate.');return}\n   status.textContent=(r.active?");
+}
 new Script(cc);writeFileSync(complaints,cc);
 new Script(js);for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/gi))new Script(m[1]);
 writeFileSync(file,html);writeFileSync(back,js);

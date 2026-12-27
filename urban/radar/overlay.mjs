@@ -10,6 +10,11 @@ export function applyRadar(dir){
  const names=['MazarRadar.js','MazarUrbanUI.html'];
  for(const n of names)if(!lstatSync(join(dir,n)).isFile()||lstatSync(join(dir,n)).isSymbolicLink())throw Error('Invalid candidate file');
  let s=read(names[0]),full=read(names[1]);
+ if(!s.includes('MZ_FIRMS_SETUP_164'))s+='\n'+readFileSync(new URL('./firms-setup.txt',import.meta.url),'utf8')+'\n';
+ if(!full.includes('function mzFirmsPanel164(')){
+  const anchor='  mzConnect158(box,T);';
+  if(full.split(anchor).length===2)full=full.replace(anchor,()=>readFileSync(new URL('./firms-panel.txt',import.meta.url),'utf8')+'\n'+anchor+'\n  mzFirmsPanel164(box,T);');
+ }
  const marker='<style id="muRadarSkin">',pos=full.indexOf(marker);
  if(pos<0||full.split(marker).length!==2)throw Error('Missing installed radar UI');
  const prefix=full.slice(0,pos);let ui=full.slice(pos);

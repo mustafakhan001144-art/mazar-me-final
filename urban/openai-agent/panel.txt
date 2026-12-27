@@ -25,7 +25,8 @@ function mzOpenAIPanel160(box,api,T){
   TEST:T('آزمایش استدلال ناموفق بود؛ تنظیمات قبلی حفظ شد.','ازموینه ناکامه شوه.','Synthetic reasoning test failed; existing settings preserved.'),
   WAIT:T('۳۰ ثانیه بعد دوباره کوشش کنید.','۳۰ ثانیې وروسته بیا.','Try again after 30 seconds.'),
   CHANGED:T('تنظیمات تغییر کرد؛ تازه‌سازی نمایید.','تنظیمات نوي کړئ.','Settings changed; refresh.'),
-  DISABLED:T('ابتدا عامل OpenAI را فعال کنید.','لومړی فعال کړئ.','Enable the OpenAI agent first.'),
+  DISABLED:T('فعال‌سازی مجدد لازم است: پنل OpenAI را باز کنید و «آزمایش و فعال‌سازی» را بزنید.','بیا فعالول پکار دي.','Re-activation required: open the OpenAI panel and tap Test and enable.'),
+  NETWORK:T('اتصال به OpenAI برقرار نشد؛ تنظیمات قبلی حفظ شد.','اړیکه ونه شوه.','Could not reach OpenAI; existing settings preserved.'),
   SERVICE:T('خدمات در دسترس نبود؛ تحلیل محلی فعال است.','ځايي شننه فعاله ده.','Service unavailable; local analysis still works.')
  };
  const message=code=>messages[code]||messages.SERVICE;
@@ -39,7 +40,7 @@ function mzOpenAIPanel160(box,api,T){
   if(!r.ok){state.textContent=message(r.code);return}
   enabled=r.enabled===true;saved=r.keySaved===true;tested=r.tested===true;
   field.placeholder=saved?T('کلید ثبت‌شده؛ برای تغییر کلید جدید وارد کنید','کیلي ثبت شوې','Key saved; enter a new key only to replace it'):T('کلید API پروژه OpenAI','د OpenAI پروژه کیلي','OpenAI project API key');
-  state.textContent=(enabled?(tested?T('فعال • آزمایش اتصال موفق','فعال؛ ازموینه بریالۍ','Enabled • connection test passed'):T('فعال در تنظیمات • آزمایش اتصال لازم است','ازموینه پکار ده','Enabled in settings • connection test pending')):saved?T('کلید ثبت‌شده؛ غیرفعال','ثبت شوی؛ غیرفعال','Key saved; disabled'):T('کلید ثبت نشده؛ تحلیل محلی فعال است','کیلي نشته','Not configured; local analysis available'))+(r.model?' · '+r.model:'');
+  state.textContent=(enabled?(tested?T('فعال • آزمایش اتصال موفق','فعال؛ ازموینه بریالۍ','Enabled • connection test passed'):T('فعال‌سازی مجدد لازم است؛ «آزمایش و فعال‌سازی» را بزنید (کلید ثبت‌شده دوباره آزمایش می‌شود)','بیا فعالول پکار دي','Re-activation required; tap Test and enable (the saved key is re-tested)')):saved?T('کلید ثبت‌شده؛ غیرفعال — برای فعال‌سازی مجدد «آزمایش و فعال‌سازی» را بزنید','کیلي ثبت شوې؛ بیا فعالول','Key saved; disabled — tap Test and enable to re-activate'):T('کلید ثبت نشده؛ تحلیل محلی فعال است','کیلي نشته','Not configured; local analysis available'))+(r.model?' · '+r.model:'');
   controls();
  }
  enable.onclick=()=>{const key=field.value.trim();field.value='';if(!key&&!saved){state.textContent=message('KEY');return}state.textContent='…';call('setup',{op:'enable',key},show)};

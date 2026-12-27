@@ -6,14 +6,16 @@ function mzCitizenPanel159(box,T){
  title.textContent=T('فعال‌سازی ثبت شکایات تلگرام','د ټیلیګرام شکایتونه فعالول','Activate Telegram complaints');
  const btn=(label,op)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=e=>{e.stopPropagation();run(op)};bar.append(b);return b};
  const enable=btn(T('فعال‌سازی','فعالول','Activate'),'enable'),stop=btn(T('توقف','درول','Stop'),'stop'),pair=btn(T('اتصال خصوصی آمر','د آمر شخصي نښلول','Pair manager'),'pair'),unpair=btn(T('قطع اتصال خصوصی','شخصي اړیکه پرېکول','Unpair manager'),'unpair');
+ const clear=btn(T('حذف Webhook و آماده‌سازی','Webhook ړنګول','Clear webhook'),'clear-webhook');clear.style.display='none';
  function run(op){
   if(op!=='status'&&op!=='pair')links.replaceChildren();
   status.textContent='…';for(const b of bar.children)b.disabled=true;
   const finish=r=>{
    for(const b of bar.children)b.disabled=false;
-   if(!r?.ok){status.textContent=T('اتصال تأیید نشد. توکن و تنظیمات را بررسی کنید.','اړیکه تایید نه شوه.','Connection failed. Check bot token and configuration.')+' ('+(r?.code||'SERVICE')+')';return}
+   if(!r?.ok){status.textContent=T('اتصال تأیید نشد. توکن و تنظیمات را بررسی کنید.','اړیکه تایید نه شوه.','Connection failed. Check bot token and configuration.')+' ('+(r?.code||'SERVICE')+')';if(r?.code==='WEBHOOK')clear.style.display='';return}
    if(r.url){const a=document.createElement('a');a.textContent=T('در تلگرام باز کنید و Start را بزنید (۱۰ دقیقه اعتبار)','په ټیلیګرام کې Start ووهئ','Open Telegram and press Start within 10 minutes');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';links.replaceChildren(a);status.textContent=T('در انتظار اتصال خصوصی','د شخصي اړیکې په تمه','Waiting for pairing');return}
    if(op==='unpair')return run('status');
+   if(r.webhookCleared){clear.style.display='none';status.textContent=T('Webhook حذف شد. اکنون «فعال‌سازی» را بزنید.','Webhook ړنګ شو؛ اوس فعالول ووهئ.','Webhook cleared. Now tap Activate.');return}
    status.textContent=(r.active?T('ثبت شکایات فعال است. پاسخگویی حداکثر چند دقیقه.','شکایتونه فعال دي.','Public intake enabled. Allow a few minutes for a response.'):T('ثبت شکایات هنوز فعال نیست.','شکایتونه لا نه دي فعال.','Public intake is off.'))+(r.health?(' · '+r.health):'')+(r.last?(' · '+r.last):'')+(r.paired?T(' · آمر متصل',' · آمر نښلول شوی',' · Manager paired'):'');
    pair.disabled=!r.active;unpair.disabled=!r.active;stop.disabled=!r.active;
   };
