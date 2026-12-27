@@ -1,0 +1,19 @@
+name: Managed agent bridge review (non-deploying)
+on:
+  pull_request:
+    paths:
+      - 'urban/managed-agent/**'
+      - '.github/workflows/mazar-managed-agent-review.yml'
+permissions:
+  contents: read
+jobs:
+  local-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test urban/managed-agent/*.test.mjs urban/openai-agent/*.test.mjs
