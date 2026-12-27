@@ -1,0 +1,71 @@
+function mzOpenAIPanel160(box,api,T){
+ const d=document.createElement('details');d.dataset.openaiAgent160='';
+ d.style.cssText='margin-top:10px;padding:8px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere';
+ d.innerHTML='<summary style="cursor:pointer;padding:7px"></summary><p data-explain></p><p data-state role="status"></p><label data-keylabel><input type="password" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" style="box-sizing:border-box;width:100%"></label><div class="muQuick"><button type="button" data-enable></button><button type="button" data-disable></button></div><label data-topiclabel><select style="max-width:100%"></select></label><p data-reason-note></p><button type="button" data-reason></button><div role="status" data-result style="overflow-wrap:anywhere"></div>';
+ const el=s=>d.querySelector(s),field=el('input'),state=el('[data-state]'),result=el('[data-result]'),select=el('select');
+ const enable=el('[data-enable]'),disable=el('[data-disable]'),reason=el('[data-reason]');
+ el('summary').textContent=T('عامل OpenAI • تحلیل و فعال‌سازی','د OpenAI عامل','OpenAI agent • activate and analyze');
+ el('[data-explain]').textContent=T('کلید API فقط در تنظیمات محرم سرور ثبت می‌شود. آزمایش اتصال فقط متن آزمایشی می‌فرستد؛ ممکن است هزینۀ API داشته باشد؛ پالیسی نگهداری ارایه‌کننده پابرجاست.','کیلي یوازې په سرور کې ساتل کېږي؛ ازموینه ممکن لګښت ولري.','Your API key is saved only in private server settings. The connection test sends synthetic text only; API charges may apply. The test does not send municipal data; provider retention policies still apply.');
+ field.placeholder=T('کلید API پروژه OpenAI','د OpenAI پروژه کیلي','OpenAI project API key');
+ field.setAttribute('aria-label',field.placeholder);
+ enable.textContent=T('آزمایش و فعال‌سازی','ازموینه او فعالول','Test and enable');
+ disable.textContent=T('غیرفعال‌سازی (حفظ کلید)','غیرفعالول','Disable (retain key)');
+ el('[data-reason-note]').textContent=T('با تأیید شما فقط شمارش‌ها، نوع وظایف، وضعیت ثبت‌شده و مهلت‌های دسته‌بندی‌شده ارسال می‌شود. نام، متن مکتوب، شکایت، مختصات و شناسه ارسال نمی‌شود. سقف موجود ۸ درخواست در روز.','یوازې بې نومه شمېرې او د کار ډول؛ په ورځ ۸ غوښتنې.','On approval, only anonymous counts, record types, workflow and deadline categories are sent. No names, documents, complaints, locations or IDs. Existing limit: eight API requests/day.');
+ reason.textContent=T('تأیید و تحلیل OpenAI','تایید او شننه','Approve and analyze with OpenAI');
+ const topics=[['today',T('اولویت‌های امروز','نن','Today priorities')],['overdue',T('پیگیری مهلت گذشته','ناوخته','Follow-up priorities')],['letters',T('مکاتیب و اسناد','مکتوبونه','Correspondence')],['projects',T('پروژه‌ها و قراردادها','پروژې','Projects')],['findings',T('یافته‌ها و بازدیدها','موندنې','Findings')],['plan',T('پلان و اجراآت','پلان','Plans')],['staff',T('تقسیم کار','د کار وېش','Staff workload')],['districts',T('ارزیابی نواحی','ناحیې','District work')],['complaints',T('آمار شکایات','شکایتونه','Complaint counts')]];
+ for(const [k,v] of topics){const o=document.createElement('option');o.value=k;o.textContent=v;select.append(o)}
+ select.setAttribute('aria-label',T('موضوع تحلیل','موضوع','Analysis topic'));
+ let busy=false,enabled=false,saved=false,tested=false;
+ const messages={
+  ACCESS:T('فقط آمر سیستم صلاحیت دارد.','اجازه نشته.','Manager access required.'),
+  KEY:T('کلید معتبر پروژه OpenAI را وارد کنید.','سمه کیلي ولیکئ.','Enter a valid OpenAI API key.'),
+  AUTH:T('کلید یا صلاحیت پروژه پذیرفته نشد.','کیلي تایید نه شوه.','Key or project permission rejected.'),
+  LIMIT:T('اعتبار API یا محدودیت پروژه را بررسی کنید.','د API اعتبار وګورئ.','Check API billing or rate limits.'),
+  MODEL:T('مدل یا صلاحیت دسترسی مدل را بررسی کنید.','موډل وګورئ.','Check model availability and permissions.'),
+  TEST:T('آزمایش استدلال ناموفق بود؛ تنظیمات قبلی حفظ شد.','ازموینه ناکامه شوه.','Synthetic reasoning test failed; existing settings preserved.'),
+  WAIT:T('۳۰ ثانیه بعد دوباره کوشش کنید.','۳۰ ثانیې وروسته بیا.','Try again after 30 seconds.'),
+  CHANGED:T('تنظیمات تغییر کرد؛ تازه‌سازی نمایید.','تنظیمات نوي کړئ.','Settings changed; refresh.'),
+  DISABLED:T('ابتدا عامل OpenAI را فعال کنید.','لومړی فعال کړئ.','Enable the OpenAI agent first.'),
+  SERVICE:T('خدمات در دسترس نبود؛ تحلیل محلی فعال است.','ځايي شننه فعاله ده.','Service unavailable; local analysis still works.')
+ };
+ const message=code=>messages[code]||messages.SERVICE;
+ const controls=()=>{field.disabled=enable.disabled=busy;disable.disabled=busy||!enabled;reason.disabled=busy||!enabled||!tested};
+ const call=(name,request,finish)=>{
+  if(busy)return;busy=true;controls();
+  const end=r=>{busy=false;controls();if(d.isConnected)finish(r||{ok:false,code:'SERVICE'})};
+  try{const run=google.script.run.withSuccessHandler(end).withFailureHandler(()=>end(null));if(name==='setup')run.mzOpenAISetup160(request);else run.mzOpenAIReason160(request)}catch(_){end(null)}
+ };
+ function show(r){
+  if(!r.ok){state.textContent=message(r.code);return}
+  enabled=r.enabled===true;saved=r.keySaved===true;tested=r.tested===true;
+  field.placeholder=saved?T('کلید ثبت‌شده؛ برای تغییر کلید جدید وارد کنید','کیلي ثبت شوې','Key saved; enter a new key only to replace it'):T('کلید API پروژه OpenAI','د OpenAI پروژه کیلي','OpenAI project API key');
+  state.textContent=(enabled?(tested?T('فعال • آزمایش اتصال موفق','فعال؛ ازموینه بریالۍ','Enabled • connection test passed'):T('فعال در تنظیمات • آزمایش اتصال لازم است','ازموینه پکار ده','Enabled in settings • connection test pending')):saved?T('کلید ثبت‌شده؛ غیرفعال','ثبت شوی؛ غیرفعال','Key saved; disabled'):T('کلید ثبت نشده؛ تحلیل محلی فعال است','کیلي نشته','Not configured; local analysis available'))+(r.model?' · '+r.model:'');
+  controls();
+ }
+ enable.onclick=()=>{const key=field.value.trim();field.value='';if(!key&&!saved){state.textContent=message('KEY');return}state.textContent='…';call('setup',{op:'enable',key},show)};
+ disable.onclick=()=>{field.value='';call('setup',{op:'disable'},r=>{if(r.ok)result.textContent='';show(r)})};
+ reason.onclick=()=>{
+  if(!enabled||!tested)return;result.textContent=T('در حال تحلیل معلومات بی‌نام…','بې نومه شننه…','Analyzing anonymous signals…');
+  call('reason',{topic:select.value,language:api.lang==='en'?'en':api.lang==='ps'?'ps':'fa',confirm:true},r=>{
+   result.replaceChildren();
+   if(!r.ok){result.textContent=message(r.code);return}
+   const head=document.createElement('strong');head.textContent=T('پیشنهادها، نیازمند بررسی و تأیید آمر','وړاندیزونه','Advisory recommendations, manager review required');result.append(head);
+   const actions=Array.isArray(r.actions)?r.actions:[];
+   for(const a of actions.slice(0,3)){
+    const row=document.createElement('div');row.className='muItem';const line=document.createElement('p');line.textContent=String(a.action||'');row.append(line);
+    if(a.title){const b=document.createElement('small');b.textContent=a.title;row.append(b)}
+    const i=Array.isArray(api.data.records)?api.data.records.findIndex(x=>x.k===a.kind&&x.id===a.id):-1;
+    if(i>=0){const b=document.createElement('button');b.type='button';b.textContent=T('بررسی دوسیه','دوسیه','Review case');b.onclick=()=>{box.closest('dialog[open]')?.close();api.open(i)};row.append(b)}
+    result.append(row);
+   }
+   if(r.issue||!actions.length){const p=document.createElement('p');p.textContent=r.issue||message('SERVICE');result.append(p)}
+  });
+ };
+ controls();d.onclick=e=>e.stopPropagation();
+ d.ontoggle=()=>{field.value='';if(d.open)call('setup',{op:'status'},show)};
+ box.addEventListener('toggle',()=>{if(!box.open){field.value='';d.open=false}});
+ // The prior one-topic API controls stay in source but this is the single activation/reasoning surface.
+ const old=box.querySelector('[data-agent-ai]');if(old)old.hidden=true;
+ box.dataset.openaiReady160='';
+ const opener=document.createElement('button');opener.type='button';opener.textContent=el('summary').textContent;opener.onclick=e=>{e.stopPropagation();opener.replaceWith(d);d.open=true};box.append(opener);
+}

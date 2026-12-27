@@ -1,0 +1,123 @@
+// MZ_OPENAI_AGENT_160. Explicit owner-only activation and anonymous, read-only reasoning.
+// Never send document text, citizen narratives, names, locations, identifiers or raw queries.
+function mzOpenAIContext160_(){
+ const c=unContext_();
+ if(!c.admin||!unAdmin_(c.user)||!mzRadarAdmin_(c)||!isManager_(c.user))throw Error('ACCESS');
+ return c;
+}
+function mzOpenAISetup160(request){
+ try{
+  const c=mzOpenAIContext160_();
+  if(!request||typeof request!=='object'||Array.isArray(request))return {ok:false,code:'INVALID'};
+  const op=request.op, keys=Object.keys(request).sort().join(',');
+  if(!['status','enable','disable'].includes(op)||keys!==(op==='enable'?'key,op':'op'))return {ok:false,code:'INVALID'};
+  const p=PropertiesService.getScriptProperties(), cfg=()=>({p:p.getProperties()});
+  const status=()=>{const now=cfg(),s=aiSetupStatus_(now);return {ok:true,enabled:s.keySaved&&s.enabled&&s.validModel,tested:mzOpenAIVerified160_(now),keySaved:s.keySaved,model:s.model}};
+  if(op==='status')return status();
+  if(op==='disable'){locked_(()=>p.setProperty('MZ_AI_ENABLED','no'));return status()}
+  if(typeof request.key!=='string'||request.key.length>512)return {ok:false,code:'INVALID'};
+  const snapshot=cfg().p, key=request.key.trim()||String(snapshot.MZ_AI_KEY||'').trim();
+  if(!/^sk-[A-Za-z0-9_-]{20,509}$/.test(key))return {ok:false,code:'KEY'};
+  const s=aiSetupStatus_({p:snapshot});
+  if(!s.validModel)return {ok:false,code:'MODEL'};
+  // Rate-limit even failed validation. No real municipal data or document is in this request.
+  const allowed=locked_(()=>{
+   const now=Date.now(),last=Number(p.getProperty('MZ_AI_SETUP_LAST_160')||0);
+   if(Number.isFinite(last)&&now-last<30000)return false;
+   p.setProperty('MZ_AI_SETUP_LAST_160',String(now));return true;
+  });
+  if(!allowed)return {ok:false,code:'WAIT'};
+  let response;
+  try{
+   response=UrlFetchApp.fetch('https://api.openai.com/v1/responses',{
+    method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+key},
+    followRedirects:false,muteHttpExceptions:true,
+    payload:JSON.stringify({model:s.model,store:false,instructions:'This is a fictional office exercise. Identify the single outstanding deliverable. A term with unknown starting date has no verified due date. Do not invent dates.',input:JSON.stringify({synthetic:true,inquiry_reply_received:true,quarterly_report_received:false,one_day_term_start_known:false}),max_output_tokens:96,text:{format:{type:'json_schema',name:'synthetic_office_check',strict:true,schema:{type:'object',properties:{next_action:{type:'string',enum:['request_report','request_inquiry_reply','close']},deadline:{type:'string',enum:['unknown','today','tomorrow']}},required:['next_action','deadline'],additionalProperties:false}}}})
+   });
+  }catch(_){return {ok:false,code:'NETWORK'}}
+  const http=response.getResponseCode();
+  if([401,403].includes(http))return {ok:false,code:'AUTH'};
+  if(http===429)return {ok:false,code:'LIMIT'};
+  if([400,404].includes(http))return {ok:false,code:'MODEL'};
+  if(http!==200)return {ok:false,code:'NETWORK'};
+  try{
+   const data=JSON.parse(response.getContentText());
+   const out=(Array.isArray(data.output)?data.output:[]).flatMap(o=>Array.isArray(o.content)?o.content:[]).find(x=>x.type==='output_text');
+   if(data.status!=='completed'||typeof out?.text!=='string')return {ok:false,code:'NETWORK'};
+   const check=JSON.parse(out.text);
+   if(check.next_action!=='request_report'||check.deadline!=='unknown'||Object.keys(check).sort().join(',')!=='deadline,next_action')return {ok:false,code:'TEST'};
+  }catch(_){return {ok:false,code:'NETWORK'}}
+  // Never overwrite an already changed configuration; only validated credentials are saved.
+  const saved=locked_(()=>{
+   const now=cfg().p;
+   if(['MZ_AI_KEY','MZ_AI_ENABLED','MZ_AI_MODEL'].some(k=>now[k]!==snapshot[k]))return false;
+   p.setProperties({MZ_AI_KEY:key,MZ_AI_ENABLED:'yes',MZ_AI_SETUP_TESTED_160:unSha_(key+'|'+s.model)},false);return true;
+  });
+  return saved?status():{ok:false,code:'CHANGED'};
+ }catch(e){return {ok:false,code:String(e.message)==='ACCESS'?'ACCESS':'SERVICE'}}
+}
+function mzOpenAIVerified160_(config){
+ const s=aiSetupStatus_(config),key=String(config.p.MZ_AI_KEY||'').trim();
+ return !!key&&s.validModel&&config.p.MZ_AI_SETUP_TESTED_160===unSha_(key+'|'+s.model);
+}
+const MZ_OPENAI_TOPICS_160={
+ letters:['letters','requests','receipts'],projects:['projects','contracts','inspections','findings'],
+ findings:['inspections','findings','violations'],plan:['plans','activities','reports','projects'],
+ staff:['tasks','checks'],districts:['tasks','inspections','violations'],complaints:['complaints']
+};
+function mzOpenAIAggregates160_(db,user,topic,today){
+ const active=[],counts={};
+ const isDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x));
+ const done=x=>terminal_(x)||['closed','cancelled','done','completed','finished'].includes(x.state);
+ for(const kind of MZ_OPENAI_TOPICS_160[topic]||[]){
+  const rows=(Array.isArray(db[kind])?db[kind]:[]).filter(r=>r&&readable_(db,user,kind,r)&&!sampleWork_(r)&&r.state!=='deleted');
+  const c={registered:rows.length,draft:0,closed:0,open:0,overdue:0,undated:0,review:0};
+  for(const r of rows){
+   if(r.state==='draft'){c.draft++;continue}
+   if(done(r)){c.closed++;continue}
+   const d=isDate(r.due)?r.due:'', overdue=!!d&&d<today, review=r.state==='review';
+   c.open++;if(overdue)c.overdue++;if(!d)c.undated++;if(review)c.review++;
+   if(topic!=='complaints')active.push({kind,row:r,deadline:!d?'none':overdue?'past':d===today?'today':'future',review,
+     evidence:Array.isArray(db.files)&&db.files.some(f=>f.kind===kind&&f.record===r.id)});
+  }
+  counts[kind]=c;
+ }
+ active.sort((a,b)=>Number(b.review)-Number(a.review)||Number(b.deadline==='past')-Number(a.deadline==='past'));
+ const selected=active.slice(0,8);
+ const workload=(Array.isArray(db.users)?db.users:[]).filter(x=>x.role==='expert'&&x.active==='yes').slice(0,20).map((person,i)=>({ref:i+1,open:(Array.isArray(db.tasks)?db.tasks:[]).filter(t=>t.owner===person.id&&!done(t)&&t.state!=='draft'&&t.state!=='deleted').length}));
+ return {selected, payload:{topic,counts,candidates:selected.map((a,i)=>({ref:i+1,kind:a.kind,deadline:a.deadline,awaiting_review:a.review,has_evidence:a.evidence})),staff:workload}};
+}
+function mzOpenAIReason160(request){
+ try{
+  const c=mzOpenAIContext160_();
+  if(!request||typeof request!=='object'||Object.keys(request).sort().join(',')!=='confirm,language,topic'||request.confirm!==true||!['fa','en','ps'].includes(request.language))return {ok:false,code:'INVALID'};
+  const topic=request.topic;
+  if(!['today','overdue',...Object.keys(MZ_OPENAI_TOPICS_160)].includes(topic))return {ok:false,code:'INVALID'};
+  if(!aiEnabled_(c.config)||!mzOpenAIVerified160_(c.config))return {ok:false,code:'DISABLED'};
+  if(topic==='today'||topic==='overdue'){
+   const r=advisor_(c.config,c.db,c.user,{action:'officePlan',language:request.language},c.today);
+   const actions=(Array.isArray(r.actions)?r.actions:[]).slice(0,3).map(a=>({
+    kind:a.kind,id:a.id,title:String(a.title||a.name||'').slice(0,240),action:String(a.action||'').slice(0,400)
+   })).filter(a=>a.action);
+   return {ok:true,actions,issue:r.issue||''};
+  }
+  const {selected,payload}=mzOpenAIAggregates160_(c.db,c.user,topic,c.today);
+  const language=request.language==='en'?'English':request.language==='ps'?'Pashto':'Afghan Dari';
+  const string={type:'string'};
+  const r=aiRequest_(c.config,c.today,{
+   input:JSON.stringify(payload),
+   instructions:'You are an advisory municipal monitoring and evaluation agent. Reply in '+language+'. Use only the aggregate register signals provided. Give up to three concrete evidence-check actions. Ref is a provided numeric candidate reference or 0 for an aggregate recommendation. Do not invent dates, legal rules, measurements, names, external facts, findings or permissions. Empty registers do not prove zero performance or absence of issues. Historic records are not current verified field facts. Never issue decisions or claim that actions have been taken. Distinguish office-wide totals from individual records; letters here are ordinary register only, not the complete archive. No raw text or case names were supplied.',
+   max_output_tokens:450,text:{format:{type:'json_schema',name:'municipal_advisory',strict:true,schema:aiSchema_({actions:{type:'array',items:aiSchema_({ref:{type:'integer'},action:string})}})}}
+  });
+  const clean=x=>typeof x==='string'?x.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,400):'';
+  const used=new Set(), actions=[];
+  for(const a of Array.isArray(r.data?.actions)?r.data.actions:[]){
+   if(!a||!Number.isInteger(a.ref)||a.ref<0||a.ref>selected.length||!clean(a.action)||(a.ref>0&&used.has(a.ref)))continue;
+   if(a.ref>0)used.add(a.ref);
+   const match=a.ref?selected[a.ref-1]:null;
+   actions.push({action:clean(a.action),kind:match?.kind||'',id:match?.row.id||'',title:match?clean(match.row.subject||match.row.name||match.row.title||''):''});
+   if(actions.length===3)break;
+  }
+  return {ok:true,actions,issue:r.issue||(!actions.length?'پیشنهاد قابل استفاده دریافت نشد.':'')};
+ }catch(e){return {ok:false,code:String(e.message)==='ACCESS'?'ACCESS':'SERVICE'}}
+}
