@@ -22,6 +22,7 @@ function mzOpenAIPanel160(box,api,T){
   AUTH:T('کلید یا صلاحیت پروژه پذیرفته نشد.','کیلي تایید نه شوه.','Key or project permission rejected.'),
   LIMIT:T('اعتبار API یا محدودیت پروژه را بررسی کنید.','د API اعتبار وګورئ.','Check API billing or rate limits.'),
   MODEL:T('مدل یا صلاحیت دسترسی مدل را بررسی کنید.','موډل وګورئ.','Check model availability and permissions.'),
+  TEST:T('آزمایش استدلال ناموفق بود؛ تنظیمات قبلی حفظ شد.','ازموینه ناکامه شوه.','Synthetic reasoning test failed; existing settings preserved.'),
   WAIT:T('۳۰ ثانیه بعد دوباره کوشش کنید.','۳۰ ثانیې وروسته بیا.','Try again after 30 seconds.'),
   CHANGED:T('تنظیمات تغییر کرد؛ تازه‌سازی نمایید.','تنظیمات نوي کړئ.','Settings changed; refresh.'),
   DISABLED:T('ابتدا عامل OpenAI را فعال کنید.','لومړی فعال کړئ.','Enable the OpenAI agent first.'),

@@ -32,7 +32,7 @@ function mzOpenAISetup160(request){
    response=UrlFetchApp.fetch('https://api.openai.com/v1/responses',{
     method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+key},
     followRedirects:false,muteHttpExceptions:true,
-    payload:JSON.stringify({model:s.model,store:false,instructions:'Reply with the single word OK.',input:'Connection test only.',max_output_tokens:32})
+    payload:JSON.stringify({model:s.model,store:false,instructions:'This is a fictional office exercise. Identify the single outstanding deliverable. A term with unknown starting date has no verified due date. Do not invent dates.',input:JSON.stringify({synthetic:true,inquiry_reply_received:true,quarterly_report_received:false,one_day_term_start_known:false}),max_output_tokens:96,text:{format:{type:'json_schema',name:'synthetic_office_check',strict:true,schema:{type:'object',properties:{next_action:{type:'string',enum:['request_report','request_inquiry_reply','close']},deadline:{type:'string',enum:['unknown','today','tomorrow']}},required:['next_action','deadline'],additionalProperties:false}}}})
    });
   }catch(_){return {ok:false,code:'NETWORK'}}
   const http=response.getResponseCode();
@@ -42,7 +42,10 @@ function mzOpenAISetup160(request){
   if(http!==200)return {ok:false,code:'NETWORK'};
   try{
    const data=JSON.parse(response.getContentText());
-   if(data.status!=='completed'||!Array.isArray(data.output)||!data.output.some(o=>Array.isArray(o.content)&&o.content.some(x=>x.type==='output_text'&&typeof x.text==='string'&&x.text.trim())))return {ok:false,code:'NETWORK'};
+   const out=(Array.isArray(data.output)?data.output:[]).flatMap(o=>Array.isArray(o.content)?o.content:[]).find(x=>x.type==='output_text');
+   if(data.status!=='completed'||typeof out?.text!=='string')return {ok:false,code:'NETWORK'};
+   const check=JSON.parse(out.text);
+   if(check.next_action!=='request_report'||check.deadline!=='unknown'||Object.keys(check).sort().join(',')!=='deadline,next_action')return {ok:false,code:'TEST'};
   }catch(_){return {ok:false,code:'NETWORK'}}
   // Never overwrite an already changed configuration; only validated credentials are saved.
   const saved=locked_(()=>{
