@@ -1,0 +1,61 @@
+// MZ_SATELLITE_EVIDENCE_161: explicit manager-only, append-only public evidence register.
+const MZ_SAT_SHEET_161='Spatial_Change_Evidence';
+const MZ_SAT_CHECK_161='MZ_SAT_CHECK_161';
+const MZ_SAT_HEADERS_161=['Run_ID','Chunk_Index','Chunk_Count','Imported_UTC','Encoded_Evidence'];
+function mzSatelliteBook161_(){
+ const b=SpreadsheetApp.openById('1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI');
+ if(!b.getSheetByName('projects')||!b.getSheetByName('units'))throw Error('DATABASE');
+ return b;
+}
+function mzSatelliteSheet161_(book,create){
+ let sh=book.getSheetByName(MZ_SAT_SHEET_161);
+ if(!sh&&create){sh=book.insertSheet(MZ_SAT_SHEET_161);sh.getRange(1,1,1,MZ_SAT_HEADERS_161.length).setValues([MZ_SAT_HEADERS_161]);sh.setFrozenRows(1)}
+ if(sh&&sh.getRange(1,1,1,MZ_SAT_HEADERS_161.length).getValues()[0].join('|')!==MZ_SAT_HEADERS_161.join('|'))throw Error('SCHEMA');
+ return sh;
+}
+function mzSatelliteRead161_(sh){
+ if(!sh||sh.getLastRow()<2)return null;
+ const n=sh.getLastRow(),tail=sh.getRange(n,1,1,5).getValues()[0],count=Number(tail[2]);
+ if(!Number.isSafeInteger(count)||count<1||count>15||n-count<1)throw Error('EVIDENCE');
+ const chunks=sh.getRange(n-count+1,1,count,5).getValues();
+ if(chunks.some((r,i)=>r[0]!==tail[0]||Number(r[1])!==i+1||Number(r[2])!==count||typeof r[4]!=='string'||!r[4].startsWith('b64:')))throw Error('EVIDENCE');
+ const json=Utilities.newBlob(Utilities.base64DecodeWebSafe(chunks.map(r=>r[4].slice(4)).join(''))).getDataAsString('UTF-8');
+ const result=mzSatValidate161_(JSON.parse(json));
+ if('SAT-'+unSha_(JSON.stringify(result))!==tail[0])throw Error('EVIDENCE');
+ return {id:tail[0],importedAt:String(tail[3]),result,url:'https://docs.google.com/spreadsheets/d/'+sh.getParent().getId()+'/edit#gid='+sh.getSheetId()};
+}
+function mzSatelliteCheck161_(){
+ const raw=PropertiesService.getScriptProperties().getProperty(MZ_SAT_CHECK_161);
+ if(!raw)return null;try{const c=JSON.parse(raw);return c&&typeof c.checkedAt==='string'&&['no_new_pair','insufficient_coverage','source_unavailable','new_result'].includes(c.state)?{checkedAt:c.checkedAt,state:c.state,latestSceneDate:c.latestSceneDate||''}:null}catch(_){return null}
+}
+function mzSatelliteSetCheck161_(state,latestSceneDate){
+ const value={checkedAt:new Date().toISOString(),state,latestSceneDate:latestSceneDate||''};
+ PropertiesService.getScriptProperties().setProperty(MZ_SAT_CHECK_161,JSON.stringify(value));return value
+}
+function mzSatelliteEvidence161(request){
+ try{
+   mzOpenAIContext160_(); // Reuse existing manager authorization, never read API key or call provider.
+   if(!request||typeof request!=='object'||Array.isArray(request))return {ok:false,code:'INVALID'};
+   if(request.op==='latest'&&Object.keys(request).join(',')==='op'){
+     return {ok:true,evidence:mzSatelliteRead161_(mzSatelliteSheet161_(mzSatelliteBook161_(),false)),check:mzSatelliteCheck161_()};
+   }
+   if(request.op==='check'&&Object.keys(request).sort().join(',')==='confirm,latestSceneDate,op,state'&&request.confirm===true&&['no_new_pair','insufficient_coverage','source_unavailable'].includes(request.state)&&typeof request.latestSceneDate==='string'&&(request.latestSceneDate===''||(/^\d{4}-\d{2}-\d{2}$/.test(request.latestSceneDate)&&Number.isFinite(Date.parse(request.latestSceneDate))&&request.latestSceneDate<=new Date().toISOString().slice(0,10))))return {ok:true,check:locked_(()=>mzSatelliteSetCheck161_(request.state,request.latestSceneDate))};
+   if(request.op!=='save'||request.confirm!==true||Object.keys(request).sort().join(',')!=='confirm,evidence,op')return {ok:false,code:'INVALID'};
+   const result=mzSatValidate161_(request.evidence),json=JSON.stringify(result);
+   if(result.status!=='ok'||json.length>260000)return {ok:false,code:'INVALID'};
+   const id='SAT-'+unSha_(json);
+   return locked_(()=>{
+     const sh=mzSatelliteSheet161_(mzSatelliteBook161_(),true);
+     const url='https://docs.google.com/spreadsheets/d/'+sh.getParent().getId()+'/edit#gid='+sh.getSheetId();
+     if(sh.getLastRow()>1&&sh.getRange(2,1,sh.getLastRow()-1,1).createTextFinder(id).matchEntireCell(true).findNext())return {ok:true,id,url,duplicate:true,check:mzSatelliteSetCheck161_('new_result',result.after.datetime.slice(0,10))};
+     const enc=Utilities.base64EncodeWebSafe(json,Utilities.Charset.UTF_8),chunks=enc.match(/.{1,30000}/g)||[];
+     if(!chunks.length||chunks.length>15)throw Error('EVIDENCE');
+     const now=new Date().toISOString();
+     const rows=chunks.map((chunk,i)=>[id,i+1,chunks.length,now,'b64:'+chunk]);
+     sh.getRange(sh.getLastRow()+1,1,rows.length,5).setValues(rows);
+     const evidence=mzSatelliteRead161_(sh);
+     if(!evidence||evidence.id!==id)throw Error('EVIDENCE');
+     return {ok:true,id,url,duplicate:false,check:mzSatelliteSetCheck161_('new_result',result.after.datetime.slice(0,10))};
+   });
+ }catch(e){return {ok:false,code:['ACCESS','INVALID_EVIDENCE','SCHEMA','DATABASE','EVIDENCE'].includes(String(e.message))?String(e.message):'SERVICE'}}
+}

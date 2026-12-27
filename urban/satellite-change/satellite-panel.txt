@@ -1,0 +1,169 @@
+// MZ_SATELLITE_PANEL_161 -- only full GIS route, no automatic network requests or writes.
+function mzSatellitePanel161(panel,map,L,api,T,areas,geoRows,initial,previews){
+ const box=document.createElement('details');box.className='muSat161';box.open=true;
+ const label=(fa,ps,en)=>T(fa,ps,en);
+ const n=(tag,text)=>{const a=document.createElement(tag);a.textContent=String(text);return a};
+ const button=(txt,fn)=>{const b=n('button',txt);b.type='button';b.onclick=fn;return b};
+ const small=t=>n('small',t),line=t=>n('p',t);
+ const status=n('div',''),results=n('div','');status.className='muSatStatus';status.setAttribute('aria-live','polite');results.className='muSatResults';
+ box.append(n('summary',label('مرکز تشخیص تغییرات شهری • تصاویر و شواهد','د ښاري بدلون موندنې مرکز','Urban change centre • imagery & evidence')),
+ small(label('تصاویر NASA GIBS برای مرور منطقه؛ تحلیل Sentinel جداگانه است. تصاویر روزانه به معنی بازدید یا کشف قطعی نیست.','د NASA عمومي انځورونه او جلا Sentinel څېړنه.','NASA GIBS is regional imagery; Sentinel pixel screening is separate. Daily images are not verified findings.')));
+ const controls=n('div','');controls.className='muSatControls';
+ const now=Date.now(),date=days=>new Date(now-days*86400000).toISOString().slice(0,10);
+ const makeDate=(name,value)=>{const l=n('label',name),i=document.createElement('input');i.type='date';i.value=value;i.min='2018-01-01';i.max=date(0);l.append(i);controls.append(l);return i};
+ const before=makeDate(label('قبل','مخکې','Before'),initial?.before?.datetime?.slice(0,10)||date(30)),after=makeDate(label('بعد','وروسته','After'),initial?.after?.datetime?.slice(0,10)||date(1));
+ before.dataset.satBefore='';after.dataset.satAfter='';
+ const blendLabel=n('label',label('ترکیب تصاویر قبل/بعد','د انځورونو پرتله','Blend before/after'));
+ const blend=document.createElement('input');blend.type='range';blend.min='0';blend.max='100';blend.value='50';blend.dataset.satBlend='';blendLabel.append(blend);controls.append(blendLabel);
+ const pane=map.createPane('muSatellite161');pane.style.zIndex='260';
+ let a,b,gen=0;
+ const remove=()=>{gen++;for(const lyr of [a,b])if(lyr&&map.hasLayer(lyr))map.removeLayer(lyr);a=b=null};
+ const clear=()=>{remove();status.textContent=label('لایه‌های ماهواره خاموش؛ نقشه و ثبت‌های موجود حفظ شدند.','سپوږمکۍ بنده شوه.','Satellite layers off; original map and records preserved.')};
+ const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&d>=before.min&&d<=before.max;
+ function view(){
+   if(!validDate(before.value)||!validDate(after.value)||before.value>=after.value){status.textContent=label('دو تاریخ معتبر و به ترتیب انتخاب کنید.','دوه سمې نېټې وټاکئ.','Select two valid chronological dates.');return}
+   remove();const version=gen,states=[{loaded:0,failed:0},{loaded:0,failed:0}],dates=[before.value,after.value];
+   function update(){
+     if(version!==gen)return;
+     status.textContent=dates.map((d,i)=>d+': '+(states[i].loaded?label('کاشی دریافت شد','انځور راغی','tiles received'):label('تصویر هنوز تأیید نشده','انځور نه دی تایید','imagery not confirmed'))+(states[i].failed?' · '+label('کاشی ناموجود/خطا','انځور نشته','tile unavailable/error'):'')).join(' | ')+' · '+label('دریافت کاشی، پوشش بدون ابر را ثابت نمی‌کند.','ورېځ نه ده تایید شوې.','Tile receipt does not establish cloud-free local coverage.');
+   }
+   function layer(d,i,op){
+     const u='https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/'+d+'/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg';
+     const x=L.tileLayer(u,{pane:'muSatellite161',maxNativeZoom:9,maxZoom:19,minZoom:0,opacity:op,noWrap:true,updateWhenIdle:true,attribution:'Imagery © NASA GIBS / NOAA-20 VIIRS (regional)'});
+     x.on('tileload',()=>{states[i].loaded++;update()});x.on('tileerror',()=>{states[i].failed++;update()});return x;
+   }
+   a=layer(dates[0],0,1).addTo(map);b=layer(dates[1],1,Number(blend.value)/100).addTo(map);update();
+ }
+ blend.oninput=()=>{if(b)b.setOpacity(Number(blend.value)/100)};
+ const apply=button(label('نمایش و مقایسه تصاویر','انځورونه پرتله','Compare imagery'),view);apply.dataset.satCompare='';
+ controls.append(apply,button(label('خاموش کردن تصاویر','انځور بند','Hide imagery'),clear));
+ const source=n('a','NASA GIBS · VIIRS / NOAA-20');source.href='https://nasa-gibs.github.io/gibs-api-docs/';source.target='_blank';source.rel='noopener noreferrer';
+ box.append(controls,small(label('وضوح منطقه‌ای حدود چند صد متر؛ بزرگنمایی وضوح اصلی را افزایش نمی‌دهد.','سیمه ییز انځور؛ زوم کیفیت نه لوړوي.','Regional, several-hundred-metre imagery; overzoom does not increase resolution.')),source,status);
+ const heading=n('h4',label('تحلیل پیکسلی Sentinel-2 و ثبت شواهد','Sentinel-2 تحلیل','Sentinel-2 pixel screening & evidence'));box.append(heading); const cdse=n('a','Copernicus Sentinel-2 · data and resolution');cdse.href='https://documentation.dataspace.copernicus.eu/Data/Sentinel2.html';cdse.target='_blank';cdse.rel='noopener noreferrer';box.append(cdse);
+ let active=null,changeLayer=null,stored=false;
+ const previewBox=n('details','');previewBox.className='muSatPreviews';previewBox.hidden=true;
+ if(previews&&initial?.before&&initial?.after){
+  previewBox.append(n('summary',label('تصاویر واقعی Sentinel-2 قبل و بعد (پیش‌نمایش)','د Sentinel-2 مخکې او وروسته انځورونه','Actual Sentinel-2 before/after browse previews')));
+  const grid=n('div','');grid.className='muSatImages';
+  for(const key of ['before','after']){
+   const jpg=previews[key];
+   if(typeof jpg!=='string'||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(jpg)||jpg.length>120000)continue;
+   const f=n('figure',''),img=document.createElement('img');img.src=jpg;img.loading='lazy';img.alt='Sentinel-2 '+initial[key].datetime;f.append(img,n('figcaption',initial[key].datetime));grid.append(f);
+  }
+  if(grid.children.length===2){previewBox.append(grid,small(label('تصاویر رنگی اصلی Sentinel-2 (کوچک‌شده برای نمایش)، رنگ سیاه پیکسل‌های نامعتبر است؛ وضوح پیش‌نمایش معادل شبکۀ تحلیل نیست.','د Sentinel-2 وړې انځورې، تورې برخې نامعتبرې دي.','Downsampled Sentinel-2 RGB browse images, transparent or black pixels are masked/invalid. Preview resolution is not the analysis grid.')));box.append(previewBox)}
+ }
+
+ const isManager=['admin','manager'].includes(api.data?.account?.role)||api.data?.urban?.role==='manager';
+ const checkLine=n('div',label('آخرین بررسی برنامه‌ریزی‌شده: هنوز ثبت نشده.','وروستی چک: لا ثبت نه دی.','Latest scheduled check: not yet recorded.'));checkLine.className='muSatStatus';box.append(checkLine);
+ function showCheck(c){if(!c||typeof c.checkedAt!=='string')return;const labels={no_new_pair:label('تصویر جدید مناسب یافت نشد','نوې جوړه نشته','No newer suitable pair'),insufficient_coverage:label('پوشش کافی نبود','پوښښ کم دی','Insufficient clear coverage'),source_unavailable:label('منبع در دسترس نبود','سرچینه نشته','Source unavailable'),new_result:label('نتیجۀ جدید ثبت شد','نوې پایله ثبت شوه','New result registered')};checkLine.textContent=label('آخرین بررسی: ','وروستی چک: ','Last check: ')+c.checkedAt+' · '+(labels[c.state]||'—')+(c.latestSceneDate?' · '+label('آخرین تصویر: ','وروستی انځور: ','Latest scene: ')+c.latestSceneDate:'')}
+ const substatus=n('div','');substatus.className='muSatStatus';substatus.setAttribute('aria-live','polite');
+ const actions=n('div','');actions.className='muSatControls';
+ const file=document.createElement('input');file.type='file';file.accept='.json,.geojson,application/json,application/geo+json';file.dataset.satImport='';
+ const fileLabel=n('label',label('بازکردن نتیجهٔ تحلیل GeoJSON','د تحلیل فایل پرانیستل','Open analysis GeoJSON'));fileLabel.append(file);actions.append(fileLabel);
+ const rpc=req=>new Promise((resolve,reject)=>{if(!window.google?.script?.run){reject(Error('RPC'));return}google.script.run.withSuccessHandler(resolve).withFailureHandler(()=>reject(Error('RPC'))).mzSatelliteEvidence161(req)});
+ const exportBtn=button(label('دانلود شواهد','شواهد ښکته کول','Download evidence'),()=>{
+  if(!active)return;const u=URL.createObjectURL(new Blob([JSON.stringify(active,null,2)],{type:'application/geo+json'}));const a=document.createElement('a');a.href=u;a.download='mazar-satellite-evidence.geojson';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+ });
+ const show=button(label('نشان دادن ساحات تغییر در نقشه','بدلونونه په نقشه','Show candidate areas on map'),()=>{if(!active||active.status!=='ok')return;renderLayer()});
+ const hide=button(label('پنهان کردن ساحات تغییر','بدلون پټول','Hide candidate areas'),()=>removeChange());
+ const save=button(label('ثبت نتیجه در بانک شواهد (پس از بررسی)','شواهد ثبت','Save reviewed evidence'),async()=>{
+  if(!active||active.status!=='ok'||!isManager||!window.confirm(label('نتیجه به عنوان شواهد اولیه (نه تخلف تأییدشده) وارد بانک می‌شود. تأیید می‌کنید؟','د لومړنیو شواهدو ثبت تایید کړئ.','Save as preliminary screening evidence, not a confirmed violation?')))return;
+  save.disabled=true;
+  try{const r=await rpc({op:'save',confirm:true,evidence:active});if(!r?.ok)throw Error('RPC');
+   stored=true;showCheck(r.check);substatus.replaceChildren(n('span',r.duplicate?label('قبلاً ثبت شده. ','مخکې ثبت شوی. ','Already registered. '):label('ثبت شواهد تکمیل شد. ','ثبت بشپړ شو. ','Evidence registered. ')));if(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[^/]+\/edit#gid=\d+$/.test(r.url||'')){const a=n('a',label('بانک شواهد','د شواهدو بانک','Evidence register'));a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';substatus.append(a)}
+  }catch(_){substatus.textContent=label('ثبت تأیید نشد؛ نتیجه دانلودشدنی حفظ است.','ثبت نه دی تایید.','Registration not confirmed; the result remains downloadable.')}finally{save.disabled=stored}
+ });
+ const load=button(label('آخرین شواهد ثبت‌شده','وروستي شواهد','Load saved evidence'),async()=>{
+  load.disabled=true;try{const r=await rpc({op:'latest'});if(!r?.ok)throw Error('RPC');showCheck(r.check);if(!r.evidence){substatus.textContent=label('هنوز نتیجۀ ذخیره‌شده وجود ندارد.','ثبت شوې پایله نشته.','No saved analysis yet.');return}accept(r.evidence.result,true);substatus.textContent=label('نسخۀ ثبت‌شده بارگذاری شد.','ثبت شوې نسخه راغله.','Saved evidence loaded.')}catch(_){substatus.textContent=label('دسترسی به ثبت تأیید نشد.','ثبت ته لاسرسی نه شته.','Could not verify access to saved evidence.')}finally{load.disabled=false}
+ });
+ actions.append(show,hide,exportBtn);if(isManager)actions.append(save,load);box.append(actions,substatus,results);
+ if(isManager){
+   const check=n('details','');check.className='muSatCheck';check.append(n('summary',label('ثبت وضعیت آخرین بررسی (بدون ایجاد تخلف)','د وروستي چک حالت','Record latest check status (not a violation)')));
+   const d=document.createElement('input');d.type='date';d.max=date(0);d.dataset.satCheckDate='';
+   const l=n('label',label('تاریخ آخرین صحنۀ بررسی‌شده، در صورت موجودیت','د وروستي انځور نېټه','Latest examined scene date, if known'));l.append(d);check.append(l);
+   const options=[['no_new_pair',label('تصویر جدید مناسب یافت نشد','نوې جوړه نشته','No newer suitable pair')],['insufficient_coverage',label('پوشش کافی نبود','پوښښ کم دی','Insufficient clear coverage')],['source_unavailable',label('منبع در دسترس نبود','سرچینه نشته','Source unavailable')]];
+   for(const [state,t] of options){const btn=button(t,async()=>{if(!window.confirm(label('وضعیت بررسی واقعی را ثبت می‌کنید؟','د چک حالت ثبت کړئ؟','Record the actual check status?')))return;btn.disabled=true;try{const r=await rpc({op:'check',confirm:true,state,latestSceneDate:d.value});if(!r?.ok)throw Error('RPC');showCheck(r.check);substatus.textContent=label('وضعیت آخرین بررسی ثبت شد.','حالت ثبت شو.','Check status registered.')}catch(_){substatus.textContent=label('ثبت تأیید نشد.','ثبت تایید نه شو.','Status registration not confirmed.')}finally{btn.disabled=false}});btn.dataset.satCheckState=state;check.append(btn)}
+   box.append(check);
+ }
+ const coords=g=>g.type==='Point'?[g.coordinates]:g.type==='LineString'?g.coordinates:g.type==='Polygon'?g.coordinates.flat():g.type==='MultiPolygon'?g.coordinates.flat(2):[];
+ const bbox=g=>coords(g).reduce((r,p)=>[Math.min(r[0],p[0]),Math.min(r[1],p[1]),Math.max(r[2],p[0]),Math.max(r[3],p[1])],[Infinity,Infinity,-Infinity,-Infinity]);
+ const overlaps=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
+ function centre(f){const b=bbox(f.geometry);return ((b[1]+b[3])/2).toFixed(6)+', '+((b[0]+b[2])/2).toFixed(6)}
+ function matches(f){const b=bbox(f.geometry);return geoRows.filter(x=>x.r.k==='projects'&&x.geos.some(g=>overlaps(b,bbox(g)))).slice(0,8)}
+ function inRing(p,ring){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a.lat>p[1])!==(b.lat>p[1])&&p[0]<(b.lng-a.lng)*(p[1]-a.lat)/(b.lat-a.lat)+a.lng)inside=!inside}return inside}
+ function district(f){const b=bbox(f.geometry),p=[(b[0]+b[2])/2,(b[1]+b[3])/2];return areas.filter(x=>{const rings=x.shape.getLatLngs();return Array.isArray(rings?.[0])&&rings[0]?.[0]?.lat!==undefined&&inRing(p,rings[0])&&!rings.slice(1).some(r=>inRing(p,r))}).map(x=>x.n).join(', ')||label('خارج/نامشخص','بهر/نامعلوم','Outside/unknown')}
+ function removeChange(){if(changeLayer&&map.hasLayer(changeLayer))map.removeLayer(changeLayer);changeLayer=null}
+ function renderLayer(){
+   removeChange();if(!active?.features.length)return;
+   changeLayer=L.geoJSON(active,{style:{color:'#e04f24',weight:2,fillColor:'#f6ac31',fillOpacity:.35},onEachFeature:(f,lyr)=>{
+    const p=f.properties,d=n('div','');d.append(n('strong',p.changeId),line(label('ساحۀ احتمالی تغییر','احتمالي بدلون','Change candidate')+' · '+p.areaHa.toFixed(2)+' ha'),line(label('ناحیۀ تقریبی (مرکز محدوده): ','اټکلي ناحیه: ','Approximate district (bbox centre): ')+district(f)),line(label('مرکز تقریبی (عرض، طول): ','اټکلي مرکز: ','Approximate centre (lat, lon): ')+centre(f)));
+    for(const x of matches(f))d.append(button(label('دوسیه احتمالی مرتبط: ','اړونده دوسیه: ','Possible project bbox overlap: ')+String(x.r.title||x.r.id),()=>api.open(x.index)));
+    d.append(small(label('اقدام پیشنهادی: تصاویر تاریخ‌دار و GPS ساحوی را با دوسیه و نقشه تطبیق دهید؛ علت تغییر هنوز تثبیت نشده است.','ساحوي ثبوت او GPS وګورئ.','Suggested inspection: compare dated GPS photos and project plan; change cause is unverified.')));lyr.bindPopup(d);
+   }}).addTo(map);
+   const bound=changeLayer.getBounds();if(bound.isValid())map.fitBounds(bound,{padding:[20,20],maxZoom:15,animate:false});
+ }
+
+ // Separate street evidence from remote-sensing results. No inference from small satellite pixels or map edits.
+ const street=n('details','');street.className='muSatStreet';
+ street.append(n('summary',label('شواهد ساحوی • ترافیک، کراچی‌ها، بازارها، ساختمان‌ها','ساحوي شواهد: ترافیک، کراچی، بازار او ودانۍ','Street-level evidence • traffic, carts, bazaars and construction')));
+ street.append(small(label('برای این موارد تصاویر سطح سرک و گزارش تاریخ‌دار و دارای GPS لازم است. شمارۀ زیر ثبت‌های موجود دارای هندسۀ قابل نمایش است، نه شمار مشکلات یا تغییرات واقعی.','ساحوي نېټه لرونکي شواهد اړین دي. دا یوازې ثبت شوي ځایونه دي.','These require dated street-level photos or reports with GPS. Counts are existing locatable records matched by subject, not measured problems or confirmed changes.')));
+ const categories=[
+  {name:label('ترافیک و سرک','ترافیک او سړک','Traffic and roads'),re:/ترافیک|تراف[يی]ک|ازدحام|چراغ راهنمایی|traffic|congestion|road closure/i},
+  {name:label('کراچی‌ها و دستفروشان','کراچۍ او لاس پلورونکي','Handcarts and street vending'),re:/کراچ[یي]|دست.?فروش|دست.?فروشی|street vendor|handcart|hawker/i},
+  {name:label('بازارها و مارکیت‌ها','بازارونه او مارکیټونه','Bazaars and markets'),re:/بازار|مارک[یي]ت|دکاکین|دکان|market|bazaar|stall/i},
+  {name:label('ساختمان و اعمار','ودانۍ او رغونه','Buildings and construction'),re:/ساختمان|اعمار|بلندمنزل|بلاک|construction|building|high-rise/i}
+ ];
+ let streetLayer=null;
+ const hideStreet=()=>{if(streetLayer&&map.hasLayer(streetLayer))map.removeLayer(streetLayer);streetLayer=null};
+ for(const cat of categories){
+   const rows=geoRows.filter(x=>x.geos.length&&cat.re.test(String(x.r.title||'')));
+   const row=n('div','');row.className='muSatStreetRow';
+   row.append(n('strong',cat.name+' · '+rows.length),small(rows.length?label('دوسیه را باز کنید و تاریخ بازدید، عکس و تغیر واقعی را تثبیت کنید.','دوسیه او نېټه تایید کړئ.','Open the dossier to verify dates, photographs and observed change.'):label('ثبت مکانی قابل نمایش در این دسته یافت نشد؛ نبود مشکل ثابت نیست.','ثبت شوی ځای نشته؛ ستونزه نه ردوي.','No locatable matched record; condition unknown, not zero problems.')));
+   if(rows.length){
+     row.append(button(label('نمایش ثبت‌های دارای موقعیت','ثبت شوي ځایونه','Show locatable records'),()=>{
+       hideStreet();streetLayer=L.featureGroup();
+       for(const entry of rows){for(const g of entry.geos){const layer=L.geoJSON(g,{style:{color:'#564cc0',weight:4,fillOpacity:.2},pointToLayer:(_,latlng)=>L.circleMarker(latlng,{color:'#564cc0',radius:8,weight:3,fillOpacity:.6})});const f=n('div','');f.append(n('strong',entry.r.title||entry.r.id),small(label('ثبت موجود؛ تغییر قبل و بعد مستلزم تثبیت است.','ثبت موجود؛ بدلون باید تایید شي.','Existing record; before/after change still needs verification.')),button(label('بازکردن دوسیه','دوسیه پرانیستل','Open dossier'),()=>api.open(entry.index)));layer.bindPopup(f);streetLayer.addLayer(layer)}}
+       streetLayer.addTo(map);if(streetLayer.getBounds().isValid())map.fitBounds(streetLayer.getBounds(),{padding:[15,15],maxZoom:16,animate:false});
+     }));
+     for(const x of rows.slice(0,5))row.append(button(String(x.r.title||x.r.id),()=>api.open(x.index)));
+   }
+   street.append(row);
+ }
+ street.append(button(label('پنهان کردن لایۀ شواهد','شواهد پټول','Hide street evidence'),hideStreet));
+ box.append(street);
+ function accept(data,saved=false){
+  const v=mzSatValidate161_(data);removeChange();active=v;stored=saved;previewBox.hidden=!(previews&&v.before?.id===initial?.before?.id&&v.after?.id===initial?.after?.id);results.replaceChildren();substatus.textContent='';
+  const c=v.coverage,ok=v.status==='ok';show.disabled=!ok||!v.features.length;hide.disabled=!ok;exportBtn.disabled=false;save.disabled=!ok||stored;
+  results.append(n('strong',ok?label('غربالگری سطح کم‌پوشش گیاهی؛ نیازمند تثبیت ساحوی','پیکسلي پایله؛ ساحوي تایید غواړي','Low-vegetation surface screening; requires field verification'):label('تحلیل قابل نتیجه‌گیری نیست؛ نبود تغییر ثابت نشده.','پایله نه ده تایید.','Analysis inconclusive; absence of change is not established.')));
+  if(v.before&&v.after){results.append(line(v.before.datetime+' → '+v.after.datetime));for(const sc of [v.before,v.after]){const a=n('a',sc.id);a.href='https://earth-search.aws.element84.com/v1/collections/'+encodeURIComponent(sc.collection)+'/items/'+encodeURIComponent(sc.id);a.target='_blank';a.rel='noopener noreferrer';const l=n('small','');l.append(a);results.append(l)}} if(v.generatedAt)results.append(small(label('زمان تحلیل: ','د تحلیل وخت: ','Processed at: ')+v.generatedAt));
+  results.append(small(label('حد بررسی: ','د څېړنې حدود: ','Screened extent: ')+v.aoi.bbox.join(', ')));
+  if(c)results.append(line(label('پوشش مشترک پیکسل‌های معتبر: ','د باوري پیکسل پوښښ: ','Common valid-pixel coverage: ')+c.validPercent.toFixed(1)+'%'));
+  if(v.method)results.append(line(label('شبکۀ تحلیل: ','پیکسلي اندازه: ','Analysis grid: ')+v.method.pixelSizeM+' m · '+label('حداقل قطعه: ','لږ تر لږه: ','Minimum patch: ')+v.method.minPatchPixels+' px'));
+  if(ok){
+   if(v.before?.id==='S2A_42SUF_20261116_1_L2A'&&v.after?.id==='S2C_42SUF_20261214_0_L2A'&&v.features.length===1&&v.features[0].properties.changeId==='SC-S2A_42SUF_20261116_1_L2A-S2C_42SUF_20261214_0_L2A-170'&&v.features[0].properties.pixelCount===31&&JSON.stringify(v.features[0].geometry)===JSON.stringify(initial?.features?.[0]?.geometry)){
+     const radar=n('details','');radar.className='muSatRadar';
+     radar.append(n('summary',label('تطبیق آزمایشی رادار Sentinel-1 • نه تأیید تخلف','د Sentinel-1 ازمایښت','Sentinel-1 RTC radar pilot • not confirmation')));
+     radar.append(line(label('۲۵ نوامبر تا ۱۹ دسامبر ۲۰۲۶ • Sentinel-1D، جهت نزولی، مدار نسبی ۱۵۱، VV، شبکۀ ۲۰ متر.','۲۵ نومبر تر ۱۹ دسمبر ۲۰۲۶؛ Sentinel-1D مدار ۱۵۱، VV، ۲۰ متر.','25 Nov → 19 Dec 2026 • Sentinel-1D descending, relative orbit 151, VV, 20 m grid.')));
+     radar.append(line(label('نمونۀ پیرامون ساحۀ کاندید: ۴۰۹۶/۴۰۹۶ پیکسل معتبر؛ میانه تغییر رادار داخل ۳۱ پیکسل ساحه +۰٫۵۷ dB، بیرون ساحه +۳٫۰۷ dB.','شاوخوا ۴۰۹۶ پیکسل باوري؛ دننه +۰٫۵۷ dB، دباندې +۳٫۰۷ dB.','Local 1.28 × 1.28 km radar sample: 4,096/4,096 valid. Median paired VV change within the 31-cell optical polygon +0.57 dB; outside +3.07 dB.')));
+     radar.append(small(label('نتیجه: رادار تغییر ساخت‌وساز را مستقل تأیید نکرده است؛ نمونه محدود است و تاریخ تصاویر یکسان نیست. تحلیل دو قطبش و چند تاریخ و تثبیت میدانی لازم است.','رادار ساختماني بدلون نه تاییدوي؛ ساحوي شواهد اړین دي.','This is a local matched-grid feasibility result, not a citywide radar detector. It does not independently confirm construction; optical/radar dates differ. Multi-date VV/VH and registration checks remain necessary.')));
+     for(const id of ['S1D_IW_GRDH_1SDV_20261125T013034_20261125T013059_005617_00AC59_rtc','S1D_IW_GRDH_1SDV_20261219T013033_20261219T013058_005967_00B878_rtc']){
+       const a=n('a',id);a.href='https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-1-rtc/items/'+id;a.target='_blank';a.rel='noopener noreferrer';const l=n('small','');l.append(a);radar.append(l)
+     }results.append(radar)
+   }
+   results.append(line(label('قطعات کاندید: ','احتمالي برخې: ','Candidate patches: ')+v.features.length+' / '+v.totalCandidatePatches+' · '+v.features.reduce((s,f)=>s+f.properties.areaHa,0).toFixed(2)+' ha'));
+   const list=n('div','');list.className='muSatList';for(const f of v.features.slice().sort((x,y)=>y.properties.areaM2-x.properties.areaM2).slice(0,20)){
+    const row=n('div','');row.append(n('strong',f.properties.changeId+' · '+f.properties.areaHa.toFixed(2)+' ha · '+label('ناحیه تقریبی ','اټکلي ناحیه ','Approx. district ')+district(f)));row.append(small(label('مرکز تقریبی (عرض، طول): ','اټکلي مرکز: ','Approximate centre (lat, lon): ')+centre(f)));
+    const focus=button(label('نمایش موقعیت','ځای ښکاره','Locate'),()=>{if(!changeLayer){renderLayer()}const b=L.geoJSON(f).getBounds();if(b.isValid())map.fitBounds(b,{padding:[20,20],maxZoom:16,animate:false})});row.append(focus);
+    for(const x of matches(f))row.append(button(label('احتمال ارتباط با دوسیه: ','اړونده دوسیه: ','Possible dossier overlap: ')+String(x.r.title||x.r.id),()=>api.open(x.index)));
+    row.append(small(label('تعقیب پیشنهادی: بازدید، عکس تاریخ‌دار و تطبیق با نقشه/بل احجام.','ساحوي بازدید، عکس او نقشه.','Suggested: site visit, dated photos, compare plan/BOQ.')));list.append(row);
+   }results.append(list);
+  }
+  for(const w of v.warnings)results.append(small(w));
+  results.append(small(label('این اطلاعات فقط تغییر سطح را غربال می‌کند؛ علت، پیشرفت فیصدی، تخلف و اجرای قرارداد را ثابت نمی‌کند.','دا بدلونونه سرغړونه یا قرارداد نه ثابتوي.','This screens surface changes only; it does not prove cause, percent progress, violations or contract compliance.')));
+ }
+ file.onchange=async()=>{if(!file.files?.length)return;const f=file.files[0];file.value='';try{if(f.size>1000000)throw Error('SIZE');accept(JSON.parse(await f.text()))}catch(_){substatus.textContent=label('فایل شواهد معتبر نیست؛ نتیجه قبلی حفظ شد.','فایل ناسم دی.','Invalid evidence file; previous result preserved.')}};
+ show.disabled=hide.disabled=exportBtn.disabled=save.disabled=true;
+ panel.querySelector('.muCanvas').before(box);
+ if(initial){try{accept(initial)}catch(_){results.append(line(label('نمونۀ تحلیل معتبر نیست.','پایله ناسمه ده.','Bundled analysis not valid.')))}}else results.append(line(label('نتیجۀ تحلیل Sentinel هنوز ثبت نشده؛ فایل واقعی تحلیل را وارد کنید.','تحلیل لا نشته.','No Sentinel analysis loaded; import a real analysis result.')));
+ if(isManager&&window.google?.script?.run){const snapshot=active;rpc({op:'latest'}).then(r=>{if(r?.ok)showCheck(r.check);const v=r?.evidence?.result;if(r?.ok&&v&&active===snapshot&&Date.parse(v.after?.datetime||'')>=Date.parse(snapshot?.after?.datetime||'1970-01-01')){accept(v,true);substatus.textContent=label('آخرین نتیجۀ ثبت‌شده بارگذاری شد.','وروستۍ پایله راغله.','Latest registered evidence loaded.')}}).catch(()=>{})}
+}

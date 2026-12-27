@@ -1,0 +1,39 @@
+// MZ satellite screening: geometry and provenance only. Shared client/server validation.
+function mzSatValidate161_(x){
+ const fail=()=>{throw Error('INVALID_EVIDENCE')},obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+ const num=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
+ const text=(v,max=160)=>typeof v==='string'&&v.length>0&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
+ const dt=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/.test(v)&&Number.isFinite(Date.parse(v));
+ if(!obj(x)||x.type!=='FeatureCollection'||x.schemaVersion!==1||!['ok','insufficient_clear_coverage','unavailable'].includes(x.status)||!Array.isArray(x.features)||x.features.length>400)fail();
+ const a=x.aoi,b=a?.bbox;
+ if(a?.crs!=='EPSG:4326'||!Array.isArray(b)||b.length!==4||!b.every((v,i)=>num(v,i%2?36.60:67.03,i%2?36.85:67.43))||b[0]>=b[2]||b[1]>=b[3])fail();
+ const scene=v=>{
+  if(!obj(v)||!text(v.id,180)||!dt(v.datetime)||!text(v.collection,100)||!/^[A-Za-z0-9._:-]+$/.test(v.id)||!/^[A-Za-z0-9._:-]+$/.test(v.collection))fail();
+  return {id:v.id,datetime:v.datetime,collection:v.collection,cloudCover:num(v.cloudCover,0,100)?v.cloudCover:null};
+ };
+ const before=x.before?scene(x.before):null,after=x.after?scene(x.after):null;
+ if(before&&after&&Date.parse(before.datetime)>=Date.parse(after.datetime))fail();
+ const cv=x.coverage,method=x.method, coverage=cv&&num(cv.validPercent,0,100)&&Number.isSafeInteger(cv.validPixels)&&Number.isSafeInteger(cv.totalPixels)&&cv.totalPixels>0&&cv.validPixels>=0&&cv.validPixels<=cv.totalPixels&&Math.abs(cv.validPercent-100*cv.validPixels/cv.totalPixels)<.11?{validPercent:cv.validPercent,validPixels:cv.validPixels,totalPixels:cv.totalPixels}:null;
+ const m=method&&num(method.pixelSizeM,10,60)&&Number.isSafeInteger(method.minPatchPixels)&&method.minPatchPixels>=4&&method.minPatchPixels<=100000?{pixelSizeM:method.pixelSizeM,minPatchPixels:method.minPatchPixels,minimumPairedClearPercent:num(method.minimumPairedClearPercent,60,100)?method.minimumPairedClearPercent:60,thresholds:obj(method.thresholds)?Object.fromEntries(Object.entries(method.thresholds).filter(([k,v])=>/^[A-Za-z0-9_]{1,40}$/.test(k)&&num(v,-10000,10000)).slice(0,20)):{}}:null;
+ if(x.status==='ok'&&(!before||!after||!coverage||!m||coverage.validPercent<m.minimumPairedClearPercent))fail();
+ if(x.status!=='ok'&&x.features.length)fail();
+ let points=0;const ids=new Set();
+ const ring=r=>{
+   if(!Array.isArray(r)||r.length<4||r.length>8000)fail();
+   points+=r.length;if(points>30000)fail();
+   for(const p of r)if(!Array.isArray(p)||p.length!==2||!num(p[0],b[0]-.002,b[2]+.002)||!num(p[1],b[1]-.002,b[3]+.002))fail();
+   if(r[0][0]!==r[r.length-1][0]||r[0][1]!==r[r.length-1][1])fail();
+   return r.map(p=>p.map(v=>Math.round(v*1e7)/1e7))
+ };
+ const polygon=p=>{if(!Array.isArray(p)||!p.length||p.length>100)fail();return p.map(ring)};
+ const features=x.features.map(f=>{
+  const g=f?.geometry,p=f?.properties;
+  if(f?.type!=='Feature'||!obj(p)||!g||!['Polygon','MultiPolygon'].includes(g.type)||p.category!=='surface_change_candidate'||!text(p.changeId,100)||ids.has(p.changeId)||!num(p.areaM2,1,1e9)||!Number.isSafeInteger(p.pixelCount)||p.pixelCount<m.minPatchPixels||p.pixelCount>coverage.validPixels||!num(p.meanScore,0,10000))fail();
+  if(Math.abs(p.areaM2-p.pixelCount*m.pixelSizeM*m.pixelSizeM)>Math.max(1,p.areaM2*.05))fail();
+  ids.add(p.changeId);
+  const c=g.type==='Polygon'?polygon(g.coordinates):Array.isArray(g.coordinates)&&g.coordinates.length<=100&&g.coordinates.length?g.coordinates.map(polygon):fail();
+  return {type:'Feature',geometry:{type:g.type,coordinates:c},properties:{changeId:p.changeId,category:'surface_change_candidate',areaM2:p.areaM2,areaHa:p.areaM2/10000,pixelCount:p.pixelCount,meanScore:p.meanScore,beforeDate:before.datetime,afterDate:after.datetime}};
+ });
+ const totalCandidatePatches=Number.isSafeInteger(x.totalCandidatePatches)&&x.totalCandidatePatches>=features.length&&x.totalCandidatePatches<=1000000?x.totalCandidatePatches:features.length; 
+ return {type:'FeatureCollection',schemaVersion:1,status:x.status,generatedAt:dt(x.generatedAt)?x.generatedAt:null,totalCandidatePatches,aoi:{bbox:b,crs:'EPSG:4326'},before,after,coverage,method:m,warnings:Array.isArray(x.warnings)?x.warnings.filter(v=>text(v,280)).slice(0,8):[],features};
+}
