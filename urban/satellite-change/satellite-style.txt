@@ -1,0 +1,24 @@
+
+#muicSpatialRoute .muSat161{margin:8px 0;padding:10px;border:1px solid var(--line,#bccbd0);border-radius:10px;background:var(--paper,#fff);color:var(--ink,#173c44);overflow:hidden;overflow-wrap:anywhere;min-width:0}
+#muicSpatialRoute .muSat161 summary{font-weight:bold;cursor:pointer;margin-bottom:8px}
+#muicSpatialRoute .muSat161 small{display:block;color:var(--muted,#476368);line-height:1.55;font-size:12px}
+#muicSpatialRoute .muSat161 p{margin:5px 0}
+#muicSpatialRoute .muSat161 h4{margin:12px 0 6px}
+#muicSpatialRoute .muSatControls{display:flex;flex-wrap:wrap;gap:6px;align-items:end;margin:6px 0}
+#muicSpatialRoute .muSatControls label{display:grid;gap:2px;max-width:100%;font-size:12px;min-width:0}
+#muicSpatialRoute .muSatControls input{display:block;max-width:100%;min-width:0;min-height:32px;font:inherit;color:inherit;direction:ltr}
+#muicSpatialRoute .muSat161 button{border:1px solid var(--line,#bccbd0);border-radius:6px;background:var(--paper,#fff);padding:6px 8px;cursor:pointer;font:inherit;font-size:12px;min-height:34px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#muicSpatialRoute .muSat161 button:disabled{opacity:.55;cursor:not-allowed}
+#muicSpatialRoute .muSatStatus{margin:6px 0;font-size:12px;line-height:1.5;color:var(--muted,#476368)}
+#muicSpatialRoute .muSatResults{font-size:13px;margin:6px 0;max-height:420px;overflow:auto}
+#muicSpatialRoute .muSatList{display:grid;gap:5px}
+#muicSpatialRoute .muSatList>div{border:1px solid var(--line,#bccbd0);padding:6px;border-radius:6px;display:grid;gap:4px}
+@media print{#muicSpatialRoute .muSatControls,#muicSpatialRoute .muSat161 button{display:none!important}#muicSpatialRoute .muSatResults{max-height:none;overflow:visible}}
+
+#muicSpatialRoute .muSatPreviews{margin:8px 0}
+#muicSpatialRoute .muSatPreviews[hidden]{display:none}
+#muicSpatialRoute .muSatImages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-width:100%}
+#muicSpatialRoute .muSatImages figure{margin:0;min-width:0}
+#muicSpatialRoute .muSatImages img{width:100%;height:auto;display:block;border-radius:4px;background:#111}
+#muicSpatialRoute .muSatImages figcaption{font-size:11px;text-align:center;direction:ltr}
+@media(max-width:600px){#muicSpatialRoute .muSatImages{grid-template-columns:1fr}}
