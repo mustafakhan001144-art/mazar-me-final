@@ -1,0 +1,264 @@
+name: Mazar map API connectivity
+on:
+  pull_request:
+    paths: ['urban/map-api/**', '.github/workflows/mazar-map-api.yml']
+  create:
+permissions:
+  contents: read
+concurrency:
+  group: muic-operations-release-162
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: >-
+      github.repository == 'mustafakhan001144-art/mazar-me-final' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'integration/map-api-162' && github.base_ref == 'main') ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && (github.event.ref == 'release/map-api-162' || github.event.ref == 'rollback/map-api-162')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Acquire pinned document tools browser dependencies
+        run: npm install --prefix urban/documents --ignore-scripts --no-fund --no-audit --omit=optional
+      - name: Read production version and compare editor privately
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          [[ "$(git remote get-url origin)" =~ ^https://github\.com/mustafakhan001144-art/mazar-me-final(\.git)?$ ]]
+          test -n "$CLASPRC_JSON"
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          w="$(mktemp -d)"; mkdir "$w"/{base,editor,candidate,saved,stagebase}
+          echo "PRIVATE_ROOT=$w" >> "$GITHUB_ENV"
+          for d in base editor candidate saved stagebase; do printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$w/$d/.clasp.json"; done
+          cd "$w/base"
+          live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end')"
+          latest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
+          echo "Pinned version $live, latest immutable version $latest"
+          clasp pull --versionNumber "$live" >/dev/null
+          (cd "$w/stagebase" && clasp pull --versionNumber 160 >/dev/null)
+          (cd "$w/editor" && clasp pull >/dev/null)
+          (cd "$w/saved" && clasp pull --versionNumber "$latest" >/dev/null)
+          diff -qr --exclude='.clasp*' "$w/editor" "$w/saved" >/dev/null && echo "Editor matches latest immutable version" || echo "Editor differs from latest immutable version"
+          diff -qr --exclude='.clasp*' "$w/base" "$w/editor" | sed -E 's#/[a-zA-Z0-9./_-]+/(base|editor)/?#\1/#g' | head -60 || true
+          sha256sum AsiRouter.html UnityCore.js AsiWorkspace.js MazarProductionCore.js
+          echo "PINNED=$live" >> "$GITHUB_ENV"
+          echo "LATEST=$latest" >> "$GITHUB_ENV"
+          echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
+          cp -a "$w/base/." "$w/candidate/"
+      - name: Recognize and protect the exact named-agent review draft
+        if: github.event.ref != 'rollback/map-api-162'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "STAGED_AGENT=0" >> "$GITHUB_ENV"
+          if diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base" >/dev/null; then exit 0; fi
+          mkdir "$PRIVATE_ROOT/staged" "$PRIVATE_ROOT/staged-overlay"
+          for f in overlay.mjs server.txt panel.txt; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/urban/managed-agent/$f?ref=c8334a3fe30ac1282b158f626b94aff68aa7c819" --jq .content | base64 -d > "$PRIVATE_ROOT/staged-overlay/$f"
+          done
+          unset GH_TOKEN
+          (cd "$PRIVATE_ROOT/staged-overlay" && printf '%s\n' '1db43dcbfa7c43119421835870435235589d254902652f76f67adf7a839b9eda  overlay.mjs' '889b31b5f4f0edc77545fc0c6b9dc5a36e5bafa57ed9dece85cc86209b95abf7  server.txt' '75dc41809ccf73c037f9e69fa1be59d35eddf43d80485984376383baf375aafb  panel.txt' | sha256sum -c -)
+          cp -a "$PRIVATE_ROOT/stagebase/." "$PRIVATE_ROOT/staged/"
+          node "$PRIVATE_ROOT/staged-overlay/overlay.mjs" "$PRIVATE_ROOT/staged"
+          if diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/staged" >/dev/null; then
+            echo "Exact PR #81 named-agent draft verified; retain private staging without promoting it"
+            echo "STAGED_AGENT=1" >> "$GITHUB_ENV"
+          else
+            echo "Editor is not the known named-agent draft; other guards will refuse unfamiliar edits"
+          fi
+      - name: Build map connectivity on immutable V161 and run isolated regression tests
+        if: github.event.ref != 'rollback/map-api-162'
+        run: |
+          set -euo pipefail
+          test "$PINNED" = 161
+          [[ "$LATEST" == 161 || "$LATEST" == 162 ]]
+          node urban/map-api/overlay.mjs "$V139_CANDIDATE"
+          cp -a "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          node urban/map-api/overlay.mjs "$PRIVATE_ROOT/check"
+          diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          files=(MazarRadar.js)
+          for file in "${files[@]}"; do
+            test -f "$PRIVATE_ROOT/base/$file"
+            test -s "$V139_CANDIDATE/$file" && test ! -L "$V139_CANDIDATE/$file" || exit 1
+          done
+          diff -qr "${files[@]/#/--exclude=}" "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
+          if [[ "$LATEST" == 162 ]]; then
+            diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$V139_CANDIDATE"
+          fi
+          if ! diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null; then
+            if [[ "${STAGED_AGENT:-0}" != 1 ]]; then
+              test "$LATEST" = 161
+              diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
+            fi
+          fi
+          node --test urban/map-api/*.test.mjs urban/satellite-change/*.test.mjs urban/openai-agent/*.test.mjs urban/telegram-public/*.test.mjs urban/telegram/*.test.mjs urban/operations/*.test.mjs urban/annual-plan/*.test.mjs urban/spatial-intelligence/*.test.mjs urban/print/*.test.mjs urban/agent/*.test.mjs urban/radar/*.test.mjs urban/correspondence/*.test.mjs urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
+          python -m pip install -r urban/satellite-change/requirements.txt
+          (cd urban/satellite-change && python -m unittest -v test_scan.py)
+          python unity/authority-ocr.test.py
+          node --test tests/*.mjs
+      - name: Exercise three workspaces and prior flows in isolated Chromium
+        if: github.event.ref != 'rollback/map-api-162'
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium webkit >/dev/null
+          
+          python urban/documents/browser.py
+          python urban/operations/browser.py
+          python urban/telegram/browser.py
+          python urban/telegram-public/browser.py
+          python urban/openai-agent/browser.py
+          python urban/satellite-change/browser.py
+          python urban/tests/live.py
+          python urban/tests/browser.py
+          python urban/radar/browser.py
+          python urban/agent/browser.py
+          python urban/print/browser.py
+          python urban/spatial-intelligence/browser.py
+          python urban/annual-plan/browser.py
+          python urban/tests/regression.py
+      - name: Promote tested immutable V162 at existing endpoint or return to V161
+        if: github.event_name == 'create'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REF: ${{ github.event.ref }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$(git remote get-url origin)" =~ ^https://github\.com/mustafakhan001144-art/mazar-me-final(\.git)?$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          unset GH_TOKEN
+          cd "$PRIVATE_ROOT"
+          mkdir audit readback
+          for d in audit readback; do cp base/.clasp.json "$d/"; done
+          (cd base && tar -czf ../pinned-before-release.tgz .)
+          tar -tzf pinned-before-release.tgz >/dev/null
+          cd audit
+          test ! -e "$HOME/.clasprc.json"
+          export -n CLASPRC_JSON
+          authenticate(){ printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; }
+          restore_needed=0
+          restore_editor(){
+            [[ "${STAGED_AGENT:-0}" == 1 ]] || return 0
+            local current check
+            current="$(mktemp -d "$PRIVATE_ROOT/check-editor.XXXXXX")"
+            cp "$PRIVATE_ROOT/editor/.clasp.json" "$current/"
+            (cd "$current" && clasp pull >/dev/null) || return 1
+            if ! diff -qr --exclude='.clasp*' "$current" "$PRIVATE_ROOT/editor" >/dev/null; then
+              diff -qr --exclude='.clasp*' "$current" "$V139_CANDIDATE" >/dev/null || { echo "Unknown editor modification; refusing restoration overwrite"; return 1; }
+              (cd "$PRIVATE_ROOT/editor" && clasp push >/dev/null) || true
+            fi
+            check="$(mktemp -d "$PRIVATE_ROOT/restored.XXXXXX")"
+            cp "$PRIVATE_ROOT/editor/.clasp.json" "$check/"
+            (cd "$check" && clasp pull >/dev/null) || return 1
+            diff -qr --exclude='.clasp*' "$check" "$PRIVATE_ROOT/editor" || return 1
+            restore_needed=0
+            echo "Exact named-agent staging editor privately restored and verified"
+          }
+          clean_release(){
+            local result=$?
+            trap - EXIT
+            if [[ "$restore_needed" == 1 ]]; then restore_editor || result=1; fi
+            rm -f "$HOME/.clasprc.json"
+            exit "$result"
+          }
+          trap clean_release EXIT
+          authenticate
+          live(){ clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end'; }
+          latest(){ clasp list-versions --json | jq -er 'map(.versionNumber)|max'; }
+          verify(){ for n in {1..5}; do if [[ "$(live)" == "$1" ]]; then echo "LIVE VERSION $1"; return 0; fi; sleep 3; done; return 1; }
+          verify_candidate(){
+            local n version dir
+            for n in {1..15}; do
+              version="$(latest)" || version=''
+              case "$version" in
+                162)
+                  dir="$(mktemp -d "$PRIVATE_ROOT/immutable.XXXXXX")"
+                  cp .clasp.json "$dir/"
+                  if (cd "$dir" && clasp pull --versionNumber 162 >/dev/null); then
+                    diff -qr --exclude='.clasp*' "$dir" "$V139_CANDIDATE" || return 1
+                    return 0
+                  fi
+                  ;;
+                161|'') ;;
+                *) echo "Unexpected Apps Script version. Stopping before promotion."; return 1 ;;
+              esac
+              sleep 3
+            done
+            echo "V162 immutable readback unavailable. Stopping before promotion."
+            return 1
+          }
+          fallback(){
+            local current
+            current="$(live)"
+            [[ "$current" == 161 || "$current" == 162 ]] || return 1
+            echo 'Restoring immutable version 161'
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 161 -d 'Mazar map API connectivity rollback V161' >/dev/null
+            verify 161
+          }
+          if [[ "$RELEASE_REF" == rollback/map-api-162 ]]; then
+            test "$(live)" = 162
+            fallback
+            exit
+          fi
+          test "$RELEASE_REF" = release/map-api-162
+          test "$(live)" = 161
+          test "$(latest)" = "$LATEST"
+          clasp pull >/dev/null
+          diff -qr --exclude='.clasp*' . ../editor
+          diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
+          diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
+          if [[ "$LATEST" == 161 ]]; then
+            if ! diff -qr --exclude='.clasp*' . "$V139_CANDIDATE" >/dev/null; then
+              if [[ "${STAGED_AGENT:-0}" == 1 ]]; then
+                diff -qr --exclude='.clasp*' . ../editor
+                restore_needed=1
+              else
+                diff -qr --exclude='.clasp*' . ../base
+              fi
+              (cd "$V139_CANDIDATE" && clasp push >/dev/null)
+            fi
+            (cd ../readback && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE"
+            test "$(latest)" = 161
+            # A network error can follow a successful creation. Retry only the reads.
+            clasp create-version "Municipal map API connectivity V162 $GITHUB_SHA" || echo "Checking whether Google saved V162"
+          fi
+          verify_candidate
+          if [[ "$restore_needed" == 1 ]]; then restore_editor; fi
+          verify 161
+          echo "Verified V162 map source readback, promoting at original endpoint"
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 162 -d "Mazar map API connectivity V162" >/dev/null || ! verify 162; then
+            fallback; exit 1
+          fi
+          rm -f "$HOME/.clasprc.json"
+          if ! python "$GITHUB_WORKSPACE/urban/tests/live.py" --candidate; then
+            authenticate
+            fallback; exit 1
+          fi
+          authenticate
+          verify 162
+          echo "Production source matches the tested immutable build"
+      - name: Clean up private source
+        if: always()
+        run: |
+          if [[ "${PRIVATE_ROOT:-}" == /tmp/tmp.* ]]; then rm -rf "$PRIVATE_ROOT"; fi
+
