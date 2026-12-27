@@ -1,0 +1,28 @@
+// MZ_WORKSPACE_ANALYTICS_164: read-only projection of authorized source records.
+function mzWorkspaceAnalyticsRpc_(request) {
+  if (!request || Object.keys(request).join(',')!=='op' || request.op!=='urbanWorkspaceAnalytics') return {ok:false,code:'INVALID'};
+  try {
+    const ctx=unContext_();
+    if (!ctx.admin || !unAdmin_(ctx.user) || !mzRadarAdmin_(ctx)) return {ok:false,code:'ACCESS'};
+    const visible=(kind,includeDraft=false)=>(ctx.db[kind]||[]).filter(r=>r&&r.id&&!['deleted','archived'].includes(r.state)&&(includeDraft||r.state!=='draft')&&unCan_(ctx,ctx.user,kind,r));
+    const exact=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
+    const pct=v=>{const n=exact(v);return n!==null&&n<=100?n:null};
+    const all=visible('projects',true),active=all.filter(p=>p.state!=='draft');
+    const allIds=new Set(active.map(p=>p.id));if(allIds.size!==active.length)throw Error('DUPLICATE');
+    const grouped=Object.create(null);
+    for(const c of visible('contracts')) if(allIds.has(c.project)) (grouped[c.project] ||= []).push(c);
+    // Exact IDs only. Use the same amount semantics as unityPortfolio_, not inferred totals from unrelated rows.
+    const projects=active.map(p=>{
+      const list=grouped[p.id]||[],amounts=list.map(c=>exact(c.amount));
+      const contract=amounts.length&&amounts.every(v=>v!==null)?amounts.reduce((sum,v)=>sum+Math.round(v*100),0)/100:null;
+      const serial=p.snapshot?.registry?.serial||'';
+      return {id:p.id,serial,title:String(p.name||p.id),unit:String(p.unit||''),state:String(p.state||''),phase:String(p.phase||''),
+        budget:exact(p.budget),contract,paid:exact(entryValue_('projects',p,'paid')),spent:exact(p.snapshot?.metrics?.spent),
+        planned:pct(p.planned),reported:pct(p.reported),verified:pct(p.verified),due:p.extended||p.due||''};
+    });
+    const reports=visible('reports').map(r=>({id:r.id,title:String(r.name||r.id),unit:String(r.unit||''),state:String(r.state||''),from:String(r.from||''),to:String(r.to||'')}));
+    const value={date:ctx.today||ctx.now?.today||'',projects,drafts:all.length-active.length,reports};
+    if(JSON.stringify(value).length>350000)return {ok:false,code:'SIZE'};
+    return {ok:true,value};
+  } catch(_) {return {ok:false,code:'SERVICE'}}
+}
