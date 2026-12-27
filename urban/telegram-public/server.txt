@@ -8,7 +8,7 @@ const MZT159_CATS_=['roads','waste','drain','building','market','other'];
 const MZT159_NAMES_=['سرک و پیاده‌رو','زباله و تنظیف','آبرو و کانال','ساختمان','بازار و دستفروشان','سایر مشکلات'];
 const MZT159_COMMANDS_=[{command:'start',description:'ثبت شکایت شهروندی'},{command:'complaint',description:'ثبت شکایت جدید'},{command:'track',description:'پیگیری با شماره تعقیب'},{command:'form',description:'فورم همراه تصویر و موقعیت'},{command:'cancel',description:'لغو ثبت ناتمام'},{command:'help',description:'راهنمای ثبت و پیگیری'},{command:'office',description:'ورود به سیستم کارمندان'}];
 function mzt159Api_(token,method,body){
- if(!/^\d{5,16}:[A-Za-z0-9_-]{25,100}$/.test(token)||!['getMe','getWebhookInfo','getUpdates','setMyCommands','sendMessage'].includes(method))throw Error('BOT_CONFIG');
+ if(!/^\d{5,16}:[A-Za-z0-9_-]{25,100}$/.test(token)||!['getMe','getWebhookInfo','getUpdates','setMyCommands','sendMessage','deleteWebhook'].includes(method))throw Error('BOT_CONFIG');
  // Never log a bot URL, token or response body. Telegram is the only destination.
  try{
   const r=UrlFetchApp.fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'post',contentType:'application/json',payload:JSON.stringify(body||{}),followRedirects:false,muteHttpExceptions:true});
@@ -36,9 +36,13 @@ function mzCitizenBot159(op){
    return {ok:true,active:false};
   }
   if(op==='unpair'){p.deleteProperty('MZT159_MANAGER');p.deleteProperty('MZT159_PAIR');return {ok:true}}
-  if(op!=='status'&&op!=='enable'&&op!=='pair')return {ok:false,code:'INVALID'};
+  if(op!=='status'&&op!=='enable'&&op!=='pair'&&op!=='clear-webhook')return {ok:false,code:'INVALID'};
   if(!token)return {ok:false,code:'TOKEN'};
   const id=mzt159Identity_(token);
+  if(op==='clear-webhook'){
+   mzt159Api_(token,'deleteWebhook',{drop_pending_updates:false});
+   return {ok:true,active:false,webhookCleared:true};
+  }
   if(op==='pair'){
    if(p.getProperty(MZT159_ENABLED_)!==id)return {ok:false,code:'DISABLED'};
    const code=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'').slice(0,12);

@@ -1,0 +1,34 @@
+// MZ_FIRMS_SETUP_164. Admin-only NASA FIRMS MAP_KEY setup.
+// Problem: MZ_FIRMS_MAP_KEY is read by the radar sources but nothing in the
+// app could set it, so radar always reported KEY REQUIRED.
+// Pattern mirrors the Telegram/OpenAI setup panels: verify first with a
+// public-data request, save only on success, never return or log the key.
+function mzFirmsSetup164(request){
+ try{
+  const c=unContext_();
+  if(!c.admin||!unAdmin_(c.user)||!mzRadarAdmin_(c))return {ok:false,code:'ACCESS'};
+  if(!request||typeof request!=='object'||Array.isArray(request))return {ok:false,code:'INVALID'};
+  const op=request.op,keys=Object.keys(request).sort().join(',');
+  if(!['status','enable','disable'].includes(op)||keys!==(op==='enable'?'key,op':'op'))return {ok:false,code:'INVALID'};
+  const p=PropertiesService.getScriptProperties();
+  const saved=()=>/^[A-Za-z0-9]{16,80}$/.test(p.getProperty('MZ_FIRMS_MAP_KEY')||'');
+  if(op==='status')return {ok:true,configured:saved()};
+  if(op==='disable'){p.deleteProperty('MZ_FIRMS_MAP_KEY');return {ok:true,configured:false};}
+  const key=typeof request.key==='string'?request.key.trim():'';
+  if(!/^[A-Za-z0-9]{16,80}$/.test(key))return {ok:false,code:'KEY'};
+  // Public screening box only; no municipal data leaves the system.
+  let r;
+  try{
+   r=UrlFetchApp.fetch('https://firms.modaps.eosdis.nasa.gov/api/area/csv/'+key+'/VIIRS_SNPP_NRT/67.07,36.63,67.39,36.82/1',
+    {followRedirects:false,muteHttpExceptions:true});
+  }catch(_){return {ok:false,code:'NETWORK'};}
+  const http=r.getResponseCode();
+  if([401,403].includes(http))return {ok:false,code:'AUTH'};
+  if(http===429)return {ok:false,code:'LIMIT'};
+  if(http!==200)return {ok:false,code:'NETWORK'};
+  const head=r.getContentText().slice(0,200);
+  if(!/^latitude,longitude,/.test(head)||!head.includes('acq_date'))return {ok:false,code:'AUTH'};
+  p.setProperty('MZ_FIRMS_MAP_KEY',key);
+  return {ok:true,configured:saved()};
+ }catch(_){return {ok:false,code:'SERVICE'};}
+}
