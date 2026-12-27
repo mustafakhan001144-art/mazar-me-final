@@ -1,5 +1,5 @@
 """Run actual bundled Uppy with synthetic files; never use Apps Script or customer data."""
-import os,re
+import os,re,json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 base=Path(os.environ['V139_CANDIDATE'])
@@ -48,6 +48,10 @@ with sync_playwright() as pw:
    assert not errors,errors
    assert p.evaluate("MZMobileQueue.exportDraft({manager:false})") is False
    # JSON is a local download only; a non-manager cannot export.
+   with p.expect_download() as downloaded:
+    assert p.evaluate("MZMobileQueue.exportDraft({manager:true,form:{Form_Serial:'FRM-1405-0000',Status:'چاپ شده',privateField:'synthetic-secret'},template:{questions:[{id:'Q1',text:'Approved synthetic question',type:'text'}]},unrelated:'synthetic-secret'})") is True
+   data=json.loads(Path(downloaded.value.path()).read_text())
+   assert data['form']=={'Form_Serial':'FRM-1405-0000','Status':'چاپ شده'} and 'unrelated' not in data and len(data['template']['questions'])==1
    p.close()
   b.close()
 print('PASS: real Uppy Core; cumulative native selection, duplicate-safe same payload retries, remove, two-file and byte caps, HEIC rejection, fallback, no network in Chromium/WebKit mobile and desktop')
