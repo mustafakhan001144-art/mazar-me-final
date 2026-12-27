@@ -1,0 +1,9 @@
+{
+  "name": "mazar-mobile-intake",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@uppy/core": "6.4.0",
+    "esbuild": "0.25.0"
+  }
+}

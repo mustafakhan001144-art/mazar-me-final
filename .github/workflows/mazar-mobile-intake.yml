@@ -1,0 +1,61 @@
+name: Mazar mobile intake isolated check
+on:
+  pull_request:
+    paths: ['urban/mobile-intake/**','.github/workflows/mazar-mobile-intake.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'mustafakhan001144-art/mazar-me-final' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/mobile-intake-164' && github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @google/clasp@3.4.1
+      - run: npm install --prefix urban/mobile-intake --ignore-scripts --no-fund --no-audit
+      - name: Fetch immutable private production V163, read only
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+          DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CLASPRC_JSON"
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          w="$(mktemp -d)";mkdir "$w/base" "$w/candidate"
+          echo "PRIVATE_ROOT=$w" >> "$GITHUB_ENV"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$w/base/.clasp.json"
+          cd "$w/base"
+          live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end')"
+          test "$live" = 163
+          clasp pull --versionNumber 163 >/dev/null
+          cp -a "$w/base/." "$w/candidate/"
+          echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
+      - name: Build and verify exactly two changed client files
+        run: |
+          set -euo pipefail
+          node urban/mobile-intake/overlay.mjs "$V139_CANDIDATE"
+          diff -qr --exclude=UnifiedCenter.html --exclude=Workflow.html "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
+          cp -a "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          node urban/mobile-intake/overlay.mjs "$PRIVATE_ROOT/check"
+          diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+      - name: Browser and XLSForm synthetic tests
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.51.0 openpyxl==3.1.5
+          python -m playwright install --with-deps chromium webkit >/dev/null
+          python urban/mobile-intake/browser.py
+          (cd urban/mobile-intake/odk && python -m unittest -v test_odk.py)
+      - name: Clean private source
+        if: always()
+        run: |
+          if [[ "$PRIVATE_ROOT" == /tmp/tmp.* ]]; then rm -rf "$PRIVATE_ROOT"; fi
