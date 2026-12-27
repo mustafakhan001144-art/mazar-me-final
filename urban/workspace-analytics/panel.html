@@ -1,0 +1,168 @@
+<style id="mzAnalytics164Style">
+[data-mz-analytics]{margin-block:12px;min-width:0;max-width:100%;overflow:hidden}
+[data-mz-analytics] .mza-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:8px}
+[data-mz-analytics] :is(button,input,select){min-height:44px;min-width:0;max-width:100%;font:inherit}
+[data-mz-analytics] [hidden]{display:none!important}
+[data-mz-analytics] .mza-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-block:10px}
+[data-mz-analytics] .mza-stat{padding:10px;border:1px solid var(--line);border-radius:8px}
+[data-mz-analytics] .mza-stat strong{display:block;color:var(--teal);font-size:1.13em;overflow-wrap:anywhere}
+[data-mz-analytics] .mza-native{overflow:auto;max-height:480px}
+[data-mz-analytics] .mza-native table{width:100%;border-collapse:collapse}
+[data-mz-analytics] .mza-native th,[data-mz-analytics] .mza-native td{vertical-align:top;padding:7px;border:1px solid var(--line);text-align:start}
+[data-mz-analytics] .mza-grid{max-width:100%;min-width:0}
+[data-mz-analytics] .mza-value{white-space:nowrap;unicode-bidi:isolate}
+[data-mz-analytics] .mzdPlot{min-height:300px}
+@media (max-width:600px){[data-mz-analytics] .mza-controls{display:grid;grid-template-columns:1fr}[data-mz-analytics] .mza-controls>*{width:100%;box-sizing:border-box}[data-mz-analytics]{padding:10px}}
+</style>
+<script>
+window.MZWorkspaceAnalytics=(()=>{
+ 'use strict'; // MZ_WORKSPACE_ANALYTICS_164
+ const missing='نیازمند تثبیت';
+ const list=x=>Array.isArray(x)?x:[];
+ const known=v=>v!==null&&v!==undefined&&String(v).trim()!==''&&!/^(undefined|null|nan)$/i.test(String(v).trim());
+ const number=v=>known(v)&&typeof v!=='boolean'&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
+ const fmt=v=>number(v)==null?missing:Number(v).toLocaleString('fa-AF',{maximumFractionDigits:2});
+ const pct=v=>number(v)==null?missing:fmt(v)+'٪';
+ const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(parent)parent.append(n);return n};
+ const btn=(label,fn,parent)=>{const b=el('button',label,parent);b.type='button';b.onclick=fn;return b};
+ const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15)).replace(/ي/g,'ی').replace(/ك/g,'ک').trim();
+ const unitName=(data,id)=>[...list(data?.urban?.departments),...list(data?.offices),...list(data?.operational)].find(x=>x.id===id)?.name||
+   [...list(data?.offices),...list(data?.operational)].find(x=>x.id===id)?.fa||id||missing;
+ function details(parent,title){
+   const d=el('details',null,parent);d.className='mzdBox';d.dataset.mzAnalytics='1';el('summary',title,d);return d;
+ }
+ function chart(host,title,options,click){
+   const d=el('details',null,host);d.className='mzdBox';el('summary',title,d);
+   const draw=window.MZDocs?.analytics?.plot(d,options,click||(()=>{}));
+   if(!draw){el('p','نمودار در دسترس نیست؛ فهرست اصلی را ببینید.',d);return ()=>{}}
+   d.ontoggle=()=>{if(d.open)void draw()};
+   return ()=>{if(d.open)void draw()};
+ }
+ // The library assets are loaded only for a requested advanced table; the native table remains a fallback.
+ function table(host,cols,getRows,onRow,native){
+   const buttonBar=el('div',null,host);buttonBar.className='mza-controls';
+   const gridBox=el('div',null,host);gridBox.className='mza-grid';gridBox.dataset.grid='';gridBox.hidden=true;if(native.parentNode===host){host.insertBefore(buttonBar,native);host.insertBefore(gridBox,native)}
+   let grid,ready=false,active=false;
+   const toggle=btn('جدول پیشرفته',async()=>{
+     toggle.disabled=true;
+     try{
+       if(!active)await Promise.all([window.MZDocs.analytics.lib('skin'),window.MZDocs.analytics.lib('table')]);
+       if(!host.isConnected)return;
+       active=!active;gridBox.hidden=!active;native.hidden=active;toggle.textContent=active?'جدول عادی':'جدول پیشرفته';
+       if(active&&!grid){
+         grid=new window.Tabulator(gridBox,{index:'_key',data:getRows(),height:470,layout:'fitDataStretch',
+           textDirection:getComputedStyle(host).direction,placeholder:'موردی یافت نشد',
+           columns:cols.map(c=>({title:c.label,field:c.key,width:c.width||135,formatter:cell=>{const d=el('span',c.format?c.format(cell.getValue()):(known(cell.getValue())?String(cell.getValue()):missing));return d},variableHeight:true,
+             sorter:c.numeric?(a,b)=>{const x=number(a),y=number(b);return x===null?(y===null?0:1):y===null?-1:x-y}:'string'}))});
+         grid.on('rowClick',(_,row)=>{if(onRow)onRow(row.getData())});
+         grid.on('tableBuilt',()=>{ready=true;grid.replaceData(getRows())});
+       }else if(active){grid.redraw(true)}
+     }catch(_){active=false;native.hidden=false;gridBox.hidden=true;toggle.textContent='جدول پیشرفته';}
+     finally{toggle.disabled=false}
+   },buttonBar);
+   const reset=()=>{if(active){active=false;native.hidden=false;gridBox.hidden=true;toggle.textContent='جدول پیشرفته'}};
+   window.MZDocs?.analytics?.lifetime(gridBox,()=>grid?.destroy());
+   return {update:()=>{if(ready)grid.replaceData(getRows())},reset};
+ }
+ function nativeTable(parent,cols,rows,open){
+   const box=el('div',null,parent);box.className='mza-native';
+   const t=el('table',null,box),h=el('tr',null,el('thead',null,t)),body=el('tbody',null,t);
+   for(const c of cols){const td=el('th',c.label,h);td.scope='col'}
+   const update=()=>{
+     body.replaceChildren();
+     for(const row of rows()){
+       const tr=el('tr',null,body);cols.forEach((c,i)=>{
+         const td=el('td',null,tr),text=c.format?c.format(row[c.key]):(known(row[c.key])?String(row[c.key]):missing);
+         if(i===0&&open)btn(text,()=>open(row),td);else el('span',text,td).className=c.numeric?'mza-value':'';
+       });
+     }
+   };
+   update();return {box,update};
+ }
+ // Progress records are individual measurements, not contributions to a weighted overall plan score.
+ function annual(parent,source){
+   if(parent.querySelector('[data-mz-annual-analytics]'))return null;
+   const {activities,box,onSelect}=source;let chosen=list(activities);
+   const d=details(parent,'تحلیل پیشرفته و جدول تعاملی پلان');
+   d.dataset.mzAnnualAnalytics='1';parent.insertBefore(d,box);
+   el('p','تعداد فعالیت و پوشش شواهد هر محور؛ درصد پیشرفت پروژه به فیصدی تحقق پلان تبدیل نمی‌شود.',d);
+   const rows=()=>chosen.map(a=>({_key:a.id,row:a.row,goal:a.goal,target:a.target,area:a.area,owner:a.owner,reported:a.actualReported,verified:a.actualVerified,achievement:a.achievement}));
+   const cols=[{key:'row',label:'ردیف',width:80},{key:'goal',label:'فعالیت',width:260},{key:'target',label:'هدف',width:170},{key:'area',label:'محور',width:155},{key:'owner',label:'مرجع پیشنهادی',width:155},{key:'reported',label:'اجراآت گزارش‌شده',format:v=>known(v)?String(v):missing},{key:'verified',label:'اجراآت تأییدشده',format:v=>known(v)?String(v):missing},{key:'achievement',label:'تحقق ثبت‌شده',numeric:true,format:pct}];
+   // Keep the original table and filtered print logic untouched. Alternate table uses exactly its currently filtered rows.
+   const grid=table(d,cols,rows,r=>{grid.reset();onSelect?.(r._key)},box);
+   const grouping=()=>{const map=new Map();for(const a of chosen){const key=a.area||missing;const v=map.get(key)||{name:key,total:0,reported:0,verified:0};v.total++;if(known(a.actualReported))v.reported++;if(known(a.actualVerified))v.verified++;map.set(key,v)}return [...map.values()]};
+   const draw=chart(d,'نمودار فعالیت‌های فلترشده و پوشش شواهد',ink=>{
+     const g=grouping();
+     return {legend:{textStyle:{color:ink}},grid:{left:'30%',right:18,top:50,bottom:35},xAxis:{type:'value',minInterval:1,axisLabel:{color:ink}},yAxis:{type:'category',data:g.map(v=>v.name),axisLabel:{color:ink,width:105,overflow:'truncate'}},series:[['total','فعالیت'],['reported','رقم گزارش'],['verified','رقم تأیید']].map(([key,name])=>({name,type:'bar',data:g.map(v=>v[key])}))};
+   });
+   d.ontoggle=()=>{if(!d.open)grid.reset()};
+   return {update(next){chosen=list(next);grid.update();draw()}};
+ }
+ function scope(api){
+   const {data,page}=api;
+   if(!data?.admin||data.account?.role!=='admin'||!['projects','units','reports'].includes(page))return;
+   const root=document.querySelector('#view .content');if(!root||root.querySelector('[data-mz-workspace-analytics]'))return;
+   const title=page==='projects'?'تحلیل تعاملی پروژه‌ها و ارقام مالی':page==='reports'?'تحلیل تعاملی گزارش‌های ادارات':'تحلیل تعاملی اجراآت ادارات';
+   const host=details(root,title);host.dataset.mzWorkspaceAnalytics=page;
+   root.prepend(host);
+   const status=el('p','برای دریافت تحلیل از ثبت‌های موجود، این بخش را باز کنید.',host);
+   const retry=btn('تازه‌سازی تحلیل',()=>load(),host);
+   const body=el('div',null,host);let loading=false,loaded=false;
+   const openProject=row=>api.openRows({related:['projects|'+row._key]});
+   const openDepartment=row=>{
+     const ids=list(data.records).filter(x=>x.unit===row._key&&(page!=='reports'||x.k==='reports')&&x.id).map(x=>x.k+'|'+x.id);
+     if(ids.length)api.openRows({related:ids});else status.textContent='ثبت مرتبط قابل نمایش در این بخش موجود نیست.';
+   };
+   async function load(){
+     if(loading)return;loading=true;retry.disabled=true;status.textContent='در حال دریافت…';
+     try{
+       const p=await api.rpc({op:'urbanWorkspaceAnalytics'});
+       if(!host.isConnected)return;
+       if(!p||!Array.isArray(p.projects)||!Array.isArray(p.reports))throw Error('DATA');
+       body.replaceChildren();if(page==='projects')projects(body,p,data,openProject);else departments(body,p,data,page,openDepartment);
+       status.textContent='آخرین بررسی: '+(p.date||missing);loaded=true;
+     }catch(_){status.textContent='دریافت تحلیل تکمیل نشد؛ فهرست‌های اصلی فعال‌اند. دوباره کوشش کنید.'}
+     finally{retry.disabled=false;loading=false}
+   }
+   host.ontoggle=()=>{if(host.open&&!loaded)void load()};
+ }
+ function projects(parent,packet,data,open){
+   const source=list(packet.projects).map(p=>({...p,_key:p.id,department:unitName(data,p.unit)}));let filtered=source;
+   const summary=el('div',null,parent);summary.className='mza-summary';
+   el('p','پیش‌نویس‌ها جدا از این تحلیل: '+(packet.drafts??missing)+'؛ جمع قرارداد، بودجه، پرداخت و مصرف به هم اضافه نمی‌شوند. ارقام موجود لزوماً تصدیق پرداخت یا اجرای ساحوی نیستند.',parent);
+   const fields=[['budget','بودجه ثبت‌شده'],['contract','مبلغ قراردادهای ثبت‌شده'],['paid','پرداخت ثبت‌شده'],['spent','مصرف ثبت‌شده']];
+   function totals(){
+     summary.replaceChildren();
+     const c=el('div',null,summary);c.className='mza-stat';el('small','پروژه‌های نمایش‌داده‌شده',c);el('strong',filtered.length+' از '+source.length,c);
+     for(const [key,label] of fields){const rows=filtered.map(p=>number(p[key])).filter(v=>v!==null);const d=el('div',null,summary);d.className='mza-stat';el('small',label+' (AFN)',d);el('strong',rows.length?fmt(rows.reduce((a,b)=>a+b,0)):missing,d);el('span',rows.length+' رقم موجود از '+filtered.length,d)}
+   }
+   const controls=el('div',null,parent);controls.className='mza-controls';
+   const search=el('input',null,controls);search.placeholder='جستجوی پروژه';search.setAttribute('aria-label','جستجوی پروژه');
+   const select=el('select',null,controls);select.setAttribute('aria-label','اداره پروژه');el('option','همه ادارات',select).value='';
+   for(const [id,name] of new Map(source.map(x=>[x.unit,x.department])))if(id)el('option',name,select).value=id;
+   const cols=[{key:'title',label:'پروژه',width:300},{key:'serial',label:'شماره',width:145},{key:'department',label:'اداره',width:160},...fields.map(([key,label])=>({key,label:label+' AFN',numeric:true,format:fmt})),...['planned','reported','verified'].map((key,i)=>({key,label:['پلان‌شده','گزارش‌شده','رقم تأییدشده'][i],numeric:true,format:pct})),{key:'due',label:'مهلت ثبت‌شده'}];
+   const native=nativeTable(parent,cols,()=>filtered,open),grid=table(parent,cols,()=>filtered,open,native.box);
+   const chartOptions=(keys,labels,ink,percent=false)=>({legend:{textStyle:{color:ink}},grid:{left:'32%',right:35,top:58,bottom:35},xAxis:{type:'value',...(percent?{max:100}:{}),axisLabel:{color:ink}},yAxis:{type:'category',inverse:true,data:filtered.map(p=>p.title),axisLabel:{color:ink,width:105,overflow:'truncate'}},dataZoom:filtered.length>7?[{type:'slider',orient:'vertical',yAxisIndex:0,startValue:0,endValue:6,width:13,right:3}]:[],series:keys.map((key,i)=>({name:labels[i],type:'bar',data:filtered.map(p=>number(p[key]))}))});
+   const money=chart(parent,'مقایسۀ بودجه، قرارداد، پرداخت و مصرفِ موجود (AFN)',ink=>chartOptions(fields.map(x=>x[0]),fields.map(x=>x[1]),ink),e=>{if(filtered[e.dataIndex])open(filtered[e.dataIndex])});
+   const progress=chart(parent,'مقایسۀ پیشرفت گزارش‌شده و رقم تأییدشده (نه تحقق پلان سالانه)',ink=>chartOptions(['planned','reported','verified'],['پلان‌شده','گزارش‌شده','رقم تأییدشده'],ink,true),e=>{if(filtered[e.dataIndex])open(filtered[e.dataIndex])});
+   function filter(){const q=normalize(search.value);filtered=source.filter(p=>(!select.value||p.unit===select.value)&&(!q||normalize([p.title,p.serial,p.department].join(' ')).includes(q)));totals();native.update();grid.update();money();progress()}
+   search.oninput=filter;select.onchange=filter;filter();
+ }
+ function departments(parent,packet,data,page,open){
+   const map=new Map();
+   for(const r of list(data.urban?.departments)){if(r.id)map.set(r.id,{_key:r.id,name:r.name||unitName(data,r.id),open:number(r.open),overdue:number(r.overdue),unassigned:number(r.unassigned),reportCount:0,verified:0})}
+   for(const r of list(packet.reports)){if(!r.unit)continue;if(!map.has(r.unit))map.set(r.unit,{_key:r.unit,name:unitName(data,r.unit),open:null,overdue:null,unassigned:null,reportCount:0,verified:0});let x=map.get(r.unit);x.reportCount++;if(r.state==='verified')x.verified++}
+   const source=[...map.values()],missingUnits=list(packet.reports).filter(r=>!r.unit).length;let visible=source;
+   el('p','تعداد ثبت‌های گزارش بر اساس کود ادارۀ ثبت‌شده؛ شامل دوره‌های مختلف است و معادل تحقق پلان یا کیفیت خدمات نیست. بدون کود اداره: '+missingUnits, parent);
+   const search=el('input',null,parent);search.placeholder='جستجوی اداره';search.setAttribute('aria-label','جستجوی اداره در تحلیل');
+   const cols=[{key:'name',label:'اداره',width:235},{key:'open',label:'موارد باز',numeric:true,format:fmt},{key:'overdue',label:'مهلت گذشته',numeric:true,format:fmt},{key:'unassigned',label:'بدون مسئول',numeric:true,format:fmt},{key:'reportCount',label:'تعداد گزارش ثبت‌شده',numeric:true,format:fmt},{key:'verified',label:'گزارش با حالت تأیید ثبت‌شده',numeric:true,format:fmt}];
+   const native=nativeTable(parent,cols,()=>visible,open),grid=table(parent,cols,()=>visible,open,native.box);
+   const draw=chart(parent,page==='reports'?'نمودار ثبت گزارش‌ها':'نمودار حجم کار و گزارش‌های ادارات',ink=>{
+     const keys=page==='reports'?cols.slice(4):cols.slice(1);
+     return {legend:{textStyle:{color:ink}},grid:{left:'32%',right:30,top:67,bottom:28},xAxis:{type:'value',minInterval:1,axisLabel:{color:ink}},yAxis:{type:'category',inverse:true,data:visible.map(x=>x.name),axisLabel:{color:ink,width:105,overflow:'truncate'}},dataZoom:visible.length>7?[{type:'slider',orient:'vertical',yAxisIndex:0,startValue:0,endValue:6,width:12,right:2}]:[],series:keys.map(c=>({name:c.label,type:'bar',data:visible.map(x=>x[c.key])}))};
+   },e=>{if(visible[e.dataIndex])open(visible[e.dataIndex])});
+   search.oninput=()=>{visible=source.filter(x=>normalize(x.name).includes(normalize(search.value)));native.update();grid.update();draw()};
+ }
+ return {annual,scope};
+})();
+</script>
