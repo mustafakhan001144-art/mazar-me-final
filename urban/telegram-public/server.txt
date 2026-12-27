@@ -1,0 +1,254 @@
+// MZ_TELEGRAM_PUBLIC_159. Public intake is isolated from internal identity and records.
+// No Telegram identifier, name or contact is inserted into the complaint payload.
+const MZT159_ENABLED_='MZT159_ENABLED';
+const MZT159_STATE_='MZT159_STATE';
+const MZT159_FORM_='https://script.google.com/macros/s/AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ/exec?mode=complaint';
+const MZT159_APP_='https://script.google.com/macros/s/AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ/exec';
+const MZT159_CATS_=['roads','waste','drain','building','market','other'];
+const MZT159_NAMES_=['سرک و پیاده‌رو','زباله و تنظیف','آبرو و کانال','ساختمان','بازار و دستفروشان','سایر مشکلات'];
+const MZT159_COMMANDS_=[{command:'start',description:'ثبت شکایت شهروندی'},{command:'complaint',description:'ثبت شکایت جدید'},{command:'track',description:'پیگیری با شماره تعقیب'},{command:'form',description:'فورم همراه تصویر و موقعیت'},{command:'cancel',description:'لغو ثبت ناتمام'},{command:'help',description:'راهنمای ثبت و پیگیری'},{command:'office',description:'ورود به سیستم کارمندان'}];
+function mzt159Api_(token,method,body){
+ if(!/^\d{5,16}:[A-Za-z0-9_-]{25,100}$/.test(token)||!['getMe','getWebhookInfo','getUpdates','setMyCommands','sendMessage'].includes(method))throw Error('BOT_CONFIG');
+ // Never log a bot URL, token or response body. Telegram is the only destination.
+ try{
+  const r=UrlFetchApp.fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'post',contentType:'application/json',payload:JSON.stringify(body||{}),followRedirects:false,muteHttpExceptions:true});
+  if(method==='sendMessage'&&[400,403].includes(r.getResponseCode()))return null;
+  if(r.getResponseCode()!==200)throw Error('BOT_NETWORK');
+  const data=JSON.parse(r.getContentText());if(data.ok!==true)throw Error('BOT_NETWORK');return data.result;
+ }catch(_){throw Error('BOT_NETWORK')}
+}
+function mzt159Identity_(token){
+ const b=mzt159Api_(token,'getMe',{});
+ if(!b?.is_bot||String(b.id)!==token.split(':')[0]||b.username!=='MazarME_OperationsBot')throw Error('BOT_IDENTITY');
+ return String(b.id);
+}
+function mzt159Authorized_(){
+ const ctx=unContext_();
+ if(!ctx.admin||!unAdmin_(ctx.user)||!mzRadarAdmin_(ctx))throw Error('ACCESS');
+ return ctx;
+}
+function mzCitizenBot159(op){
+ try{
+  const c=mzt159Authorized_(),p=PropertiesService.getScriptProperties(),token=p.getProperty('TELEGRAM_BOT_TOKEN');
+  if(op==='stop'){
+   p.deleteProperty(MZT159_ENABLED_);
+   ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='mzt159Poll_').forEach(t=>ScriptApp.deleteTrigger(t));
+   return {ok:true,active:false};
+  }
+  if(op==='unpair'){p.deleteProperty('MZT159_MANAGER');p.deleteProperty('MZT159_PAIR');return {ok:true}}
+  if(op!=='status'&&op!=='enable'&&op!=='pair')return {ok:false,code:'INVALID'};
+  if(!token)return {ok:false,code:'TOKEN'};
+  const id=mzt159Identity_(token);
+  if(op==='pair'){
+   if(p.getProperty(MZT159_ENABLED_)!==id)return {ok:false,code:'DISABLED'};
+   const code=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'').slice(0,12);
+   p.setProperty('MZT159_PAIR',JSON.stringify({id,hash:unSha_(code),until:Date.now()+10*60000,user:c.user.id}));
+   return {ok:true,url:'https://t.me/MazarME_OperationsBot?start=p_'+code};
+  }
+  const triggers=()=>ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='mzt159Poll_');
+  if(op==='status'){
+   const state=mzt159ReadState_(p,id);
+   return {ok:true,active:p.getProperty(MZT159_ENABLED_)===id&&triggers().length===1,last:state.last||'',health:state.health||'',paired:!!mzt159Manager_(p,id,c.config)};
+  }
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(4000))return {ok:false,code:'BUSY'};
+  try{
+   if(mzt159Api_(token,'getWebhookInfo',{}).url)return {ok:false,code:'WEBHOOK'};
+   const dest=muQrPrivate_(c.config);if(!dest)return {ok:false,code:'INBOX'};
+   if(!p.getProperty('MZT159_SECRET'))p.setProperty('MZT159_SECRET',Utilities.getUuid()+Utilities.getUuid());
+   mzt159Api_(token,'setMyCommands',{commands:MZT159_COMMANDS_});
+   const ts=triggers();
+   if(ts.length===0)ScriptApp.newTrigger('mzt159Poll_').timeBased().everyMinutes(1).create();
+   else ts.slice(1).forEach(t=>ScriptApp.deleteTrigger(t));
+   p.setProperty(MZT159_ENABLED_,id);
+   return {ok:true,active:triggers().length===1};
+  }finally{lock.releaseLock()}
+ }catch(_){return {ok:false,code:'UNAVAILABLE'}}
+}
+function mzt159ReadState_(p,id){
+ try{const a=JSON.parse(p.getProperty(MZT159_STATE_)||'null');if(a?.id===id&&Number.isSafeInteger(a.offset)&&a.offset>=0)return a}catch(_){}
+ return {id,offset:0,last:'',health:''};
+}
+function mzt159Send_(token,chat,text){
+ return mzt159Api_(token,'sendMessage',{chat_id:chat,text:String(text).slice(0,3500),link_preview_options:{is_disabled:true},protect_content:false});
+}
+function mzt159Ticket_(secret,id,update){
+ const key=unMac_('mzt159|'+id+'|'+update,secret).slice(0,32).toUpperCase();
+ if(!/^[A-F0-9]{32}$/.test(key))throw Error('BOT_TICKET');return key;
+}
+function mzt159Inbox_(c,work){
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(5000))throw Error('BOT_BUSY');
+ try{return work(muQrPrivate_(c))}finally{lock.releaseLock()}
+}
+function mzt159Save_(c,secret,id,update,state,details,at){
+ const token=mzt159Ticket_(secret,id,update);
+ const year=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{year:'numeric',timeZone:'Asia/Kabul'}).formatToParts(new Date(at)).find(x=>x.type==='year')?.value;
+ if(!/^\d{4}$/.test(year)||!MZT159_CATS_.includes(state.category)||!/^([1-9]|1[0-2])?$/.test(state.district))throw Error('BOT_DATA');
+ const ticket='CMP-'+year+'-'+token;
+ return mzt159Inbox_(c,dest=>{
+  const prior=muQrInbox_(dest).get(token);if(prior)return prior.ticket;
+  const payload={district:state.district,category:state.category,language:'fa',details:details.trim(),address:'',phone:'',gps:state.gps||null,source:'telegram'};
+  muQrSave_(dest,ticket,new Date(at).toISOString(),state.district,state.category,payload);
+  const saved=muQrInbox_(dest).get(token);if(saved?.ticket!==ticket)throw Error('BOT_SAVE');
+  return ticket;
+ });
+}
+function mzt159Track_(c,ticket){
+ if(!/^CMP-\d{4}-[A-F0-9]{32}$/.test(ticket))return 'شماره تعقیب معتبر نیست.';
+ const row=mzt159Inbox_(c,dest=>muQrInbox_(dest).get(ticket.slice(-32)));
+ if(!row||row.ticket!==ticket)return 'شکایت با این شماره تعقیب یافت نشد.';
+ const labels={pending:'دریافت شده؛ در انتظار همگام‌سازی',open:'ثبت شده؛ در حال پیگیری',assigned:'ارجاع شده',in_progress:'تحت اجرا',submitted:'در انتظار بررسی',reviewed:'بررسی شده',rework:'نیازمند اصلاح',executing:'تحت اجرا',resolved:'رسیدگی شده',verified:'تأیید شده',closed:'مختومه',finished:'مختومه',archived:'آرشیف شده',rejected:'رد شده',approved:'تأیید شده',followed:'تعقیب شده',done:'انجام شده',completed:'انجام شده',returned:'برگشت داده شده',cancelled:'لغو شده',canceled:'لغو شده'};
+ return 'شماره تعقیب: '+ticket+'\nوضعیت: '+(labels[row.status]||'نیازمند بررسی اداره')+'\nبرای حفظ محرمیت، جزئیات شکایت در تلگرام نمایش داده نمی‌شود.';
+}
+function mzt159Update_(ctx,u){
+ const m=u?.message,chat=m?.chat;
+ // No group responses or internal data. Never retain identifiers in the complaint sheet.
+ if(!Number.isSafeInteger(u?.update_id)||chat?.type!=='private'||!Number.isSafeInteger(chat.id)||m?.from?.id!==chat.id||m?.from?.is_bot)return false;
+ const {token,id,secret,c,cache}=ctx,key='mzt159:'+id+':'+chat.id;
+ const donekey='mzt159:done:'+id+':'+u.update_id;
+ const send=t=>mzt159Send_(token,chat.id,t);
+ // Preserve idempotency even if a Telegram response is interrupted.
+ const prior=cache.get(donekey);if(prior){send(prior);return prior.startsWith('شکایت شما در دفتر محرم ثبت شد.')}
+ let state=null;try{state=JSON.parse(cache.get(key)||'null')}catch(_){}
+ const value=String(m.text||'').trim().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15));
+ const input=value.replace(/^\/(\w+)@MazarME_OperationsBot\b/i,'/$1');
+ const remember=x=>cache.put(key,JSON.stringify(x),1800);
+ const respond=(t,commit=false)=>{cache.put(donekey,t,1800);send(t);return commit};
+ const welcome='شاروالی شهر مزارشریف | آمریت نظارت و ارزیابی\nثبت شکایت شهروندان در ۱۲ ناحیه.\nنام و شماره تماس شما از تلگرام به دفتر شکایات انتقال نمی‌یابد. از درج معلومات حساس در پیام خودداری کنید.\nبرای شروع، شماره ناحیه (۱ تا ۱۲) و اگر نامشخص است ۰ را بفرستید.\nلغو: /cancel';
+ const help='ثبت شکایت: /complaint\nپیگیری: /track شماره‌تعقیب\nثبت تصویر و موقعیت در فورم: /form\nلغو: /cancel';
+ if(/^\/start p_[A-Za-z0-9]{44}$/.test(input)){
+  const p=PropertiesService.getScriptProperties(),lock=LockService.getScriptLock();
+  if(!lock.tryLock(3000))throw Error('BOT_BUSY');
+  let paired=false;
+  try{
+   const grant=JSON.parse(p.getProperty('MZT159_PAIR')||'null');
+   if(grant?.id===id&&grant.until>Date.now()&&grant.hash===unSha_(input.slice(9))){
+    p.setProperty('MZT159_MANAGER',JSON.stringify({id,user:grant.user,chat:chat.id}));
+    p.deleteProperty('MZT159_PAIR');paired=true;
+   }
+  }finally{lock.releaseLock()}
+  return respond(paired?'اتصال خصوصی آمر تأیید شد. گزارش روزانه حوالی ساعت ۷ صبح کابل و شمار شکایات جدید ارسال می‌شود. برای گزارش فوری /brief و برای قطع اتصال /unlink را بفرستید.':'رمز اتصال معتبر نیست یا منقضی شده است.');
+ }
+ if(input==='/unlink'){
+  const p=PropertiesService.getScriptProperties(),pair=mzt159Manager_(p,id,c);
+  if(pair?.chat===chat.id)p.deleteProperty('MZT159_MANAGER');
+  return respond('اتصال خصوصی این حساب قطع شد.');
+ }
+ if(input==='/brief'){
+  const p=PropertiesService.getScriptProperties(),pair=mzt159Manager_(p,id,c);
+  if(pair?.chat!==chat.id)return respond('این دستور فقط برای آمر مجاز است.');
+  return respond(mzt159Summary_(c,pair).text);
+ }
+ if(/^\/start(?:\s+complaint)?$/.test(input)||input==='/complaint'){remember({stage:'district'});return respond(welcome)}
+ if(input==='/cancel'){cache.remove(key);return respond('ثبت ناتمام لغو شد. /complaint')}
+ if(input==='/help')return respond(help);
+ if(input==='/form')return respond('برای ثبت شکایت و ضمیمۀ تصویر یا موقعیت، فورم رسمی را باز کنید:\n'+MZT159_FORM_);
+ if(input==='/office')return respond('کارمندان مجاز از حساب رسمی خود وارد سیستم نظارت و ارزیابی شوند:\n'+MZT159_APP_);
+ if(/^\/track(?:\s|$)/.test(input)){
+  const ticket=input.slice(6).trim().toUpperCase();
+  if(!ticket){remember({stage:'track'});return respond('شماره تعقیب شکایت را کامل ارسال کنید.')}
+  return respond(mzt159Track_(c,ticket));
+ }
+ if(input.startsWith('/'))return respond(help);
+ if(state?.stage==='track'){const message=mzt159Track_(c,input.toUpperCase());cache.remove(key);return respond(message)}
+ if(state?.stage==='district'){
+  if(!/^(?:0|[1-9]|1[0-2])$/.test(input))return respond('لطفاً شماره ناحیه ۱ تا ۱۲ یا ۰ را وارد کنید.');
+  remember({stage:'category',district:input==='0'?'':input});
+  return respond('نوع مشکل را با شماره انتخاب کنید:\n'+MZT159_NAMES_.map((x,i)=>(i+1)+'. '+x).join('\n'));
+ }
+ if(state?.stage==='category'){
+  if(!/^[1-6]$/.test(input))return respond('لطفاً شماره نوع مشکل (۱ تا ۶) را ارسال کنید.');
+  remember({...state,stage:'details',category:MZT159_CATS_[+input-1]});
+  return respond('موقعیت (اختیاری) را از تلگرام شریک سازید یا نام سرک، کوچه و شرح مشکل را در یک پیام کوتاه ارسال کنید. برای ضمیمه تصویر از /form استفاده کنید.');
+ }
+ if(state?.stage==='details'){
+  if(m.location&&Number.isFinite(m.location.latitude)&&Math.abs(m.location.latitude)<=90&&Number.isFinite(m.location.longitude)&&Math.abs(m.location.longitude)<=180){
+   remember({...state,gps:{lat:m.location.latitude,lng:m.location.longitude,accuracy:null}});return respond('موقعیت دریافت شد. اکنون شرح مشکل و نشانی ساحه را بفرستید.');
+  }
+  // Recover a replay even if the state expired after a successful private write.
+  if(!m.text||m.text.trim().length<5||m.text.length>5000)return respond('شرح مشکل را در یک پیام متنی ۵ تا ۵۰۰۰ حرفی بفرستید. برای تصویر: /form');
+  const at=new Date(Number(m.date)*1000);
+  if(!Number.isFinite(at.getTime()))return respond('پیام قابل ثبت نیست. لطفاً دوباره کوشش کنید.');
+  const ticket=mzt159Save_(c,secret,id,u.update_id,state,m.text,at);
+  const receipt='شکایت شما در دفتر محرم ثبت شد.\nشماره تعقیب: '+ticket+'\nبرای پیگیری: /track '+ticket;
+  // Persist the response before clearing state, then send. No double registration on retry.
+  cache.put(donekey,receipt,1800);cache.remove(key);send(receipt);return true;
+ }
+ return respond('به مرکز ثبت شکایات شاروالی مزارشریف خوش آمدید.\n'+help);
+}
+function mzt159Poll_(){
+ const p=PropertiesService.getScriptProperties();
+ let id='',state=null,claim='',sync=false;
+ const lock=LockService.getScriptLock();
+ try{
+  const c=config_();requireOwner_(c,true);if(c.mode!=='live'||!c.book)return;
+  const token=p.getProperty('TELEGRAM_BOT_TOKEN'),secret=p.getProperty('MZT159_SECRET');
+  id=p.getProperty(MZT159_ENABLED_);
+  if(!secret||!token||!id||id!==token.split(':')[0])return;
+  if(!lock.tryLock(1000))return;
+  try{
+   const lease=Number(p.getProperty('MZT159_LEASE')||0);
+   if(lease>Date.now())return;
+   claim=String(Date.now()+7*60000);p.setProperty('MZT159_LEASE',claim);
+   state=mzt159ReadState_(p,id);
+  }finally{lock.releaseLock()}
+  const cache=CacheService.getScriptCache();
+  const updates=mzt159Api_(token,'getUpdates',{offset:state.offset,limit:8,timeout:0,allowed_updates:['message']});
+  if(!Array.isArray(updates))throw Error('BOT_UPDATE');
+  for(const u of updates){
+   if(p.getProperty(MZT159_ENABLED_)!==id||p.getProperty('TELEGRAM_BOT_TOKEN')!==token)break;
+   if(!Number.isSafeInteger(u?.update_id)||u.update_id<state.offset)continue;
+   try{sync=mzt159Update_({token,id,secret,c,cache},u)||sync}
+   catch(_){
+    // Leave the update queued for recovery, without returning a false receipt.
+    throw Error('BOT_RETRY');
+   }
+   state.offset=u.update_id+1;
+   p.setProperty(MZT159_STATE_,JSON.stringify(state));
+  }
+  if(sync)muComplaintsSync_();
+  mzt159Brief_(c,p,token,id);
+  state.last=new Date().toISOString();state.health='ok';p.setProperty(MZT159_STATE_,JSON.stringify(state));
+ }catch(_){
+  if(state){state.health='retry';state.last=new Date().toISOString();p.setProperty(MZT159_STATE_,JSON.stringify(state))}
+ }finally{
+  if(claim&&lock.tryLock(1000)){try{if(p.getProperty('MZT159_LEASE')===claim)p.deleteProperty('MZT159_LEASE')}finally{lock.releaseLock()}}
+ }
+}
+
+// Manager pairing is separate from citizen sessions and revalidates the live owner role.
+function mzt159Manager_(p,id,c){
+ try{
+  const x=JSON.parse(p.getProperty('MZT159_MANAGER')||'null');
+  if(x?.id!==id||!Number.isSafeInteger(x.chat)||!x.user||c.mode!=='live')return null;
+  const {db}=readDb_(c.book,['users']);
+  const user=db.users.find(u=>u.id===x.user&&u.active==='yes'&&u.email===c.owner);
+  return user&&unAdmin_(user)?x:null;
+ }catch(_){return null}
+}
+function mzt159Summary_(c,pair){
+ const {db}=readDb_(c.book);
+ const user=db.users.find(u=>u.id===pair.user&&u.active==='yes'&&u.email===c.owner);
+ if(!user||!unAdmin_(user))throw Error('ACCESS');
+ const today=Utilities.formatDate(new Date(),'Asia/Kabul','yyyy-MM-dd');
+ const staff=db.users.filter(u=>u.active==='yes'),ctx=unJournal_({config:c,db,user,book:SpreadsheetApp.openById(c.book),today,at:new Date().toISOString(),admin:true,staff,accounts:unMap_(staff,'id'),props:PropertiesService.getScriptProperties(),prefix:'un1.'+unSha_(c.book).slice(0,16)+'.'});
+ const rows=[...unRecords_(ctx).values()].map(x=>x.out).filter(x=>!UN_CLOSE_.includes(x.state)&&x.state!=='draft'&&x.phase!=='finished');
+ const complaints=rows.filter(x=>x.k==='complaints'),late=rows.filter(x=>x.sla==='overdue'),due=rows.filter(x=>x.sla==='today'),review=rows.filter(x=>x.allowed.includes('approve'));
+ return {today,complaints:complaints.length,text:'شاروالی مزارشریف | گزارش روزانۀ نظارت و ارزیابی\n'+today+' (کابل)\nموارد باز: '+rows.length+'\nمهلت گذشته: '+late.length+'\nمهلت امروز: '+due.length+'\nدر انتظار منظوری: '+review.length+'\nشکایات باز: '+complaints.length+'\nجزئیات و اجراآت در سیستم رسمی:\n'+MZT159_APP_};
+}
+function mzt159Brief_(c,p,token,id){
+ try{
+  const raw=JSON.parse(p.getProperty('MZT159_MANAGER')||'null');if(!raw||raw.id!==id)return;
+  // A private aggregate only, with daily digest and hourly change check.
+  const hour=Utilities.formatDate(new Date(),'Asia/Kabul','yyyy-MM-dd-HH');
+  let prev={};try{prev=JSON.parse(p.getProperty('MZT159_BRIEF')||'{}')}catch(_){}
+  if(prev.hour===hour&&prev.chat===raw.chat)return;
+  const pair=mzt159Manager_(p,id,c);if(!pair)return;
+  const summary=mzt159Summary_(c,pair),prevDay=prev.chat===pair.chat?prev.day:'';
+  const daily=Number(hour.slice(-2))>=7&&prevDay!==summary.today;
+  if(daily)mzt159Send_(token,pair.chat,summary.text);
+  else if(prev.chat===pair.chat&&Number.isInteger(prev.count)&&summary.complaints>prev.count)mzt159Send_(token,pair.chat,'شکایات باز افزایش یافته است. تعداد فعلی: '+summary.complaints+'\nجزئیات در سیستم رسمی: '+MZT159_APP_);
+  p.setProperty('MZT159_BRIEF',JSON.stringify({chat:pair.chat,hour,day:daily?summary.today:prevDay,count:summary.complaints}));
+ }catch(_){/* Retry at the next poll; never disclose private records or errors. */}
+}
