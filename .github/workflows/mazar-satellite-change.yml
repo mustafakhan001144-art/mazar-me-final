@@ -59,6 +59,28 @@ jobs:
           echo "LATEST=$latest" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
           cp -a "$w/base/." "$w/candidate/"
+      - name: Recognize and protect the exact named-agent review draft
+        if: github.event.ref != 'rollback/satellite-change-161'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "STAGED_AGENT=0" >> "$GITHUB_ENV"
+          if diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base" >/dev/null; then exit 0; fi
+          mkdir "$PRIVATE_ROOT/staged" "$PRIVATE_ROOT/staged-overlay"
+          for f in overlay.mjs server.txt panel.txt; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/urban/managed-agent/$f?ref=c8334a3fe30ac1282b158f626b94aff68aa7c819" --jq .content | base64 -d > "$PRIVATE_ROOT/staged-overlay/$f"
+          done
+          unset GH_TOKEN
+          (cd "$PRIVATE_ROOT/staged-overlay" && printf '%s\n' '1db43dcbfa7c43119421835870435235589d254902652f76f67adf7a839b9eda  overlay.mjs' '889b31b5f4f0edc77545fc0c6b9dc5a36e5bafa57ed9dece85cc86209b95abf7  server.txt' '75dc41809ccf73c037f9e69fa1be59d35eddf43d80485984376383baf375aafb  panel.txt' | sha256sum -c -)
+          cp -a "$PRIVATE_ROOT/base/." "$PRIVATE_ROOT/staged/"
+          node "$PRIVATE_ROOT/staged-overlay/overlay.mjs" "$PRIVATE_ROOT/staged"
+          if diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/staged" >/dev/null; then
+            echo "Exact PR #81 named-agent draft verified; retain private staging without promoting it"
+            echo "STAGED_AGENT=1" >> "$GITHUB_ENV"
+          else
+            echo "Editor is not the known named-agent draft; other guards will refuse unfamiliar edits"
+          fi
       - name: Build on immutable V160 and run isolated regression tests
         if: github.event.ref != 'rollback/satellite-change-161'
         run: |
@@ -79,8 +101,10 @@ jobs:
             diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$V139_CANDIDATE"
           fi
           if ! diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null; then
-            test "$LATEST" = 160
-            diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
+            if [[ "${STAGED_AGENT:-0}" != 1 ]]; then
+              test "$LATEST" = 160
+              diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
+            fi
           fi
           node --test urban/satellite-change/*.test.mjs urban/openai-agent/*.test.mjs urban/telegram-public/*.test.mjs urban/telegram/*.test.mjs urban/operations/*.test.mjs urban/annual-plan/*.test.mjs urban/spatial-intelligence/*.test.mjs urban/print/*.test.mjs urban/agent/*.test.mjs urban/radar/*.test.mjs urban/correspondence/*.test.mjs urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
           python -m pip install -r urban/satellite-change/requirements.txt
@@ -130,7 +154,32 @@ jobs:
           test ! -e "$HOME/.clasprc.json"
           export -n CLASPRC_JSON
           authenticate(){ printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; }
-          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          restore_needed=0
+          restore_editor(){
+            [[ "${STAGED_AGENT:-0}" == 1 ]] || return 0
+            local current check
+            current="$(mktemp -d "$PRIVATE_ROOT/check-editor.XXXXXX")"
+            cp "$PRIVATE_ROOT/editor/.clasp.json" "$current/"
+            (cd "$current" && clasp pull >/dev/null) || return 1
+            if ! diff -qr --exclude='.clasp*' "$current" "$PRIVATE_ROOT/editor" >/dev/null; then
+              diff -qr --exclude='.clasp*' "$current" "$V139_CANDIDATE" >/dev/null || { echo "Unknown editor modification; refusing restoration overwrite"; return 1; }
+              (cd "$PRIVATE_ROOT/editor" && clasp push >/dev/null) || true
+            fi
+            check="$(mktemp -d "$PRIVATE_ROOT/restored.XXXXXX")"
+            cp "$PRIVATE_ROOT/editor/.clasp.json" "$check/"
+            (cd "$check" && clasp pull >/dev/null) || return 1
+            diff -qr --exclude='.clasp*' "$check" "$PRIVATE_ROOT/editor" || return 1
+            restore_needed=0
+            echo "Exact named-agent staging editor privately restored and verified"
+          }
+          clean_release(){
+            local result=$?
+            trap - EXIT
+            if [[ "$restore_needed" == 1 ]]; then restore_editor || result=1; fi
+            rm -f "$HOME/.clasprc.json"
+            exit "$result"
+          }
+          trap clean_release EXIT
           authenticate
           live(){ clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end'; }
           latest(){ clasp list-versions --json | jq -er 'map(.versionNumber)|max'; }
@@ -178,7 +227,12 @@ jobs:
           diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
           if [[ "$LATEST" == 160 ]]; then
             if ! diff -qr --exclude='.clasp*' . "$V139_CANDIDATE" >/dev/null; then
-              diff -qr --exclude='.clasp*' . ../base
+              if [[ "${STAGED_AGENT:-0}" == 1 ]]; then
+                diff -qr --exclude='.clasp*' . ../editor
+                restore_needed=1
+              else
+                diff -qr --exclude='.clasp*' . ../base
+              fi
               (cd "$V139_CANDIDATE" && clasp push >/dev/null)
             fi
             (cd ../readback && clasp pull >/dev/null)
@@ -188,6 +242,7 @@ jobs:
             clasp create-version "Municipal satellite evidence and comparison V161 $GITHUB_SHA" || echo "Checking whether Google saved V161"
           fi
           verify_candidate
+          if [[ "$restore_needed" == 1 ]]; then restore_editor; fi
           verify 160
           echo "Verified V161 readback, promoting at original endpoint"
           if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 161 -d "Mazar satellite evidence and comparison V161" >/dev/null || ! verify 161; then

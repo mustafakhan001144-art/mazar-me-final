@@ -25,6 +25,7 @@ export function applySatellite(dir){
    const browse=Object.keys(previews).length===2?JSON.stringify(previews):'null';
    if(v){const valid=new Script(read('validate.txt')+'\n mzSatValidate161_('+safe+');');valid.runInNewContext({})}
    html=one(html,"      const publicPane=map.createPane('muPublic');",read('validate.txt')+'\n'+read('satellite-panel.txt')+"\n      const publicPane=map.createPane('muPublic');");
+   html=html.replace('تصاویر Sentinel تنها فهرست صحنه‌هاست؛ مقایسۀ زمانی هنوز انجام نشده.','فهرست صحنه‌های رادار به معنی تغییرات نیست؛ نتیجۀ تحلیل Sentinel-2 در مرکز تشخیص تغییرات شهری جداگانه نمایش داده می‌شود.').replace('Sentinel scene catalogue is not physical change detection.','A scene catalogue alone is not physical change detection; see the separately measured Sentinel-2 screening panel.').replace('د ودانیو او عامه اسانتیاوو هندسه نشته؛ فزیکي بدلون لا نه دی تایید.','د ودانیو او عامه اسانتیاوو هندسه نشته؛ د Sentinel-2 څېړنه جلا وګورئ.');
    html=one(html,'      status();geoSummary();','      status();geoSummary();\n      if(full)mzSatellitePanel161(panel,map,L,api,T,areas,geoRows,'+safe+','+browse+');');
    html+='<style id="muSat161Style">'+read('satellite-style.txt')+'</style>';
  }

@@ -1,0 +1,54 @@
+{
+  "type": "matched_radar_pilot",
+  "status": "measured_sample_not_classification",
+  "source": "Microsoft Planetary Computer public Sentinel-1 RTC",
+  "before": {
+    "id": "S1D_IW_GRDH_1SDV_20261125T013034_20261125T013059_005617_00AC59_rtc",
+    "datetime": "2026-11-25T01:30:46.628825Z"
+  },
+  "after": {
+    "id": "S1D_IW_GRDH_1SDV_20261219T013033_20261219T013058_005967_00B878_rtc",
+    "datetime": "2026-12-19T01:30:45.651547Z"
+  },
+  "platform": "Sentinel-1D",
+  "direction": "descending",
+  "relativeOrbit": 151,
+  "mode": "IW",
+  "polarizationMeasured": "VV",
+  "availablePolarizations": [
+    "VV",
+    "VH"
+  ],
+  "gridCRS": "EPSG:32642",
+  "pixelSizeM": 20,
+  "shape": [
+    64,
+    64
+  ],
+  "centerLonLat": [
+    67.188,
+    36.72
+  ],
+  "validPairedPixels": 4096,
+  "fullMedianDb": 3.06,
+  "fullP10P90Db": [
+    -0.081,
+    5.945
+  ],
+  "opticalChangeId": "SC-S2A_42SUF_20261116_1_L2A-S2C_42SUF_20261214_0_L2A-170",
+  "opticalPairedPixels": 31,
+  "opticalMedianDb": 0.568,
+  "opticalP10P90Db": [
+    -1.344,
+    3.862
+  ],
+  "outsidePixels": 4065,
+  "outsideMedianDb": 3.073,
+  "sourceUrlPrefix": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-1-rtc/items/",
+  "method": "Same-orbit/platform RTC VV aligned via UTM42N WarpedVRT average, common valid positive masks, pixel log ratio 10*log10(after/before); optical candidate original geometry mask on same grid; no persistent SAS tokens.",
+  "limitations": [
+    "Local 1.28 × 1.28 km sample, not the whole municipal extent; VH not measured.",
+    "Dates differ from optical. Backscatter is affected by moisture, surface roughness, speckle and acquisition geometry; not independent confirmation of construction or violation.",
+    "Multi-date dual-polarization baseline and registration checks required before any operational radar detection."
+  ]
+}
