@@ -1,0 +1,7 @@
+# Default reviewers for changes in this repository.
+* @mustafakhan001144-art @hindukush332-byte
+
+# Deployment and security-sensitive configuration
+/.github/ @mustafakhan001144-art @hindukush332-byte
+/SECURITY.md @mustafakhan001144-art @hindukush332-byte
+/CODEOWNERS @mustafakhan001144-art @hindukush332-byte

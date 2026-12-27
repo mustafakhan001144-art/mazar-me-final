@@ -4,9 +4,7 @@ Current staff workflow release: see [STAFF_WORKFLOW_RELEASE.md](STAFF_WORKFLOW_R
 
 These files are the final client and office layer for the existing Mazar Municipality M&E web app.
 They are not a new application. Logos, letterhead, and the existing screens are unchanged.
-The operational spreadsheet is:
-
-https://docs.google.com/spreadsheets/d/1ltPwKEYl5bQbCwog6xUItR8WIdDu5Zwhth77BNy_IfI/edit
+The operational spreadsheet is maintained privately by the project owner. Its link and identifier are intentionally not published in this repository; authorized maintainers should obtain them through the municipality's private records.
 
 `OfficeOps` opens that book by id. After the first deploy, run `finalizeMazarOffice` once from the Apps Script editor.
 That confirms the sheets, creates `inbox` and `form_questions` if they are missing, and installs the 08:00 notice.
@@ -15,10 +13,8 @@ Do not replace `Code.gs`. Do not create a second web app.
 ## Manual deployment
 
 Deployment is manual through `.github/workflows/deploy-apps-script.yml` (workflow_dispatch). A push to main alone does not deploy.
-The action pulls the live project, overlays those four files plus StaffWorkflow.gs, and updates deployment `AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA`.
-The staff link stays:
-
-https://script.google.com/macros/s/AKfycbx8Z5tKddlcYGvY95b7XoD3j9G54du4VM0lPM42mXcekxEXxw3hVEVzZgifRSGB7QL_gA/exec
+The action pulls the live project, overlays those four files plus StaffWorkflow.gs, and updates the existing staff deployment (its identifier is intentionally not published here).
+The existing staff link stays the same; it is shared privately with authorized staff and is intentionally not published in this repository.
 
 The action refuses to push if the live project does not return its own server files. GitHub does not contain `Code.gs`, so a full replace from this repository would delete it.
 
