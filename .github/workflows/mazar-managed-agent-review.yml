@@ -33,6 +33,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -48,10 +49,10 @@ jobs:
           printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
           unset CLASPRC_JSON
           trap 'rm -f "$HOME/.clasprc.json"' EXIT
-          w="$(mktemp -d)"; mkdir "$w"/{base,editor,candidate,check}
+          w="$(mktemp -d)"; mkdir "$w"/{base,editor,candidate,check,previous,previous-overlay}
           echo "PRIVATE_ROOT=$w" >> "$GITHUB_ENV"
           echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
-          for d in base editor candidate check; do printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$w/$d/.clasp.json"; done
+          for d in base editor candidate check previous; do printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$w/$d/.clasp.json"; done
           cd "$w/base"
           live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end')"
           latest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
@@ -64,13 +65,18 @@ jobs:
       - name: Assemble candidate and run local regression tests
         run: |
           set -euo pipefail
+          cp -a "$PRIVATE_ROOT/base/." "$PRIVATE_ROOT/previous/"
+          for f in overlay.mjs server.txt panel.txt; do
+            git show 34e513496e7e9625e9741e09bf363a94971f2986:urban/managed-agent/"$f" > "$PRIVATE_ROOT/previous-overlay/$f"
+          done
+          node "$PRIVATE_ROOT/previous-overlay/overlay.mjs" "$PRIVATE_ROOT/previous"
           node urban/managed-agent/overlay.mjs "$V139_CANDIDATE"
           cp -a "$V139_CANDIDATE/." "$PRIVATE_ROOT/check/"
           node urban/managed-agent/overlay.mjs "$PRIVATE_ROOT/check"
           diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
           diff -qr --exclude=MazarUrban.js --exclude=MazarUrbanUI.html "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
           if ! diff -qr "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base" >/dev/null; then
-            diff -qr "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null || { echo "Unrelated editor changes found; stop."; exit 1; }
+            diff -qr "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null || diff -qr "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/previous" >/dev/null || { echo "Unrelated editor changes found; stop."; exit 1; }
           fi
           node --test urban/managed-agent/*.test.mjs urban/openai-agent/*.test.mjs urban/telegram-public/*.test.mjs urban/telegram/*.test.mjs urban/operations/*.test.mjs urban/annual-plan/*.test.mjs urban/spatial-intelligence/*.test.mjs urban/print/*.test.mjs urban/agent/*.test.mjs urban/radar/*.test.mjs urban/correspondence/*.test.mjs urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
           python unity/authority-ocr.test.py
@@ -102,7 +108,7 @@ jobs:
           test "$(live)" = 160
           test "$(latest)" = 160
           if ! diff -qr . "$V139_CANDIDATE" >/dev/null; then
-            diff -qr . ../base >/dev/null
+            (diff -qr . ../base >/dev/null || diff -qr . ../previous >/dev/null)
             (cd "$V139_CANDIDATE" && clasp push >/dev/null)
           fi
           (cd ../after && clasp pull >/dev/null)
