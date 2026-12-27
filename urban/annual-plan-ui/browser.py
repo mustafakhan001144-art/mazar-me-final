@@ -26,7 +26,7 @@ with sync_playwright() as pw:
      mobile=page.locator('#bar button.mobileonly');assert mobile.count()>=1;mobile.first.click()
     nav.click();panel=page.locator('#muAnnualPlanRoute [data-plan-standalone]');panel.wait_for();panel.get_by_text('Synthetic Alpha',exact=False).first.wait_for();assert panel.locator('tbody tr').count()==3
     assert panel.evaluate('(el)=>el.open') and page.locator('#muicRoot').count()==0
-    assert panel.get_by_text('تحقق مجموعی پلان: نیازمند تثبیت').is_visible();assert panel.get_by_text('Roads',exact=True).is_visible();assert panel.locator('img').count()==0
+    assert panel.get_by_text('تحقق مجموعی پلان: نیازمند تثبیت').is_visible();assert panel.locator('.plan-card strong').filter(has_text='Roads').is_visible();assert panel.locator('img').count()==0
     text=panel.inner_text();assert 'undefined٪' not in text and 'null٪' not in text and 'NaN٪' not in text;assert 'تحقق ثبت‌شده: 0٪' in text;assert 'رقم ثبت تأیید: نیازمند تثبیت' in text
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),(engine,width)
     panel.get_by_role('button',name='مشاهدۀ فعالیت‌های این محور').first.click();assert panel.locator('tbody tr').count()==1
@@ -37,3 +37,4 @@ with sync_playwright() as pw:
     assert not errors,errors;page.close()
   browser.close()
 print('PASS: dedicated annual plan navigation (no legacy plans change), desktop/mobile WebKit and Chromium, scoped roles, non-fabricated missing/zero, filters, departments and project links')
+
