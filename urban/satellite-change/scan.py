@@ -40,6 +40,7 @@ WARNINGS = [
     "AOI is a rectangular map extent, not the official boundaries of all 12 districts.",
     "Areas are approximate pixel-count areas; display polygons have 5 m topology-preserving simplification. Field verification required before official action.",
     "Tile cloud-cover metadata is not the measured clear coverage; both-image SCL and reflectance masks determine coverage.",
+    "Optional browse PNGs are downsampled and use a common display stretch; they do not increase analytical resolution.",
 ]
 UTC = dt.timezone.utc
 
@@ -213,7 +214,7 @@ def patches(labels,score,t,before,after):
 
 def result(bbox,status):
     return {"type":"FeatureCollection","schemaVersion":1,"status":status,
-            "generatedAt":dt.datetime.now(UTC).isoformat(),"aoi":{"bbox":bbox,"crs":"EPSG:4326"},
+            "generatedAt":dt.datetime.now(UTC).isoformat().replace("+00:00","Z"),"aoi":{"bbox":bbox,"crs":"EPSG:4326"},
             "before":None,"after":None,"coverage":{"validPixels":None,"totalPixels":None,"validPercent":None},
             "method":{"pixelSizeM":PIXEL,"minPatchPixels":MIN_PATCH,"minimumPairedClearPercent":MIN_COVERAGE,
                       "thresholds":THRESHOLDS,"maxDisplayedPatches":MAX_PATCHES,
@@ -243,8 +244,9 @@ def rgb_png(arrays,inside,t,bbox,path):
                   dst_transform=dst_t,dst_crs="EPSG:4326",dst_nodata=np.nan,resampling=Resampling.average)
         rgba[:,:,c]=np.where(np.isfinite(dst),np.clip(dst/0.30,0,1)*255,0).astype(np.uint8)
         if c==0: rgba[:,:,3]=np.where(np.isfinite(dst),255,0).astype(np.uint8)
-    Image.fromarray(rgba).save(path,optimize=True)
-    if path.stat().st_size>1_500_000: raise ValueError("thumbnail too large")
+    image=Image.fromarray(rgba).resize((480,max(1,round(480*oh/ow))),Image.Resampling.BOX)
+    image.quantize(colors=192,method=Image.Quantize.FASTOCTREE).save(path,optimize=True)
+    if path.stat().st_size>150_000: raise ValueError("thumbnail too large")
 
 def process(bbox,end,output,images=False):
     validate_bbox(bbox)
@@ -284,7 +286,7 @@ def process(bbox,end,output,images=False):
                 for name,arr,meta in (("before",before,r["before"]),("after",after,r["after"])):
                     path=output.parent/f"{name}-{meta['id']}.png"
                     rgb_png(arr,inside,t,bbox,path)
-                    assets[name]={"file":path.name,"bbox":bbox,"sourceDate":meta["datetime"],"sizeBytes":path.stat().st_size}
+                    assets[name]={"file":path.name,"bbox":bbox,"sourceDate":meta["datetime"],"sizeBytes":path.stat().st_size,"previewOnly":True,"note":"Downsampled colour browse PNG, not analytical resolution."}
                 r["imagery"]=assets
     except Exception as exc:
         # Never pass provider credentials or signed URL fragments through the public output.
