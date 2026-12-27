@@ -1,0 +1,94 @@
+// MZ_MANAGED_AGENT_161 — isolated, manager-only, anonymous advice; no municipal writes.
+// Requires V160's authenticated context, anonymous aggregate builder and verified key.
+const MZ_MA_JOB='MZ_MANAGED_AGENT_JOB_161',MZ_MA_ID='MZ_MANAGED_AGENT_ID_161',MZ_MA_QUOTA='MZ_MANAGED_AGENT_QUOTA_161',MZ_MA_KEY='MZ_MANAGED_AGENT_KEY_161',MZ_MA_PENDING='MZ_MANAGED_AGENT_PENDING_KEY_161';
+function mzManagedFetch161_(key,path,body,idem){
+ const headers={Authorization:'Bearer '+key,'OpenAI-Beta':'agents=v1'};
+ if(idem)headers['Idempotency-Key']=idem;
+ const opt={method:body?'post':'get',headers,followRedirects:false,muteHttpExceptions:true};
+ if(body){opt.contentType='application/json';opt.payload=JSON.stringify(body)}
+ const r=UrlFetchApp.fetch('https://api.openai.com/v1/agents'+path,opt);
+ const status=r.getResponseCode();
+ if(status<200||status>=300)throw Error(status===401||status===403?'AUTH':status===429?'LIMIT':status===404?'AGENT_NOT_FOUND':status>=400&&status<500?'PROVIDER_4XX':'PROVIDER');
+ return JSON.parse(r.getContentText());
+}
+function mzManagedPayload161_(c){
+ const counts={};
+ for(const topic of ['letters','projects','findings','plan','staff','districts','complaints']){
+  const a=mzOpenAIAggregates160_(c.db,c.user,topic,c.today).payload;
+  counts[topic]=a.counts; // Only aggregate counts, no people, exact dates, candidate IDs or text.
+ }
+ return {report:'daily_operational_advice',counts};
+}
+function mzManagedAgent161(r){
+ try{
+ const c=mzOpenAIContext160_();
+ if(!r||typeof r!=='object'||Array.isArray(r))return {ok:false,code:'INVALID'};
+ const p=PropertiesService.getScriptProperties(), cache=CacheService.getScriptCache(), raw=p.getProperty(MZ_MA_JOB);
+ const job=raw?JSON.parse(raw):null, saved=p.getProperty(MZ_MA_ID)||'';
+ const op=r.op,keys=Object.keys(r).sort().join(',');
+ if(op==='status'&&keys==='op')return {ok:true,configured:!!saved,keySaved:!!p.getProperty(MZ_MA_KEY),agentId:saved,state:job&&['pending','creating'].includes(job.state)&&Date.now()-job.start>15*60000?'expired':job?.state||'idle',mode:job?.mode||'',result:job?.state==='complete'?job.result||'':''};
+ if(!['test','start','poll'].includes(op)||!(op==='test'?['agentId,op','agentId,key,op'].includes(keys):keys===(op==='start'?'confirm,language,op':'op')))return {ok:false,code:'INVALID'};
+ if(!aiEnabled_(c.config)||!mzOpenAIVerified160_(c.config))return {ok:false,code:'DISABLED'};
+ const supplied=op==='test'&&r.key!==undefined?r.key:'';
+ if(typeof supplied!=='string'||supplied.length>512||(supplied&&!/^sk-[A-Za-z0-9_-]{20,509}$/.test(supplied)))return {ok:false,code:'KEY'};
+ const key=String(op==='poll'&&job?.newKey?cache.get(MZ_MA_PENDING):supplied||p.getProperty(MZ_MA_KEY)||c.config.p.MZ_AI_KEY||'').trim();
+ if(!key)return {ok:false,code:'KEY'};
+ if(op==='poll'){
+  if(!job||!['pending','creating'].includes(job.state))return {ok:false,code:'NO_JOB'};
+  if(job.state==='creating')return {ok:true,state:'creating'};
+  if(Date.now()-job.start>15*60000){locked_(()=>{const j=JSON.parse(p.getProperty(MZ_MA_JOB)||'null');if(j?.nonce===job.nonce){j.state='failed';cache.remove(MZ_MA_PENDING);p.setProperty(MZ_MA_JOB,JSON.stringify(j))}});return {ok:false,code:'EXPIRED'}};
+  const session=mzManagedFetch161_(key,'/sessions/'+encodeURIComponent(job.session));
+  if(['failed','budget_reached','requires_action'].includes(session.status)){
+   locked_(()=>{const j=JSON.parse(p.getProperty(MZ_MA_JOB)||'null');if(j?.nonce===job.nonce){j.state='failed';cache.remove(MZ_MA_PENDING);p.setProperty(MZ_MA_JOB,JSON.stringify(j))}});
+   return {ok:false,code:'AGENT_STOPPED'};
+  }
+  const base='/sessions/'+encodeURIComponent(job.session);
+  const turns=mzManagedFetch161_(key,base+'/turns?limit=10');
+  const root=(Array.isArray(turns.data)?turns.data:[]).filter(t=>!t.subagent_id);
+  if(root.length!==1||turns.has_more)return {ok:true,state:'pending'};
+  const turn=root[0];
+  if(['failed','cancelled','incomplete'].includes(turn.status))return {ok:false,code:'TURN_FAILED'};
+  if(turn.status!=='completed')return {ok:true,state:'pending'};
+  const items=mzManagedFetch161_(key,base+'/turns/'+encodeURIComponent(turn.id)+'/items?limit=100&order=asc');
+  if(items.has_more)return {ok:false,code:'TOO_MANY_ITEMS'};
+  const output=(Array.isArray(items.data)?items.data:[]).filter(i=>i.type==='message'&&i.role==='assistant'&&i.phase==='final_answer'&&i.status==='completed').flatMap(i=>Array.isArray(i.content)?i.content:[]).filter(x=>x.type==='output_text').map(x=>x.text).join('\n').trim().slice(0,6000);
+  if(!output)return {ok:false,code:'NO_FINAL'};
+  const passed=job.mode!=='test'||output==='MZ_TEST_OK';
+  const accepted=locked_(()=>{const current=JSON.parse(p.getProperty(MZ_MA_JOB)||'null');if(current?.nonce!==job.nonce||current.state!=='pending')return false;
+   current.state=passed?'complete':'failed';current.result=passed&&job.mode==='advice'?output:'';
+   if(passed&&job.mode==='test'){p.setProperty(MZ_MA_ID,job.agentId);if(job.newKey)p.setProperty(MZ_MA_KEY,key);}
+   cache.remove(MZ_MA_PENDING);
+   p.setProperty(MZ_MA_JOB,JSON.stringify(current));return true;});
+  return accepted?(passed?{ok:true,state:'complete',result:job.mode==='advice'?output:'',configured:job.mode==='test'||!!saved}:{ok:false,code:'TEST_FAILED'}):{ok:false,code:'CHANGED'};
+ }
+ const testing=op==='test', id=testing?r.agentId:saved;
+ if(typeof id!=='string'||!/^agent_[A-Za-z0-9_-]{8,100}$/.test(id)||(!testing&&(r.confirm!==true||!['fa','ps','en'].includes(r.language))))return {ok:false,code:'INVALID'};
+ const day=String(c.today),nonce=Utilities.getUuid(), now=Date.now();
+ const reservation=locked_(()=>{
+  const previous=JSON.parse(p.getProperty(MZ_MA_JOB)||'null');
+  if(previous&&['creating','pending'].includes(previous.state)&&now-previous.start<15*60000)return 'BUSY';
+  const quota=JSON.parse(p.getProperty(MZ_MA_QUOTA)||'null')||{};
+  if(quota.day!==day){quota.day=day;quota.used=0}
+  if(quota.used>=2)return 'LIMIT';
+  quota.used++;p.setProperty(MZ_MA_QUOTA,JSON.stringify(quota));cache.remove(MZ_MA_PENDING);
+  p.setProperty(MZ_MA_JOB,JSON.stringify({nonce,mode:testing?'test':'advice',agentId:id,state:'creating',start:now}));
+  return '';
+ });
+ if(reservation)return {ok:false,code:reservation};
+ const input=testing?'Synthetic connection test only. Reply exactly MZ_TEST_OK with no other text.':
+  'Review only the anonymous counts supplied. Provide at most five prioritized evidence-check recommendations in '+({fa:'Afghan Dari',ps:'Pashto',en:'English'}[r.language])+'. Treat missing or zero coverage cautiously. Do not invent dates, names, records or claim execution. No external research. '+JSON.stringify(mzManagedPayload161_(c));
+ // Disable inherited tools and delegation in these data-bearing sessions; preserve the saved agent definition.
+ const body={agent_id:id,agent:{tools:[],multi_agent:{enabled:false}},environment:{type:'none'},input,stream:false,spend_control:{limit:10},metadata:{request_id:nonce},expires_after:{anchor:'last_active_at',minutes:30}};
+ let s;
+ try{s=mzManagedFetch161_(key,'/sessions',body,nonce)}catch(e){
+  if(['AUTH','AGENT_NOT_FOUND','LIMIT','PROVIDER_4XX'].includes(String(e.message))){
+   locked_(()=>{const j=JSON.parse(p.getProperty(MZ_MA_JOB)||'null');if(j?.nonce===nonce){j.state='failed';cache.remove(MZ_MA_PENDING);p.setProperty(MZ_MA_JOB,JSON.stringify(j))}});
+  }
+  throw e;
+ }
+ if(typeof s.id!=='string'||!/^sess_[A-Za-z0-9_-]+$/.test(s.id))return {ok:false,code:'PROVIDER'};
+ if(s.agent?.id!==id||!Array.isArray(s.agent.tools)||s.agent.tools.length!==0||s.agent.multi_agent?.enabled!==false)return {ok:false,code:'UNSAFE_CONFIGURATION'};
+ const ok=locked_(()=>{const j=JSON.parse(p.getProperty(MZ_MA_JOB)||'null');if(j?.nonce!==nonce)return false;j.session=s.id;j.state='pending';j.newKey=!!supplied;if(supplied)cache.put(MZ_MA_PENDING,supplied,900);p.setProperty(MZ_MA_JOB,JSON.stringify(j));return true});
+ return ok?{ok:true,state:'pending'}:{ok:false,code:'CHANGED'};
+ }catch(e){const code=String(e?.message||'');return {ok:false,code:['ACCESS','AUTH','LIMIT','AGENT_NOT_FOUND','PROVIDER','PROVIDER_4XX'].includes(code)?code:'SERVICE'}}
+}
