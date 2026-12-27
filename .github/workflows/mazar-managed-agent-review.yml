@@ -6,6 +6,9 @@ on:
       - '.github/workflows/mazar-managed-agent-review.yml'
 permissions:
   contents: read
+concurrency:
+  group: muic-operations-release-161
+  cancel-in-progress: false
 jobs:
   local-tests:
     runs-on: ubuntu-latest
@@ -17,3 +20,97 @@ jobs:
         with:
           node-version: '22'
       - run: node --test urban/managed-agent/*.test.mjs urban/openai-agent/*.test.mjs
+  private-stage:
+    needs: local-tests
+    if: github.repository == 'mustafakhan001144-art/mazar-me-final' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/managed-agent-161-review' && github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Pull and compare immutable baseline, never print private sources
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CLASPRC_JSON"
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          w="$(mktemp -d)"; mkdir "$w"/{base,editor,candidate,check}
+          echo "PRIVATE_ROOT=$w" >> "$GITHUB_ENV"
+          echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
+          for d in base editor candidate check; do printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$w/$d/.clasp.json"; done
+          cd "$w/base"
+          live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end')"
+          latest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
+          echo "Production immutable version: $live; latest saved version: $latest"
+          test "$live" = 160
+          test "$latest" = 160
+          clasp pull --versionNumber 160 >/dev/null
+          (cd "$w/editor" && clasp pull >/dev/null)
+          cp -a "$w/base/." "$w/candidate/"
+      - name: Assemble candidate and run local regression tests
+        run: |
+          set -euo pipefail
+          node urban/managed-agent/overlay.mjs "$V139_CANDIDATE"
+          cp -a "$V139_CANDIDATE/." "$PRIVATE_ROOT/check/"
+          node urban/managed-agent/overlay.mjs "$PRIVATE_ROOT/check"
+          diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          diff -qr --exclude=MazarUrban.js --exclude=MazarUrbanUI.html "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
+          if ! diff -qr "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base" >/dev/null; then
+            diff -qr "$PRIVATE_ROOT/editor" "$V139_CANDIDATE" >/dev/null || { echo "Unrelated editor changes found; stop."; exit 1; }
+          fi
+          node --test urban/managed-agent/*.test.mjs urban/openai-agent/*.test.mjs urban/telegram-public/*.test.mjs urban/telegram/*.test.mjs urban/operations/*.test.mjs urban/annual-plan/*.test.mjs urban/spatial-intelligence/*.test.mjs urban/print/*.test.mjs urban/agent/*.test.mjs urban/radar/*.test.mjs urban/correspondence/*.test.mjs urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
+          python unity/authority-ocr.test.py
+          node --test tests/*.mjs
+      - name: Existing OpenAI manager desktop and mobile regression
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium webkit >/dev/null
+          python urban/openai-agent/browser.py
+      - name: Stage editor HEAD only; existing versioned deployment remains pinned
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          cd "$PRIVATE_ROOT"
+          mkdir before after
+          cp base/.clasp.json before/; cp base/.clasp.json after/
+          (cd before && clasp pull >/dev/null)
+          diff -qr before editor >/dev/null || { echo "Editor changed during review; stop."; exit 1; }
+          cd before
+          live(){ clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end'; }
+          latest(){ clasp list-versions --json | jq -er 'map(.versionNumber)|max'; }
+          test "$(live)" = 160
+          test "$(latest)" = 160
+          if ! diff -qr . "$V139_CANDIDATE" >/dev/null; then
+            diff -qr . ../base >/dev/null
+            (cd "$V139_CANDIDATE" && clasp push >/dev/null)
+          fi
+          (cd ../after && clasp pull >/dev/null)
+          diff -qr ../after "$V139_CANDIDATE"
+          test "$(live)" = 160
+          test "$(latest)" = 160
+          echo "STAGING EDITOR VERIFIED — immutable production remains V160"
+      - name: Clean private source
+        if: always()
+        run: |
+          if [[ "${PRIVATE_ROOT:-}" == /tmp/tmp.* ]]; then rm -rf "$PRIVATE_ROOT"; fi
