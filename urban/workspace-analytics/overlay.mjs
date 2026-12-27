@@ -16,7 +16,9 @@ export function apply(dir){
  ui=one(ui,"const tr=el('tr',null,tb);","const tr=el('tr',null,tb);tr.dataset.planActivity=a.id;picked.push(a);");
  ui=one(ui,"results.textContent=tb.rows.length+' از '+v.activities.length+' فعالیت';","results.textContent=tb.rows.length+' از '+v.activities.length+' فعالیت';annualAnalytics?.update(picked);");
  ui+='\n'+readFileSync(new URL('./panel.html',import.meta.url),'utf8');s['MazarUrbanUI.html']=ui;
- s['MazarUrban.js']+='\n'+readFileSync(new URL('./server.txt',import.meta.url),'utf8');
+ const gasSource=readFileSync(new URL('./server.txt',import.meta.url),'utf8');
+ if(/\|\|=|&&=|\?\?=|\?\.|\?\?/.test(gasSource))throw Error('Unsupported newer Apps Script server syntax');
+ s['MazarUrban.js']+='\n'+gasSource;
  s['UnityCore.js']=one(s['UnityCore.js'],'function unityRpc(request){',"function unityRpc(request){\n  /* "+marker+" */ if(request&&typeof request==='object'&&!Array.isArray(request)&&request.op==='urbanWorkspaceAnalytics')return mzWorkspaceAnalyticsRpc_(request);");
  for(const n of ['Asifa.html','Asips.html','Asien.html']){
   const a="if(embedded&&data&&page==='annualplan'&&isAdmin()&&$('muAnnualPlanRoute')&&window.MazarApprovedPlan){";

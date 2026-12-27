@@ -24,3 +24,7 @@ test('read-only project amounts preserve absence and actual zero; exact contract
 test('duplicated project identifiers stop projection instead of inflating amounts',()=>{
  const {ctx,call}=runtime();ctx.db.projects.push({...ctx.db.projects[0]});assert.equal(call({op:'urbanWorkspaceAnalytics'}).code,'SERVICE')
 });
+
+test('Apps Script server additions avoid syntax newer than conservative V8 parser baseline',()=>{
+ assert.doesNotMatch(server,/\|\|=|&&=|\?\?=|\?\.|\?\?/);
+});
