@@ -1,0 +1,178 @@
+// MZ_AUDIT_ORDERS_V165 -- separate private workbook, append-only signed actions.
+const MA_SOURCE_='فهرست جامع سفارشات', MA_ACTIONS_='MZ_Audit_Actions';
+const MA_ID_='MZ_AUDIT_WORKBOOK_ID',MA_SECRET_='MZ_AUDIT_ACTION_KEY',MA_ANCHOR_='MZ_AUDIT_ACTION_ANCHOR';
+const MA_COLS_=['شماره مسلسل','سال بررسی','نمبر اصلی یافته/سفارش','نمبر سفارش در نتیجه‌گیری','عنوان یافته','وضعیت تطبیق','چک تطبیق طبق اسناد ✓','اجراآت انجام‌یافته / گزارش‌شده','سفارش هیئت تفتیش','مرجع مسئول طبق سند','مبلغ موضوع سفارش (افغانی)','مبلغ وصول یا بازگشت تثبیت‌شده (افغانی)','باقی‌مانده محاسبه‌شده (افغانی)','نمبر و تاریخ مکتوب اجراآت','لینک سند اجراآت','نمبر و تاریخ گزارش تفتیش','صفحه و نام عکس اصل','لینک اصل گزارش','شرح یافته و مبنای مبلغ','ملاحظات، دلیل یا اقدام بعدی','کیفیت خوانش اصل','تصدیق نهایی آمر ✓'];
+const MA_LOG_COLS_=['Action_ID','Order_ID','Kind','Occurred_At','Actor_ID','Note','Reference','Due_Date','Evidence_URL','Prior_Action_ID','Status','Request_ID'];
+const MA_STATE_={'تطبیق آن بدسترس قرار نگرفته':'تطبیق آن بدسترس قرار نگرفته','تطبیق نشده (فاقد سند)':'نیازمند تکمیل معلومات','نیازمند تکمیل معلومات':'نیازمند تکمیل معلومات','نیازمند تثبیت':'نیازمند تثبیت','تطبیق قسمی':'تطبیق قسمی','اجراآت گزارش شده':'اجراآت گزارش شده','تطبیق شده (طبق جوابیه)':'تطبیق شده (طبق جوابیه)','تطبیق شده':'تطبیق شده'};
+const MA_KIND_={reply:'RECORDED',followup:'OPEN',evidence:'RECORDED',close_followup:'CLOSED',approve:'APPROVED',reopen:'REOPENED'};
+function maRequire_(ok,code){unCheck_(ok,code);}
+function maDigits_(x){return String(x||'').replace(/[۰-۹٠-٩]/g,function(c){return String(c.charCodeAt(0)&15);});}
+function maString_(x,max){return typeof x==='string'&&x.length<=max&&!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(x);}
+function maManager_(ctx){return !!ctx.admin&&unAdmin_(ctx.user);}
+function maAllowed_(ctx){return !!ctx.user&&ctx.user.active==='yes'&&(maManager_(ctx)||ctx.user.role==='expert');}
+function maExact_(q,keys){return !!q&&typeof q==='object'&&!Array.isArray(q)&&Object.keys(q).sort().join('|')===keys.slice().sort().join('|');}
+function maPresentation_(v){
+ const raw=String(v||'').trim(),missing='سند اجراآت تطبیقی در فولدر ارسالی یافت نشد.';
+ if(raw===missing)return 'معلومات اجراآت نیازمند تکمیل است.';
+ return raw.replace(missing,'').replace('سند تکمیل قرارداد/تصفیۀ مقروضیت در فولدر اجراآت موجود نیست.','تکمیل قرارداد و تصفیۀ مقروضیت نیازمند تثبیت است.')
+ .replace(/سطر چاپی مخدوش؛ مقابله شود/g,'جزئیات نیازمند تثبیت').split(/\n+/).filter(function(s){return !/فولدر|عکس|تصاویر|تصویر ارسالی/.test(s);}).join(' ').trim();
+}
+function maOrderId_(report,order){
+ const r=maDigits_(report),o=maDigits_(order).trim(),m=r.match(/(?:^|[^0-9])(\d{4,7})(?![0-9])/);
+ const n=o.match(/^(\d{1,2})(?:\s*[-–:]?\s*[\(（]?\s*(اول|دوم|A|B|a|b)\s*[\)）]?)?$/);
+ maRequire_(m&&n,'SCHEMA');const num=Number(n[1]),part=n[2]||'';
+ maRequire_(num>=1&&num<=48&&(!part||num===33),'SCHEMA');
+ return 'AUD-'+m[1]+'-'+String(num).padStart(2,'0')+(part?'-'+(/اول|a/i.test(part)?'A':'B'):'');
+}
+function maSource_(book){
+ const s=book.getSheetByName(MA_SOURCE_);
+ maRequire_(s&&s.getLastRow()===84&&s.getLastColumn()===MA_COLS_.length,'SCHEMA');
+ const rows=s.getRange(1,1,84,MA_COLS_.length).getDisplayValues();
+ maRequire_(JSON.stringify(rows.shift())===JSON.stringify(MA_COLS_),'SCHEMA');
+ const ids=Object.create(null);
+ const list=rows.map(function(r){
+  const id=maOrderId_(r[15],r[3]);
+  maRequire_(!ids[id]&&String(r[1]).trim()&&String(r[4]).trim()&&String(r[8]).trim()&&Object.prototype.hasOwnProperty.call(MA_STATE_,r[5]),'SCHEMA');
+  ids[id]=true;
+  return {id:id,year:r[1],finding:r[2],order:r[3],title:r[4],recommendation:r[8],implementation:maPresentation_(r[7]),sourceStatus:MA_STATE_[r[5]],responsible:r[9],report:r[15],letter:r[13]};
+ });
+ const groups=Object.create(null);list.forEach(r=>{const n=r.id.split('-')[1];if(!groups[n])groups[n]=[];groups[n].push(r.id);});
+ const sizes=Object.keys(groups).map(k=>groups[k].length).sort((a,b)=>a-b);
+ maRequire_(JSON.stringify(sizes)==='[35,48]','SCHEMA');
+ for(const k of Object.keys(groups)){
+  const expected=[];const large=groups[k].length===48;
+  for(let i=1;i<=(large?48:34);i++){const id='AUD-'+k+'-'+String(i).padStart(2,'0');if(!large&&i===33)expected.push(id+'-A',id+'-B');else expected.push(id);}
+  maRequire_(expected.every(id=>ids[id]),'SCHEMA');
+ }
+ return list;
+}
+function maLogSheet_(book){
+ const sh=book.getSheetByName(MA_ACTIONS_);
+ maRequire_(sh&&sh.getLastColumn()===MA_LOG_COLS_.length&&sh.getLastRow()>=1&&sh.getLastRow()<=10001,'LOG_SCHEMA');
+ maRequire_(JSON.stringify(sh.getRange(1,1,1,12).getDisplayValues()[0])===JSON.stringify(MA_LOG_COLS_),'LOG_SCHEMA');
+ return sh;
+}
+function maId_(secret,head,row){return 'AUE-'+unMac_(JSON.stringify([head,row.slice(1)]),secret);}
+function maBookId_(v){
+ const id=String(v||'').trim();const m=id.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,100})(?:\/edit(?:[?#][^\s]*)?|\/)?$/);
+ return m?m[1]:/^[A-Za-z0-9_-]{20,100}$/.test(id)?id:'';
+}
+function maLink_(v){return v===''||/^https:\/\/(?:drive\.google\.com\/(?:file\/d\/[A-Za-z0-9_-]+(?:\/view)?|open\?id=[A-Za-z0-9_-]+)|docs\.google\.com\/(?:document|spreadsheets|presentation)\/d\/[A-Za-z0-9_-]+(?:\/edit|\/view)?)(?:[?#][A-Za-z0-9_=&%./?#-]*)?$/.test(v);}
+function maDecode_(row){return {actionId:row[0],orderId:row[1],kind:row[2],at:row[3],actor:row[4],note:row[5],reference:row[6],due:row[7],evidenceUrl:row[8],prior:row[9],status:row[10],requestId:row[11]};}
+function maReadLog_(sh,secret,anchor,orders){
+ let head='ROOT',anchored=anchor==='ROOT'||!anchor;const requests=Object.create(null),byOrder=Object.create(null);
+ const ids=Object.create(null);orders.forEach(r=>{ids[r.id]=true;byOrder[r.id]=[];});
+ const n=sh.getLastRow();
+ if(n>1)maRequire_(secret,'AUDIT_LOG');
+ const rows=n>1?sh.getRange(2,1,n-1,12).getDisplayValues():[];
+ for(const r of rows){
+  maRequire_(r.length===12&&ids[r[1]]&&MA_KIND_[r[2]]===r[10]&&r[0]===maId_(secret,head,r)&&!requests[r[11]]&&/^[A-Za-z0-9_-]{20,80}$/.test(r[11]),'AUDIT_LOG');
+  maRequire_(r[3]&&r[4]&&r[5]&&maLink_(r[8])&&(!r[7]||unDate_(r[7])),'AUDIT_LOG');
+  head=r[0];if(head===anchor)anchored=true;const e=maDecode_(r);requests[r[11]]=e;byOrder[r[1]].push(e);
+ }
+ maRequire_(anchored,'AUDIT_LOG');
+ return {head:head,byOrder:byOrder,requests:requests};
+}
+function maReducer_(events){
+ const st={closed:false,active:null,latest:null,latestEvidence:null,approval:null};
+ for(const e of events){
+  st.latest=e;
+  if(e.kind==='followup')st.active=e;
+  if(e.kind==='close_followup')st.active=null;
+  if((e.kind==='reply'||e.kind==='evidence')&&e.evidenceUrl&&e.reference)st.latestEvidence=e;
+  if(e.kind==='approve'){st.closed=true;st.active=null;st.approval=e;}
+  if(e.kind==='reopen'){st.closed=false;st.approval=null;}
+ }
+ return st;
+}
+function maPacket_(orders,log,ctx){
+ const summary={total:orders.length,byStatus:{},followups:0,overdue:0,today:0,undated:0,recorded:0,approved:0};
+ const rows=orders.map(function(r){
+  const es=log.byOrder[r.id],s=maReducer_(es),status=s.closed?'تطبیق شده (تأیید آمر)':r.sourceStatus;
+  summary.byStatus[status]=(summary.byStatus[status]||0)+1;
+  if(es.length)summary.recorded++;
+  if(s.closed)summary.approved++;
+  if(s.active){summary.followups++;if(!s.active.due)summary.undated++;else if(s.active.due<ctx.today)summary.overdue++;else if(s.active.due===ctx.today)summary.today++;}
+  return Object.assign({},r,{status:status,closed:s.closed,active:s.active?{id:s.active.actionId,due:s.active.due,note:s.active.note}:null,latest:s.latest?{id:s.latest.actionId,at:s.latest.at,kind:s.latest.kind,note:s.latest.note}:null,evidence:s.latestEvidence?s.latestEvidence.actionId:'',actionCount:es.length});
+ });
+ return {rows:rows,summary:summary,manager:maManager_(ctx),today:ctx.today};
+}
+function maSummary_(packet){return {summary:packet.summary,today:packet.today,manager:packet.manager};}
+function maViewEvent_(e){return {actionId:e.actionId,kind:e.kind,at:e.at,actor:e.actor,note:e.note,reference:e.reference,due:e.due,evidenceUrl:e.evidenceUrl,prior:e.prior,status:e.status};}
+function maSafeCell_(v){return /^[=+\-@'\t\r]/.test(v)?"'"+v:v;}
+function maAction_(ctx,q,orders,log,sh,secret){
+ maRequire_(maExact_(q,['op','orderId','kind','note','reference','due','evidenceUrl','prior','expected','requestId']),'INVALID');
+ const keys=['orderId','kind','note','reference','due','evidenceUrl','prior','expected','requestId'],limits=[32,24,1600,180,10,700,80,80,80];
+ maRequire_(keys.every((k,i)=>maString_(q[k],limits[i]))&&/^[A-Za-z0-9_-]{20,80}$/.test(q.requestId)&&Object.prototype.hasOwnProperty.call(MA_KIND_,q.kind),'INVALID');
+ maRequire_(q.note.trim()&&q.note===q.note.trim()&&q.reference===q.reference.trim()&&maLink_(q.evidenceUrl)&&(!q.due||unDate_(q.due)),'INVALID');
+ const row=orders.find(r=>r.id===q.orderId);
+ maRequire_(row,'NOT_FOUND');
+ const manager=maManager_(ctx),es=log.byOrder[row.id],s=maReducer_(es);
+ maRequire_(['reply','followup','evidence'].includes(q.kind)||manager,'ACCESS');
+ const seen=log.requests[q.requestId];
+ if(seen){
+  maRequire_(seen.actor===ctx.user.id&&seen.orderId===q.orderId&&seen.kind===q.kind&&seen.note===q.note&&seen.reference===q.reference&&seen.due===q.due&&seen.evidenceUrl===q.evidenceUrl&&seen.prior===q.prior,'CONFLICT');
+  if(ctx.props.getProperty(MA_ANCHOR_)!==log.head)ctx.props.setProperty(MA_ANCHOR_,log.head);
+  return {action:maViewEvent_(seen),replayed:true};
+ }
+ maRequire_(q.expected===(s.latest?s.latest.actionId:''),'CONFLICT');
+ maRequire_(q.kind==='reopen'?s.closed:!s.closed,'CLOSED');
+ if(q.kind==='followup')maRequire_(!s.active&&!q.prior&&!q.evidenceUrl&&(!q.due||q.due>=ctx.today),'FOLLOWUP_EXISTS');
+ else maRequire_(!q.due,'INVALID');
+ if(q.kind==='reply')maRequire_(q.reference&&!q.prior,'REFERENCE_REQUIRED');
+ if(q.kind==='evidence')maRequire_(q.evidenceUrl&&q.reference&&!q.prior,'EVIDENCE_REQUIRED');
+ if(q.kind==='close_followup')maRequire_(s.active&&q.prior===s.active.actionId&&!q.evidenceUrl&&!q.reference,'INVALID');
+ if(q.kind==='approve'){
+  maRequire_(s.latestEvidence&&q.prior===s.latestEvidence.actionId&&!q.evidenceUrl&&!q.reference,'EVIDENCE_REQUIRED');
+ }
+ if(q.kind==='reopen')maRequire_(s.approval&&q.prior===s.approval.actionId&&!q.evidenceUrl&&!q.reference,'INVALID');
+ const r=['',row.id,q.kind,new Date().toISOString(),ctx.user.id,q.note,q.reference,q.due,q.evidenceUrl,q.prior,MA_KIND_[q.kind],q.requestId];
+ r[0]=maId_(secret,log.head,r);
+ // Never make user content a spreadsheet formula. Display-value readback verifies exact content.
+ sh.getRange(sh.getLastRow()+1,1,1,12).setNumberFormat('@').setValues([r.map(maSafeCell_)]);
+ SpreadsheetApp.flush();
+ maRequire_(JSON.stringify(sh.getRange(sh.getLastRow(),1,1,12).getDisplayValues()[0])===JSON.stringify(r),'AUDIT_LOG');
+ ctx.props.setProperty(MA_ANCHOR_,r[0]);
+ return {action:maViewEvent_(maDecode_(r)),replayed:false};
+}
+function mzAuditOrdersRpc_(q){
+ if(!q||typeof q!=='object'||Array.isArray(q)||['urbanAuditOrders','urbanAuditSummary','urbanAuditHistory','urbanAuditAction','urbanAuditConfigure'].indexOf(q.op)<0)return {ok:false,code:'INVALID'};
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(12000))return {ok:false,code:'BUSY'};
+ try{
+  const ctx=unContext_();maRequire_(maAllowed_(ctx),'ACCESS');
+  const existing=ctx.props.getProperty(MA_ID_);
+  let id=existing,secret=ctx.props.getProperty(MA_SECRET_),anchor=ctx.props.getProperty(MA_ANCHOR_);
+  if(q.op==='urbanAuditConfigure'){
+   maRequire_(maManager_(ctx),'ACCESS');
+   maRequire_(maExact_(q,['op','workbook'])&&maString_(q.workbook,300),'INVALID');
+   id=maBookId_(q.workbook);
+   maRequire_(id&&id!==ctx.config.book&&(!existing||existing===id),'CONFIG');
+  }
+  if(!id)return {ok:true,value:{configured:false,manager:maManager_(ctx)}};
+  const book=SpreadsheetApp.openById(id),orders=maSource_(book),sh=maLogSheet_(book);
+  if(q.op==='urbanAuditConfigure'){
+   if(!existing){
+    maRequire_(!secret&&!anchor&&sh.getLastRow()===1,'AUDIT_LOG');
+    secret=Utilities.getUuid()+Utilities.getUuid();anchor='ROOT';
+    ctx.props.setProperties({[MA_ID_]:id,[MA_SECRET_]:secret,[MA_ANCHOR_]:anchor});
+   }else maRequire_(secret&&anchor,'AUDIT_LOG');
+  }
+  maRequire_(secret&&anchor,'AUDIT_LOG');
+  const log=maReadLog_(sh,secret,anchor,orders);
+  let value;
+  if(q.op==='urbanAuditAction'){value=maAction_(ctx,q,orders,log,sh,secret);}
+  else if(q.op==='urbanAuditHistory'){
+   maRequire_(maExact_(q,['op','orderId'])&&maString_(q.orderId,32)&&Object.prototype.hasOwnProperty.call(log.byOrder,q.orderId),'INVALID');
+   value={history:log.byOrder[q.orderId].map(maViewEvent_)};
+  }else{
+   maRequire_(q.op==='urbanAuditConfigure'||maExact_(q,['op']),'INVALID');
+   const packet=maPacket_(orders,log,ctx);
+   value=q.op==='urbanAuditSummary'?maSummary_(packet):packet;
+  }
+  value.configured=true;
+  maRequire_(JSON.stringify(value).length<500000,'SIZE');
+  return {ok:true,value:value};
+ }catch(e){return {ok:false,code:e.unity||(['access','auth','session'].includes(e.code)?'ACCESS':'AUDIT_SERVICE')};}
+ finally{lock.releaseLock();}
+}
