@@ -28,7 +28,10 @@ function maSource_(book){
  const s=book.getSheetByName(MA_SOURCE_);
  maRequire_(s&&s.getLastRow()===84&&s.getLastColumn()===MA_COLS_.length,'SCHEMA');
  const rows=s.getRange(1,1,84,MA_COLS_.length).getDisplayValues();
- maRequire_(JSON.stringify(rows.shift())===JSON.stringify(MA_COLS_),'SCHEMA');
+ const headers=rows.shift();
+ // Explicit known display-label alias; the final approval field remains unused by this read-only projection.
+ if(headers[21]==='تصدیق نهایی آمر تفتیش ✓')headers[21]=MA_COLS_[21];
+ maRequire_(JSON.stringify(headers)===JSON.stringify(MA_COLS_),'SCHEMA');
  const ids=Object.create(null);
  const list=rows.map(function(r){
   const id=maOrderId_(r[15],r[3]);
