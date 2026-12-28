@@ -95,3 +95,10 @@ test('server source parser compatibility and safe DOM',()=>{
  assert.match(overlay,/mzAuditClientAllowed/);
  assert.match(panel,/crypto\.getRandomValues/);
 });
+
+test('only the explicitly approved final approval header alias is accepted, without source mutation',()=>{
+ const r=runtime();r.sourceSheet.rows[0][21]='تصدیق نهایی آمر تفتیش ✓';const before=JSON.stringify(r.sourceSheet.rows);
+ assert.equal(r.config().ok,true);assert.equal(r.get().value.rows.length,83);assert.equal(JSON.stringify(r.sourceSheet.rows),before);
+ const bad=runtime();bad.sourceSheet.rows[0][21]='Unrelated';assert.equal(bad.config().code,'SCHEMA');
+ const bad2=runtime();bad2.sourceSheet.rows[0][20]='Unrelated';assert.equal(bad2.config().code,'SCHEMA');
+});
