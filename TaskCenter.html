@@ -173,7 +173,7 @@ function submit(body,title,run){
   },true);body.append(action);
 }
 async function attachments(files){
-  if(files.length>2||[...files].some(file=>file.size>3*1024*1024))throw Error('حداکثر دو فایل، هرکدام تا 3 MB.');
+  if(files.length>2||[...files].some(file=>file.size>10*1024*1024))throw Error('حداکثر دو فایل، هرکدام تا 10 MB.');
   return Promise.all([...files].map(file=>new Promise((resolve,reject)=>{
     const reader=new FileReader();reader.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));
     reader.onload=()=>resolve({name:file.name,mime:file.type,base64:String(reader.result).split(',')[1]});reader.readAsDataURL(file);

@@ -20,14 +20,19 @@ function inspect(html){
 }
 const bytes=s=>Buffer.byteLength(s);
 const zipped=s=>gzipSync(s,{level:9}).length;
+const letterhead=readFileSync(resolve(root,'OfficialLetterhead.html'),'utf8').trim();
 for(const name of ['UnifiedCenter','Workflow','OrganizationChart','TaskCenter','DistrictIntake']){
   const file=name+'.html',original=readFileSync(resolve(root,file),'utf8');
   let source=original;
-  if(name==='UnifiedCenter'){
+  if(['UnifiedCenter','Workflow','OrganizationChart'].includes(name)){
+    assert(source.includes(letterhead),file + ' must use the shared official letterhead');
+  }
+  if(name==='UnifiedCenter'||name==='Workflow'){
     // The sample database only runs outside Apps Script. Keep it in the source for offline testing.
-    const demos=[...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].filter(m=>m[1].includes("var KEY='mz-preview-office-v2'"));
+    const demos=[...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].filter(m=>
+      m[1].includes('if(window.google&&google.script&&google.script.run)return;') &&
+      m[1].includes('window.google={script:{run:run,url:'));
     assert.equal(demos.length,1);
-    assert(demos[0][1].includes('if(window.google&&google.script&&google.script.run)return;'));
     source=source.replace(demos[0][0],'');
   }
   const html=await minify(source,{

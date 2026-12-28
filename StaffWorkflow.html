@@ -62,7 +62,7 @@ html[data-mz-theme="dark"] #mz-staff-bar{
   function saveButton(text,dialog,fn){const b=button(text,async()=>{if(b.disabled)return;b.disabled=true;dialog.message.textContent='در حال ثبت…';try{await fn();dialog.message.textContent='';}catch(err){dialog.message.textContent=err.message;}finally{b.disabled=false;}});return b;}
   function grid(...children){return add(el('div',null,{class:'mz-staff-grid'}),...children);}
   function fmtDate(value){try{return window.MZCAL?MZCAL.formatTriple(value):value;}catch(_){return value;}}
-  async function files(n){const list=Array.from(n.files||[]);if(list.length>2||list.some(f=>f.size>3*1024*1024))throw Error('حداکثر دو فایل، هر یک تا 3 MB مجاز است.');return Promise.all(list.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));r.onload=()=>resolve({name:f.name,mime:f.type,base64:String(r.result).split(',')[1]});r.readAsDataURL(f);})) );}
+  async function files(n){const list=Array.from(n.files||[]);if(list.length>2||list.some(f=>f.size>10*1024*1024))throw Error('حداکثر دو فایل، هر یک تا 10 MB مجاز است.');return Promise.all(list.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(Error('خواندن فایل ممکن نشد.'));r.onload=()=>resolve({name:f.name,mime:f.type,base64:String(r.result).split(',')[1]});r.readAsDataURL(f);})) );}
   async function open(mode,serial,preset){try{if(!boot)await reload();if(boot.user.readOnly&&mode==='print')throw Error('این حساب فقط صلاحیت مشاهده دارد.');if(mode==='print')prepare(preset);else if(mode==='follow')followList();else if(mode==='settings')settings();else if(mode==='hub'){const d=dialog('چک‌لیست‌ها و فورم‌ها');d.body.append(panel());}else if(serial)await showForm(serial);else lookup();}catch(err){dialog('گردش‌کار روزانه').message.textContent=err.message;}}
   window.MZSTAFF={open,panel,print:async serial=>{try{if(!boot)await reload();await printForm(await rpc('mazarStaffForm',serial),false);}catch(err){dialog('چاپ فورم').message.textContent=err.message;}}};
   function prepare(preset){
@@ -302,7 +302,7 @@ html[data-mz-theme="dark"] #mz-staff-bar{
     });
     const extras=el('details');
     extras.append(el('summary','ملاحظات عمومی و ضمایم'),field('ملاحظات عمومی',notes),
-      field('عکس یا اسکن اسناد (حداکثر دو فایل، هر فایل تا ۳ مگابایت)',proof));
+      field('عکس یا اسکن اسناد (حداکثر دو فایل، هر فایل تا 10 مگابایت)',proof));
     if(boot.intelligence?.field)miField(data,d,controls,date,notes,extras);
     d.body.append(extras,saveButton('ثبت نهایی',d,async()=>{
       const answers=controls.map(x=>{
@@ -394,7 +394,7 @@ html[data-mz-theme="dark"] #mz-staff-bar{
   }
   async function printForm(data,completed,draft){
     try{let area=document.getElementById('mz-staff-print');if(!area){area=el('section',null,{id:'mz-staff-print'});document.body.append(area);}area.replaceChildren();
-      const official=document.querySelector('.official-static-mast')||document.getElementById('mz-official-print-head');if(!official)throw Error('سربرگ رسمی آماده نیست؛ صفحه را تازه کنید.');const head=official.cloneNode(true);head.removeAttribute('id');head.classList.add('mz-staff-head');head.setAttribute('dir','ltr');area.append(head);
+      const official=document.getElementById('mz-official-print-template')?.content.firstElementChild;if(!official)throw Error('سربرگ رسمی آماده نیست؛ صفحه را تازه کنید.');const head=official.cloneNode(true);head.removeAttribute('id');area.append(head);
       const f=data.form;area.append(el('h2',data.template.staff?.label||f.Purpose),el('p','شماره: '+f.Form_Serial+' | تاریخ: '+fmtDate(completed?(data.summary?.date||data.visitDate||f.Scheduled_Date):f.Scheduled_Date)),el('p','مرجع: '+f.Target_Entity+' | اداره: '+data.unit));if(data.template.staff?.variantLabel)area.append(el('p','نوع بازدید: '+data.template.staff.variantLabel));if(f.Location)area.append(el('p','محل بازدید: '+f.Location));if(data.template.reference)area.append(el('p','دوره / مرجع: '+data.template.reference));
       if(draft)area.append(el('h3','پیش‌نویس • نیازمند تأیید آمر نظارت و ارزیابی'),el('p',draft));
       area.append(paint(data.qr));const table=el('table'),body=el('tbody');add(table,add(el('thead'),add(el('tr'),el('th','شماره'),el('th','سوال'),el('th',completed?'جواب ثبت‌شده':'جواب / ارقام'))),body);
