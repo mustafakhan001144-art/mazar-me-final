@@ -1,0 +1,154 @@
+<style id="mzAuditOrderStyle">
+[data-mzaudit]{direction:rtl;text-align:right;margin-block:12px;padding:14px;border:1px solid var(--line,#cfdbda);border-radius:12px;background:var(--paper,#fff);color:var(--ink,#183229);min-width:0;max-width:100%;box-sizing:border-box}
+[data-mzaudit] h2{color:var(--teal,#26846b);margin:0 0 8px}[data-mzaudit] h3{margin:.7em 0}
+[data-mzaudit] .mzao-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+[data-mzaudit] button,[data-mzaudit] input,[data-mzaudit] select,[data-mzaudit] textarea{font:inherit;color:inherit;min-height:44px;padding:8px;border:1px solid var(--line,#a8bdba);border-radius:8px;background:var(--paper,#fff);box-sizing:border-box;max-width:100%}
+[data-mzaudit] button{cursor:pointer}[data-mzaudit] button:disabled{cursor:not-allowed;opacity:.65}
+[data-mzaudit] button.primary{background:#175e59;color:#fff}
+[data-mzaudit] .mzao-status{font-size:.92em;color:var(--muted,#45625d);overflow-wrap:anywhere}
+[data-mzaudit] .mzao-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:8px;margin-block:12px}
+[data-mzaudit] .mzao-box{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:8px;padding:9px;overflow-wrap:anywhere}
+[data-mzaudit] .mzao-box strong{font-size:1.25rem;color:var(--teal,#247664)}
+[data-mzaudit] .mzao-scroll{overflow:auto;max-height:65vh;max-width:100%}
+[data-mzaudit] table{width:100%;border-collapse:collapse;table-layout:fixed}
+[data-mzaudit] th,[data-mzaudit] td{padding:8px;border:1px solid var(--line,#becdca);vertical-align:top;text-align:start;white-space:normal;overflow-wrap:anywhere}
+[data-mzaudit] th{background:#235855;color:#fff;position:sticky;top:0;z-index:1} [data-mzaudit] td:first-of-type{width:9%}
+[data-mzaudit] th:nth-child(2){width:10%}[data-mzaudit] th:nth-child(3){width:18%}[data-mzaudit] th:nth-child(4),[data-mzaudit] th:nth-child(5){width:25%}[data-mzaudit] th:last-child{width:15%}
+[data-mzaudit] td button{margin-block:5px;white-space:normal;display:block;width:100%}
+[data-mzaudit] .mzao-note{padding:8px;background:rgba(38,132,107,.1);border-inline-start:3px solid #26846b;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+[data-mzaudit] .mzao-badge{font-weight:bold;line-height:1.6;display:block}
+[data-mzaudit] .mzao-badge[data-closed="1"]{color:#238357}
+#muAuditOrderDialog{direction:rtl;max-width:min(780px,94vw);width:100%;max-height:92vh;overflow:auto;z-index:1000}
+#muAuditOrderDialog::backdrop{background:#14272299}
+#muAuditOrderDialog .mzao-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-block:12px}#muAuditOrderDialog label{display:grid;gap:4px;color:inherit}
+#muAuditOrderDialog .full{grid-column:1/-1}#muAuditOrderDialog textarea{min-height:100px;width:100%;resize:vertical}
+#muAuditOrderDialog [hidden]{display:none!important}#muAuditOrderDialog article{border-bottom:1px solid var(--line);padding:10px 0}
+#muAuditOrderDialog .mzao-history{max-height:240px;overflow:auto}#muAuditOrderDialog input[type=checkbox]{min-height:20px}
+@media(max-width:650px){[data-mzaudit]{padding:9px}[data-mzaudit] .mzao-controls>*{width:100%}[data-mzaudit] .mzao-scroll{overflow:visible;max-height:none}[data-mzaudit] table,[data-mzaudit] tbody,[data-mzaudit] tr,[data-mzaudit] td{display:block;width:100%!important;box-sizing:border-box}[data-mzaudit] thead{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%)}[data-mzaudit] tbody tr{border:1px solid var(--line);border-radius:10px;margin:12px 0;padding:5px}[data-mzaudit] td{border:0;border-bottom:1px solid var(--line)}[data-mzaudit] td:before{content:attr(data-label);display:block;color:var(--muted);font-size:.85em;font-weight:bold;margin:4px 0}#muAuditOrderDialog .mzao-form{grid-template-columns:1fr}}
+</style>
+<script>
+window.MZAuditOrders=(()=>{
+'use strict'; // MZ_AUDIT_ORDERS_V165
+const labels=['شمارۀ یافته','سال تفتیش','عنوان اصلی یافته','سفارش هیئت','چگونگی تحقق','تطبیق شده / نشده'];
+const statusLabels=['تطبیق شده (تأیید آمر)','تطبیق شده','تطبیق شده (طبق جوابیه)','تطبیق قسمی','اجراآت گزارش شده','نیازمند تثبیت','تطبیق آن بدسترس قرار نگرفته','نیازمند تکمیل معلومات'];
+const kindLabels={reply:'جوابیه',followup:'تعقیب',evidence:'سند اجراآت',close_followup:'ختم تعقیب',approve:'تأیید و ختم سفارش',reopen:'بازگشایی سفارش'};
+const errors={SCHEMA:'ساختار فهرست اصلی با منبع تثبیت‌شده مطابقت ندارد.',LOG_SCHEMA:'ساختار دفتر اجراآت معتبر نیست.',AUDIT_LOG:'راستی‌آزمایی دفتر اجراآت ممکن نشد؛ تغییر متوقف گردید.',ACCESS:'صلاحیت دسترسی ندارید.',CONFLICT:'ثبت هم‌زمان یا تغییر جدید وجود دارد؛ تازه‌سازی نمایید.',FOLLOWUP_EXISTS:'تعقیب فعال موجود است یا تاریخ معتبر نیست.',CLOSED:'سفارش ختم شده است.',EVIDENCE_REQUIRED:'مکتوب و لینک سند معتبر لازم است.',REFERENCE_REQUIRED:'نمبر و تاریخ جوابیه را درج نمایید.',CONFIG:'نشانی منبع معتبر نیست یا منبع قبلاً تنظیم گردیده است.',INVALID:'معلومات درخواست معتبر نیست.',NETWORK:'ارتباط برقرار نشد؛ ثبت را با همان دکمه دوباره امتحان نمایید.',BUSY:'سیستم مشغول است؛ دوباره کوشش نمایید.',AUDIT_SERVICE:'دریافت معلومات تفتیش ممکن نشد؛ دسترسی منبع را بررسی کنید.'};
+const message=e=>errors[String(e)]||'امکان تکمیل درخواست نبود. دوباره کوشش نمایید.';
+const el=(tag,text,parent)=>{const x=document.createElement(tag);if(text!==null&&text!==undefined)x.textContent=String(text);if(parent)parent.append(x);return x;};
+const button=(text,fn,parent)=>{const b=el('button',text,parent);b.type='button';b.onclick=fn;return b;};
+const fmt=x=>Number(x||0).toLocaleString('fa-AF');
+const norm=x=>String(x||'').replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15)).replace(/ي/g,'ی').replace(/ك/g,'ک').normalize('NFKC').toLowerCase();
+const option=(select,value,label)=>{const o=el('option',label,select);o.value=value;};
+const box=(p,label,value)=>{const b=el('div',null,p);b.className='mzao-box';el('strong',fmt(value),b);el('span',label,b);};
+function summaries(p,s,all=true){
+ const div=el('div',null,p);div.className='mzao-boxes';box(div,'مجموع سفارشات (۱۴۰۱–۱۴۰۳)',s.total);
+ if(all)for(const key of statusLabels)if(Object.prototype.hasOwnProperty.call(s.byStatus,key))box(div,key,s.byStatus[key]);
+ box(div,'دارای ثبت اجراآت',s.recorded);box(div,'تعقیب فعال',s.followups);box(div,'سررسید امروز',s.today);box(div,'مهلت گذشته',s.overdue);box(div,'تعقیب بدون تاریخ',s.undated);box(div,'ختم با تأیید آمر',s.approved);
+}
+function base(root,title){root.replaceChildren();root.dataset.mzaudit='1';root.dir='rtl';el('h2',title,root);}
+function dashboard(root,api){
+ base(root,'تعقیب سفارشات تفتیش');const body=el('div','در حال دریافت معلومات…',root);
+ button('باز کردن فهرست و تعقیب',()=>api.go('auditorders'),root).className='primary';
+ api.rpc({op:'urbanAuditSummary'}).then(v=>{
+  if(!root.isConnected)return;body.replaceChildren();
+  if(!v.configured){el('p','منبع تفتیش هنوز تنظیم نشده است.',body);return;}
+  summaries(body,v.summary);
+  el('small','تطبیق طبق جوابیه و تأیید نهایی آمر جداگانه نمایش داده می‌شود؛ ارقام اصلی تغییر نمی‌یابند.',body);
+ }).catch(e=>{if(root.isConnected)body.textContent=message(e);});
+}
+function mount(root,api){
+ let packet,selectedYear='',selectedStatus='',search='',follow='';base(root,'فهرست جامع سفارشات تفتیش');
+ const top=el('p','فهرست ۱۴۰۱، ۱۴۰۲ و ۱۴۰۳؛ اصل سفارشات محفوظ و اجراآت بعدی به صورت سلسله‌وار ثبت می‌شود.',root);
+ const notice=el('p','در حال دریافت معلومات…',root);notice.className='mzao-status';notice.setAttribute('role','status');
+ const body=el('div',null,root);
+ const refresh=button('تازه‌سازی',load,root);refresh.className='primary';
+ async function load(){
+  refresh.disabled=true;notice.textContent='در حال دریافت معلومات…';
+  try{const v=await api.rpc({op:'urbanAuditOrders'});if(!root.isConnected)return;packet=v;render();}
+  catch(e){if(root.isConnected){body.replaceChildren();notice.textContent=message(e);}}
+  finally{refresh.disabled=false;}
+ }
+ function render(){
+  body.replaceChildren();
+  if(!packet.configured){
+   notice.textContent='منبع مستقل تفتیش هنوز تنظیم نشده است.';
+   if(packet.manager){
+    const form=el('form',null,body);const label=el('label','لینک یا شناسه جدول خصوصی تفتیش',form);const input=el('input',null,label);input.required=true;input.autocomplete='off';input.maxLength=300;
+    const save=el('button','اتصال منبع تفتیش',form);save.type='submit';save.className='primary';
+    el('p','فقط جدول تأییدشده با دفتر اجراآت مستقل پذیرفته می‌شود. هیچ معلوماتی از منبع اصلی حذف یا تغییر نمی‌گردد.',form);
+    form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await api.rpc({op:'urbanAuditConfigure',workbook:input.value.trim()});input.value='';await load();}catch(e){notice.textContent=message(e);}finally{save.disabled=false;}};
+   }
+   return;
+  }
+  summaries(body,packet.summary);const controls=el('div',null,body);controls.className='mzao-controls';
+  const q=el('input',null,controls);q.placeholder='جستجو نمبر، عنوان، سفارش یا مرجع';q.value=search;q.setAttribute('aria-label',q.placeholder);
+  const ys=el('select',null,controls);ys.setAttribute('aria-label','سال تفتیش');option(ys,'','تمام سال‌ها');for(const y of [...new Set(packet.rows.map(r=>r.year))].sort())option(ys,y,y);ys.value=selectedYear;
+  const ss=el('select',null,controls);ss.setAttribute('aria-label','وضعیت تطبیق');option(ss,'','تمام وضعیت‌ها');for(const s of statusLabels)option(ss,s,s);ss.value=selectedStatus;
+  const fs=el('select',null,controls);fs.setAttribute('aria-label','تعقیب');option(fs,'','تمام سفارشات');option(fs,'active','تعقیب فعال');option(fs,'overdue','مهلت گذشته');option(fs,'today','امروز');option(fs,'undated','بدون تاریخ');option(fs,'no-action','بدون ثبت بعدی');fs.value=follow;
+  const results=el('span',null,controls);results.setAttribute('role','status');
+  const sc=el('div',null,body);sc.className='mzao-scroll';const table=el('table',null,sc);const th=el('tr',null,el('thead',null,table));for(const l of labels)el('th',l,th);const tb=el('tbody',null,table);
+  function filter(){
+   search=q.value;selectedYear=ys.value;selectedStatus=ss.value;follow=fs.value;
+   const needle=norm(search).trim();const rows=packet.rows.filter(r=>{
+    const a=r.active;
+    return (!selectedYear||r.year===selectedYear)&&(!selectedStatus||r.status===selectedStatus)&&(!needle||norm([r.id,r.finding,r.order,r.title,r.recommendation,r.implementation,r.responsible,r.report,r.latest&&r.latest.note].join(' ')).includes(needle))&&
+    (!follow||follow==='active'&&a||follow==='overdue'&&a&&a.due&&a.due<packet.today||follow==='today'&&a&&a.due===packet.today||follow==='undated'&&a&&!a.due||follow==='no-action'&&!r.actionCount);
+   });
+   tb.replaceChildren();
+   for(const r of rows){
+    const tr=el('tr',null,tb);tr.dataset.auditOrder=r.id;
+    const label=r.finding===r.order?r.finding:(r.finding||'نیازمند تثبیت')+' / سفارش '+r.order;
+    const values=[label||r.order,r.year,r.title,r.recommendation,r.implementation||'معلومات اجراآت نیازمند تکمیل است.',r.status];
+    for(let i=0;i<6;i++){const td=el('td',values[i],tr);td.dataset.label=labels[i];}
+    if(r.responsible)el('small','مرجع: '+r.responsible,tr.cells[2]);
+    if(r.latest){const n=el('p',(kindLabels[r.latest.kind]||'اجراآت')+': '+r.latest.note,tr.cells[4]);n.className='mzao-note';}
+    if(r.active){el('p','تعقیب فعال؛ '+(r.active.due?r.active.due:'مهلت تعیین نشده'),tr.cells[5]);}
+    const st=tr.cells[5];st.textContent=r.status;if(r.active)el('p','تعقیب فعال: '+(r.active.due||'بدون مهلت'),st);el('small','ثبت بعدی: '+fmt(r.actionCount),st);
+    const b=button('جوابیه / تعقیب / سوابق',()=>openOrder(r),st);b.setAttribute('aria-label','اجراآت سفارش '+r.id);
+   }
+   results.textContent=fmt(rows.length)+' از '+fmt(packet.rows.length)+' سفارش';
+  }
+  q.oninput=filter;ys.onchange=filter;ss.onchange=filter;fs.onchange=filter;filter();
+  notice.textContent='وضعیت‌های گزارش شده، تعقیب‌ها و تأیید آمر به صورت جداگانه در همین فهرست نمایش داده می‌شوند.';
+ }
+ async function openOrder(row){
+  const dlg=el('dialog',null,root);dlg.id='muAuditOrderDialog';dlg.dataset.mzaudit='1';dlg.setAttribute('aria-label','ثبت اجراآت سفارش');
+  dlg.addEventListener('close',()=>dlg.remove());button('بستن',()=>dlg.close(),dlg);
+  el('h2',row.title,dlg);el('p',row.year+' | '+row.id+' | یافتۀ '+row.finding+' / سفارش '+row.order,dlg);
+  el('p','مرجع گزارش: '+row.report,dlg);el('p','سفارش هیئت: '+row.recommendation,dlg);el('p','وضعیت منبع: '+row.sourceStatus,dlg);
+  el('h3','تاریخچۀ اجراآت',dlg);const hist=el('div','در حال دریافت…',dlg);hist.className='mzao-history';
+  const error=el('p',null,dlg);error.setAttribute('role','status');dlg.showModal();
+  let history=[];try{const v=await api.rpc({op:'urbanAuditHistory',orderId:row.id});if(!dlg.open)return;history=v.history||[];hist.replaceChildren();if(!history.length)el('p','تا هنوز اجراآت جدید ثبت نشده است.',hist);
+   for(const item of [...history].reverse()){const a=el('article',null,hist);el('strong',(kindLabels[item.kind]||item.kind)+' | '+new Date(item.at).toLocaleString('fa-AF',{timeZone:'Asia/Kabul'}),a);el('p',item.note,a);el('small',[item.reference,item.due?'مهلت: '+item.due:'',item.actor?'ثبت‌کننده: '+item.actor:''].filter(Boolean).join(' | '),a);if(item.evidenceUrl){const link=el('a','باز کردن سند',a);link.href=item.evidenceUrl;link.target='_blank';link.rel='noopener noreferrer';}}
+  }catch(e){error.textContent=message(e);return;}
+  const form=el('form',null,dlg);form.className='mzao-form';
+  const field=(title,tag,full=false)=>{const l=el('label',title,form);if(full)l.className='full';const f=el(tag,null,l);return [l,f];};
+  const [kl,kind]=field('نوع اجراآت','select',true);
+  const available=row.closed?(packet.manager?['reopen']:[]):['reply',...(row.active?[]:['followup']),'evidence',...(packet.manager&&row.active?['close_followup']:[]),...(packet.manager&&row.evidence?['approve']:[])];
+  if(!available.length){form.remove();return;}for(const k of available)option(kind,k,kindLabels[k]);
+  const [nl,note]=field('شرح اجراآت / دلیل تعقیب','textarea',true);note.required=true;note.maxLength=1600;
+  const [rl,reference]=field('نمبر و تاریخ مکتوب / مرجع','input');reference.maxLength=180;
+  const [dl,due]=field('مهلت تعقیب (میلادی)','input');due.type='date';due.min=packet.today;
+  const [ll,link]=field('لینک سند در Google Drive / Docs','input',true);link.type='url';link.maxLength=700;
+  const confirmLabel=el('label',null,form);confirmLabel.className='full';const confirm=el('input',null,confirmLabel);confirm.type='checkbox';el('span','سند را بررسی کرده‌ام و مسئولیت تأیید یا ختم را می‌پذیرم.',confirmLabel);
+  const submit=el('button','ثبت اجراآت',form);submit.className='primary full';submit.type='submit';let attempt=null;
+  function update(){const k=kind.value;rl.hidden=!['reply','evidence','followup'].includes(k);reference.required=['reply','evidence'].includes(k);dl.hidden=k!=='followup';ll.hidden=!['reply','evidence'].includes(k);link.required=k==='evidence';confirmLabel.hidden=!['approve','close_followup','reopen'].includes(k);confirm.required=!confirmLabel.hidden;attempt=null;}
+  kind.onchange=update;form.addEventListener('input',()=>{attempt=null;});update();
+  function token(){if(crypto.randomUUID)return crypto.randomUUID();const a=new Uint8Array(24);crypto.getRandomValues(a);return Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');}
+  form.onsubmit=async e=>{
+   e.preventDefault();if(submit.disabled)return;const k=kind.value;
+   if(!attempt){
+    const prior=k==='close_followup'?row.active.id:k==='approve'?row.evidence:k==='reopen'?row.latest.id:'';
+    attempt={op:'urbanAuditAction',orderId:row.id,kind:k,note:note.value.trim(),reference:rl.hidden?'':reference.value.trim(),due:dl.hidden?'':due.value,evidenceUrl:ll.hidden?'':link.value.trim(),prior,expected:row.latest?row.latest.id:'',requestId:token()};
+   }
+   submit.disabled=true;error.textContent='در حال ثبت…';
+   try{await api.rpc(attempt);if(dlg.open)dlg.close();await load();}
+   catch(e){error.textContent=message(e);if(String(e)==='CONFLICT')attempt=null;}
+   finally{submit.disabled=false;}
+  };
+ }
+ load();
+}
+return {mount,dashboard};
+})();
+</script>
