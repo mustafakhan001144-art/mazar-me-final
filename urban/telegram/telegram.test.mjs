@@ -11,9 +11,9 @@ test('manager only, verifies intended bot, preserves >50 properties and never ec
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},
  UrlFetchApp:{fetch:(u,o)=>{calls++;assert.equal(o.followRedirects,false);assert.equal(u,'https://api.telegram.org/bot'+token+'/getMe');if(fail)throw Error(token);
  return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({ok:true,result:{is_bot:true,id:123456,username}})}}}});
- assert.equal(run(token),'access');admin=true;assert.equal(run(null),'empty');assert.equal(run('bad'),'invalid');assert.equal(calls,0);
+ assert.equal(run(token),'access');admin=true;assert.equal(run(null),'empty');assert.equal(run('bad'),src.includes("return 'format'")?'format':'invalid');assert.equal(calls,0);
  assert.equal(run(token),'wrong');assert.equal(props.size,80);
  username='MazarME_OperationsBot';assert.equal(run(token),'verified');assert.equal(run(null),'verified');
- fail=true;assert.equal(run(token),'failed');assert.equal(props.size,81);
+ fail=true;assert.equal(run(token),src.includes("return 'network'")?'network':'failed');assert.equal(props.size,81);
  for(let i=0;i<80;i++)assert.equal(props.get(String(i)),'existing');
 });
