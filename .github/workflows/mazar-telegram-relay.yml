@@ -1,0 +1,276 @@
+name: Mazar durable Telegram complaint relay
+on:
+  pull_request:
+    paths: ['urban/telegram-relay/**', '.github/workflows/mazar-telegram-relay.yml']
+  create:
+permissions:
+  contents: read
+concurrency:
+  group: muic-telegram-relay-release-169
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: >-
+      github.repository == 'mustafakhan001144-art/mazar-me-final' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fix/telegram-relay-169' && github.base_ref == 'main') ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && github.event.ref == 'release/telegram-relay-169-r1'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      SCRIPT_ID: 1G2wqz-u_l5P68LJLjWCwGuksEnVrWxRwmn2y6yv_gRmj1seAAq10TKww
+      DEPLOYMENT_ID: AKfycbxU5J0uBmL2Z1HYtkPiwns4NjIBN9eSyqf_SoooPWQ-LyISB_cN2DM_MdcbQUhtdr7ReQ
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @google/clasp@3.4.1
+      - name: Acquire pinned document tools browser dependencies
+        run: |
+          npm install --prefix urban/documents --ignore-scripts --no-fund --no-audit --omit=optional
+          npm install --prefix urban/mobile-intake --ignore-scripts --no-fund --no-audit
+      - name: Read production version and compare editor privately
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          [[ "$(git remote get-url origin)" =~ ^https://github\.com/mustafakhan001144-art/mazar-me-final(\.git)?$ ]]
+          test -n "$CLASPRC_JSON"
+          umask 077
+          test ! -e "$HOME/.clasprc.json"
+          printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          trap 'rm -f "$HOME/.clasprc.json"' EXIT
+          w="$(mktemp -d)"; mkdir "$w"/{base,editor,candidate,saved,stagebase}
+          echo "PRIVATE_ROOT=$w" >> "$GITHUB_ENV"
+          for d in base editor candidate saved stagebase; do printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$w/$d/.clasp.json"; done
+          cd "$w/base"
+          live="$(clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end')"
+          latest="$(clasp list-versions --json | jq -er 'map(.versionNumber)|max')"
+          echo "Pinned version $live, latest immutable version $latest"
+          clasp pull --versionNumber "$live" >/dev/null
+          (cd "$w/stagebase" && clasp pull --versionNumber 160 >/dev/null)
+          (cd "$w/editor" && clasp pull >/dev/null)
+          (cd "$w/saved" && clasp pull --versionNumber "$latest" >/dev/null)
+          diff -qr --exclude='.clasp*' "$w/editor" "$w/saved" >/dev/null && echo "Editor matches latest immutable version" || echo "Editor differs from latest immutable version"
+          diff -qr --exclude='.clasp*' "$w/base" "$w/editor" | sed -E 's#/[a-zA-Z0-9./_-]+/(base|editor)/?#\1/#g' | head -60 || true
+          sha256sum AsiRouter.html UnityCore.js AsiWorkspace.js MazarProductionCore.js
+          echo "PINNED=$live" >> "$GITHUB_ENV"
+          echo "LATEST=$latest" >> "$GITHUB_ENV"
+          echo "V139_CANDIDATE=$w/candidate" >> "$GITHUB_ENV"
+          cp -a "$w/base/." "$w/candidate/"
+      - name: Recognize and protect the exact named-agent review draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "STAGED_AGENT=0" >> "$GITHUB_ENV"
+          if diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base" >/dev/null; then exit 0; fi
+          mkdir "$PRIVATE_ROOT/staged" "$PRIVATE_ROOT/staged-overlay"
+          for f in overlay.mjs server.txt panel.txt; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/urban/managed-agent/$f?ref=c8334a3fe30ac1282b158f626b94aff68aa7c819" --jq .content | base64 -d > "$PRIVATE_ROOT/staged-overlay/$f"
+          done
+          unset GH_TOKEN
+          (cd "$PRIVATE_ROOT/staged-overlay" && printf '%s\n' '1db43dcbfa7c43119421835870435235589d254902652f76f67adf7a839b9eda  overlay.mjs' '889b31b5f4f0edc77545fc0c6b9dc5a36e5bafa57ed9dece85cc86209b95abf7  server.txt' '75dc41809ccf73c037f9e69fa1be59d35eddf43d80485984376383baf375aafb  panel.txt' | sha256sum -c -)
+          cp -a "$PRIVATE_ROOT/stagebase/." "$PRIVATE_ROOT/staged/"
+          node "$PRIVATE_ROOT/staged-overlay/overlay.mjs" "$PRIVATE_ROOT/staged"
+          # V168 patched the timer worker while preserving the original private named-agent draft.
+          node urban/telegram-wizard/overlay.mjs "$PRIVATE_ROOT/staged"
+          if diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/staged" >/dev/null; then
+            echo "Exact PR #81 named-agent draft verified; retain private staging without promoting it"
+            echo "STAGED_AGENT=1" >> "$GITHUB_ENV"
+          else
+            echo "Editor is not the known named-agent draft; other guards will refuse unfamiliar edits"
+          fi
+      - name: Build explicit Telegram durable complaint relay on immutable V168 and run isolated regression tests
+        run: |
+          set -euo pipefail
+          test "$PINNED" = 168
+          [[ "$LATEST" == 168 || "$LATEST" == 169 ]]
+          node urban/telegram-relay/overlay.mjs "$V139_CANDIDATE"
+          cp -a "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          node urban/telegram-relay/overlay.mjs "$PRIVATE_ROOT/check"
+          diff -qr "$V139_CANDIDATE" "$PRIVATE_ROOT/check"
+          files=(MazarUrban.js)
+          for file in "${files[@]}"; do
+            test -f "$PRIVATE_ROOT/base/$file"
+            test -s "$V139_CANDIDATE/$file" && test ! -L "$V139_CANDIDATE/$file" || exit 1
+          done
+          diff -qr "${files[@]/#/--exclude=}" "$PRIVATE_ROOT/base" "$V139_CANDIDATE"
+          if [[ "$LATEST" == 169 ]]; then
+            diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/saved" "$V139_CANDIDATE"
+          fi
+          if [[ "${STAGED_AGENT:-0}" == 1 ]]; then
+            # The time-based Telegram worker runs HEAD, not the versioned web deployment.
+            # Apply only the durable-relay function patch to the known private named-agent draft.
+            mkdir "$PRIVATE_ROOT/stage-next"
+            cp -a "$PRIVATE_ROOT/editor/." "$PRIVATE_ROOT/stage-next/"
+            node urban/telegram-relay/overlay.mjs "$PRIVATE_ROOT/stage-next"
+            diff -qr --exclude=MazarUrban.js "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/stage-next"
+            cp -a "$PRIVATE_ROOT/stage-next" "$PRIVATE_ROOT/stage-check"
+            node urban/telegram-relay/overlay.mjs "$PRIVATE_ROOT/stage-check"
+            diff -qr "$PRIVATE_ROOT/stage-next" "$PRIVATE_ROOT/stage-check"
+            V139_CANDIDATE="$PRIVATE_ROOT/stage-next" node --test urban/telegram-relay/*.test.mjs
+          else
+            diff -qr --exclude='.clasp*' "$PRIVATE_ROOT/editor" "$PRIVATE_ROOT/base"
+          fi
+          V139_CANDIDATE="$PRIVATE_ROOT/base" node --test urban/telegram-wizard/*.test.mjs
+          node --test urban/telegram-relay/*.test.mjs urban/telegram-token/*.test.mjs urban/audit-orders/*.test.mjs urban/workspace-analytics/*.test.mjs urban/map-api/*.test.mjs urban/satellite-change/*.test.mjs urban/openai-agent/*.test.mjs urban/telegram-public/*.test.mjs urban/telegram/*.test.mjs urban/operations/*.test.mjs urban/annual-plan/*.test.mjs urban/spatial-intelligence/*.test.mjs urban/print/*.test.mjs urban/agent/*.test.mjs urban/radar/*.test.mjs urban/correspondence/*.test.mjs urban/tests/*.test.mjs urban/guest/*.test.mjs urban/complaints/*.test.mjs unity/unified-letters-v142.test.mjs unity/workspace-branding-authority.test.mjs
+          python -m pip install -r urban/satellite-change/requirements.txt
+          (cd urban/satellite-change && python -m unittest -v test_scan.py)
+          python unity/authority-ocr.test.py
+          node --test tests/*.mjs
+      - name: Exercise Telegram panel and dashboard on Chromium and WebKit
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.51.0 openpyxl==3.1.5
+          python -m playwright install --with-deps chromium webkit >/dev/null
+          
+          python urban/telegram/browser.py
+          python urban/audit-orders/browser.py
+          python urban/tests/live.py
+          python urban/tests/browser.py
+          python urban/tests/regression.py
+      - name: Promote tested immutable V169 at existing endpoint or return to V168
+        if: github.event_name == 'create'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REF: ${{ github.event.ref }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$(git remote get-url origin)" =~ ^https://github\.com/mustafakhan001144-art/mazar-me-final(\.git)?$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          unset GH_TOKEN
+          cd "$PRIVATE_ROOT"
+          mkdir audit readback
+          for d in audit readback; do cp base/.clasp.json "$d/"; done
+          (cd base && tar -czf ../pinned-before-release.tgz .)
+          tar -tzf pinned-before-release.tgz >/dev/null
+          cd audit
+          test ! -e "$HOME/.clasprc.json"
+          export -n CLASPRC_JSON
+          authenticate(){ printf '%s\n' "$CLASPRC_JSON" > "$HOME/.clasprc.json"; }
+          restore_needed=0
+          restore_editor(){
+            local current check
+            current="$(mktemp -d "$PRIVATE_ROOT/check-editor.XXXXXX")"
+            cp "$PRIVATE_ROOT/editor/.clasp.json" "$current/"
+            (cd "$current" && clasp pull >/dev/null) || return 1
+            if ! diff -qr --exclude='.clasp*' "$current" "$PRIVATE_ROOT/editor" >/dev/null; then
+              if ! diff -qr --exclude='.clasp*' "$current" "$V139_CANDIDATE" >/dev/null; then
+                [[ -d "$PRIVATE_ROOT/stage-next" ]] && diff -qr --exclude='.clasp*' "$current" "$PRIVATE_ROOT/stage-next" >/dev/null || { echo "Unknown editor modification; refusing restoration overwrite"; return 1; }
+              fi
+              (cd "$PRIVATE_ROOT/editor" && clasp push >/dev/null) || true
+            fi
+            check="$(mktemp -d "$PRIVATE_ROOT/restored.XXXXXX")"
+            cp "$PRIVATE_ROOT/editor/.clasp.json" "$check/"
+            (cd "$check" && clasp pull >/dev/null) || return 1
+            diff -qr --exclude='.clasp*' "$check" "$PRIVATE_ROOT/editor" || return 1
+            restore_needed=0
+            echo "Pre-release editor restored and verified"
+          }
+          clean_release(){
+            local result=$?
+            trap - EXIT
+            if [[ "$restore_needed" == 1 ]]; then restore_editor || result=1; fi
+            rm -f "$HOME/.clasprc.json"
+            exit "$result"
+          }
+          trap clean_release EXIT
+          authenticate
+          live(){ clasp list-deployments --json | jq -er --arg id "$DEPLOYMENT_ID" 'map(select(.deploymentId==$id))|if length==1 then .[0].versionNumber else error("Invalid deployment") end'; }
+          latest(){ clasp list-versions --json | jq -er 'map(.versionNumber)|max'; }
+          verify(){ for n in {1..5}; do if [[ "$(live)" == "$1" ]]; then echo "LIVE VERSION $1"; return 0; fi; sleep 3; done; return 1; }
+          verify_candidate(){
+            local n version dir
+            for n in {1..15}; do
+              version="$(latest)" || version=''
+              case "$version" in
+                169)
+                  dir="$(mktemp -d "$PRIVATE_ROOT/immutable.XXXXXX")"
+                  cp .clasp.json "$dir/"
+                  if (cd "$dir" && clasp pull --versionNumber 169 >/dev/null); then
+                    diff -qr --exclude='.clasp*' "$dir" "$V139_CANDIDATE" || return 1
+                    return 0
+                  fi
+                  ;;
+                168|'') ;;
+                *) echo "Unexpected Apps Script version. Stopping before promotion."; return 1 ;;
+              esac
+              sleep 3
+            done
+            echo "V169 immutable readback unavailable. Stopping before promotion."
+            return 1
+          }
+          fallback(){
+            local current
+            current="$(live)"
+            [[ "$current" == 168 || "$current" == 169 ]] || return 1
+            echo 'Restoring immutable version 168'
+            clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 168 -d 'Mazar Telegram durable complaint relay rollback V168' >/dev/null
+            verify 168
+          }
+          test "$RELEASE_REF" = release/telegram-relay-169-r1
+          test "$(live)" = 168
+          test "$(latest)" = "$LATEST"
+          clasp pull >/dev/null
+          diff -qr --exclude='.clasp*' . ../editor
+          diff -q .clasp.json "$V139_CANDIDATE/.clasp.json"
+          diff -q appsscript.json "$V139_CANDIDATE/appsscript.json"
+          if [[ "$LATEST" == 168 ]]; then
+            if ! diff -qr --exclude='.clasp*' . "$V139_CANDIDATE" >/dev/null; then
+              diff -qr --exclude='.clasp*' . ../editor
+              restore_needed=1
+              (cd "$V139_CANDIDATE" && clasp push >/dev/null)
+            fi
+            (cd ../readback && clasp pull >/dev/null)
+            diff -qr --exclude='.clasp*' ../readback "$V139_CANDIDATE"
+            test "$(latest)" = 168
+            # A network error can follow a successful creation. Retry only the reads.
+            clasp create-version "Municipal Telegram durable complaint relay V169 $GITHUB_SHA" || echo "Checking whether Google saved V169"
+          fi
+          verify_candidate
+          # Preserve the exact existing editor draft; update its Telegram worker so triggers
+          # execute the tested relay immediately, without promoting unrelated draft features.
+          head_target="$V139_CANDIDATE"
+          [[ "${STAGED_AGENT:-0}" != 1 ]] || head_target="$PRIVATE_ROOT/stage-next"
+          current="$(mktemp -d "$PRIVATE_ROOT/head-current.XXXXXX")"
+          cp .clasp.json "$current/"
+          (cd "$current" && clasp pull >/dev/null)
+          if ! diff -qr --exclude='.clasp*' "$current" "$head_target" >/dev/null; then
+            if ! diff -qr --exclude='.clasp*' "$current" "$V139_CANDIDATE" >/dev/null; then
+              diff -qr --exclude='.clasp*' "$current" "$PRIVATE_ROOT/editor"
+            fi
+            restore_needed=1
+            (cd "$head_target" && clasp push >/dev/null)
+          fi
+          check="$(mktemp -d "$PRIVATE_ROOT/head-readback.XXXXXX")"
+          cp .clasp.json "$check/"
+          (cd "$check" && clasp pull >/dev/null)
+          diff -qr --exclude='.clasp*' "$check" "$head_target"
+          echo "Verified live HEAD timer worker; preserved unrelated editor contents"
+          verify 168
+          echo "Verified V169 Telegram relay source readback, promoting at original endpoint"
+          if ! clasp create-deployment --json -i "$DEPLOYMENT_ID" -V 169 -d "Mazar Telegram durable complaint relay V169" >/dev/null || ! verify 169; then
+            fallback; exit 1
+          fi
+          rm -f "$HOME/.clasprc.json"
+          if ! python "$GITHUB_WORKSPACE/urban/tests/live.py" --candidate; then
+            authenticate
+            fallback; exit 1
+          fi
+          authenticate
+          if ! verify 169; then fallback; exit 1; fi
+          restore_needed=0
+          echo "Production source and HEAD timer worker both match the tested durable complaint relay"
+      - name: Clean up private source
+        if: always()
+        run: |
+          if [[ "${PRIVATE_ROOT:-}" == /tmp/tmp.* ]]; then rm -rf "$PRIVATE_ROOT"; fi
+
