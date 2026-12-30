@@ -1,0 +1,43 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui;background:#050b16;color:#e8f1ff;min-height:100vh;position:relative;overflow-x:hidden}
+/* 3 Living perspective telemetry grid */
+body::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;
+ background:linear-gradient(rgba(34,211,238,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(52,211,153,.11) 1px,transparent 1px);
+ background-size:44px 44px;transform:perspective(700px) rotateX(58deg) translateY(-12%);
+ animation:telemetry-drift 24s linear infinite;transition:filter .6s}
+body[data-telemetry="auto"]::before{animation-duration:9s;filter:hue-rotate(35deg) saturate(1.4)}
+body[data-telemetry="sla"]::before{animation-duration:5s;filter:hue-rotate(-55deg) saturate(1.8)}
+body.motion-paused::before{animation-play-state:paused}
+@keyframes telemetry-drift{to{background-position:0 44px,44px 0}}
+header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px;background:rgba(255,255,255,.06);backdrop-filter:blur(14px)}
+h1{margin:0}main{padding:18px}.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* 2 Kinetic bento */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;transition:grid-template-columns .45s cubic-bezier(.22,1,.36,1)}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
+/* 1 Cursor radial spotlight + border illumination */
+.kpi,.card{position:relative;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:14px;transition:opacity .35s,transform .35s}
+.kpi::before,.card::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;
+ background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(34,211,238,.95),rgba(52,211,153,.55) 45%,transparent 70%);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:0;transition:opacity .25s}
+@media(hover:hover) and (pointer:fine){.kpi:hover::before,.card:hover::before{opacity:1}}
+.kpi:focus-within::before,.card:focus-within::before{opacity:1}
+.bento-dim{opacity:.72;transform:scale(.985)}
+.kpi b{font:700 32px ui-monospace,monospace;display:block;font-variant-numeric:tabular-nums}
+.card{margin:10px 0}
+button,select,input{border-radius:10px;border:1px solid #355;padding:9px;background:#0d2138;color:#fff}
+button{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+label{display:grid;gap:4px;margin:8px 0;text-transform:capitalize}
+.muted{color:#9fb3c8}.badge{color:#7ee2a8;font-family:ui-monospace,monospace}
+.sla-alert{color:#fda4af;font-weight:700}
+/* 4 Staggered spatial materialization */
+@keyframes materialize{from{opacity:0;transform:translateY(12px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.materialize{animation:materialize .32s cubic-bezier(.22,1,.36,1) both;animation-delay:var(--stagger,0ms)}
+@media(hover:none){.bento-dim{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important}
+ .materialize{opacity:1;transform:none;filter:none}
+ .bento-dim{opacity:1;transform:none}
+ body::before{animation:none}
+}
