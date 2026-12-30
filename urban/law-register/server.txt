@@ -1,0 +1,232 @@
+// MZ_LAW_REGISTER_V1: authenticated, additive municipal legal reference and evidence ledger.
+// The source rows are READ ONLY. Never enact a law, determine a person's liability,
+// issue a sanction, or convert a generic decree into an individual instruction.
+const MZ_LAW_REGISTER_COLS_=['Law_ID','Document_Type','Official_Number','Issue_Date','Issuer','Title','Source_URLs','Source_Pages','Source_Review','Legal_Status','Review_Note'];
+const MZ_LAW_CLAUSE_COLS_=['Clause_ID','Law_ID','Clause_Label','Original_Text','Reading_Status','Summary','Proposed_Scope','Proposed_Unit','Proposed_Task','Evidence_Required','Source_URL','Page_Reference','Notes'];
+const MZ_LAW_ACTION_COLS_=['Action_ID','Clause_ID','Kind','Occurred_At','Actor_ID','Note','Reference','Due_Date','Evidence_URL','Prior_Action_ID','Request_ID','Scope','Responsible_Unit','Task_ID'];
+const MZ_LAW_OPS_=['urbanLawList','urbanLawClauses','urbanLawClause','urbanLawConfigure','urbanLawAction'];
+const MZ_LAW_KINDS_=['review_applicable','review_not_applicable','followup','reply','evidence','close_followup','link_task','approve_scope','reopen_scope'];
+function mlCheck_(condition,code){unCheck_(condition,code);}
+function mlExact_(q,keys){return !!q&&typeof q==='object'&&!Array.isArray(q)&&Object.keys(q).sort().join('|')===keys.slice().sort().join('|');}
+function mlText_(x,max){return typeof x==='string'&&x.length<=max&&!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(x);}
+function mlId_(x){return mlText_(x,120)&&/^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/.test(x);}
+function mlManager_(ctx){return !!ctx.admin&&unAdmin_(ctx.user);}
+function mlAllowed_(ctx){return !!ctx.user&&ctx.user.active==='yes'&&(mlManager_(ctx)||ctx.user.role==='expert');}
+// Only HTTPS, no credentials or control characters; no URL is fetched by the app.
+function mlUrl_(x){return mlText_(x,800)&&/^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?:\/[^\s<>"\\]*)?$/.test(x)&&!/[\u0000-\u0020\u007F]/.test(x);}
+function mlEvidence_(x){return mlUrl_(x)&&/^https:\/\/(?:drive\.google\.com|docs\.google\.com)\//.test(x);}
+function mlUrls_(x){
+ if(!x)return [];
+ let arr;
+ try{arr=x[0]==='['?JSON.parse(x):String(x).split(/\r?\n/).map(v=>v.trim()).filter(Boolean);}catch(_){mlCheck_(false,'LAW_SCHEMA');}
+ mlCheck_(Array.isArray(arr)&&arr.length<=250&&arr.every(mlUrl_),'LAW_SCHEMA');
+ return Array.from(new Set(arr));
+}
+function mlSheet_(book,name,headers,max){
+ const sh=book.getSheetByName(name);
+ if(!sh)return null;
+ const n=sh.getLastRow(),w=sh.getLastColumn();
+ mlCheck_(n>=1&&n<=max+1&&w===headers.length,'LAW_SCHEMA');
+ const rows=sh.getRange(1,1,n,w).getDisplayValues();
+ mlCheck_(JSON.stringify(rows.shift())===JSON.stringify(headers),'LAW_SCHEMA');
+ return {sh:sh,rows:rows.map(function(r){return Array.from(r,function(x){return String(x==null?'':x);});}).filter(function(r){return r.some(Boolean);})};
+}
+function mlObj_(cols,row){return Object.fromEntries(cols.map(function(k,i){return [k,row[i]||''];}));}
+function mlSources_(book){
+ const laws=mlSheet_(book,'MZ_Law_Register',MZ_LAW_REGISTER_COLS_,2000);
+ const clauses=mlSheet_(book,'MZ_Law_Clauses',MZ_LAW_CLAUSE_COLS_,10000);
+ if(!laws||!clauses)return null;
+ const lm=Object.create(null),cm=Object.create(null),byLaw=Object.create(null);
+ laws.rows.forEach(function(r){
+  const v=mlObj_(MZ_LAW_REGISTER_COLS_,r);
+  mlCheck_(mlId_(v.Law_ID)&&!lm[v.Law_ID]&&v.Title.trim()&&['SOURCE_REVIEWED','SOURCE_REVIEW_PENDING'].includes(v.Source_Review)&&['UNVERIFIED','IN_FORCE_CONFIRMED','SUPERSEDED','REPEALED'].includes(v.Legal_Status),'LAW_SCHEMA');
+  v.sourceUrls=mlUrls_(v.Source_URLs);
+  mlCheck_(v.Source_Review!=='SOURCE_REVIEWED'||v.sourceUrls.length,'LAW_SCHEMA');
+  mlCheck_(v.Legal_Status==='UNVERIFIED'||(v.Source_Review==='SOURCE_REVIEWED'&&v.Review_Note.trim()&&v.sourceUrls.length),'LAW_SCHEMA');
+  lm[v.Law_ID]=v;byLaw[v.Law_ID]=[];
+ });
+ clauses.rows.forEach(function(r){
+  const c=mlObj_(MZ_LAW_CLAUSE_COLS_,r),law=lm[c.Law_ID];
+  mlCheck_(mlId_(c.Clause_ID)&&!cm[c.Clause_ID]&&!!law&&['VERIFIED_TEXT','PARTIAL','UNREADABLE'].includes(c.Reading_Status),'LAW_SCHEMA');
+  mlCheck_(!c.Source_URL||mlUrl_(c.Source_URL),'LAW_SCHEMA');
+  mlCheck_(c.Reading_Status!=='VERIFIED_TEXT'||(c.Original_Text.trim()&&c.Source_URL&&c.Page_Reference.trim()),'LAW_SCHEMA');
+  // Snapshot covers the substantive original + legal/scope context; source changes invalidate past review.
+  c.version=unSha_(JSON.stringify([MZ_LAW_REGISTER_COLS_.map(k=>law[k]),MZ_LAW_CLAUSE_COLS_.map(k=>c[k])]));
+  cm[c.Clause_ID]=c;byLaw[c.Law_ID].push(c);
+ });
+ return {laws:lm,clauses:cm,byLaw:byLaw};
+}
+function mlEligible_(law,c){return law.Source_Review==='SOURCE_REVIEWED'&&law.Legal_Status==='IN_FORCE_CONFIRMED'&&c.Reading_Status==='VERIFIED_TEXT'&&!!c.Original_Text&&!!c.Source_URL&&!!c.Page_Reference;}
+function mlProps_(ctx){return {key:ctx.prefix+'law.v1.key',anchor:ctx.prefix+'law.v1.anchor'};}
+function mlActionId_(secret,head,r){return 'LWE-'+unMac_(JSON.stringify([head,r.slice(1)]),secret);}
+function mlActionSheet_(book){return mlSheet_(book,'MZ_Law_Actions',MZ_LAW_ACTION_COLS_,10000);}
+function mlRecord_(r){return mlObj_(MZ_LAW_ACTION_COLS_,r);}
+function mlState_(events,c,law){
+ const st={latest:null,review:null,stale:false,active:null,taskId:'',latestEvidence:null,approved:null};
+ for(const e of events){
+  st.latest=e;
+  if(e.Kind==='review_applicable'||e.Kind==='review_not_applicable'){
+   st.review=e;st.latestEvidence=null;st.approved=null;st.taskId='';
+  }else if(e.Kind==='followup'){st.active=e;}
+  else if(e.Kind==='close_followup'){st.active=null;}
+  else if(e.Kind==='link_task'){st.taskId=e.Task_ID;}
+  else if(e.Kind==='evidence'||(e.Kind==='reply'&&e.Evidence_URL)){st.latestEvidence=e;}
+  else if(e.Kind==='approve_scope'){st.approved=e;st.active=null;}
+  else if(e.Kind==='reopen_scope'){st.approved=null;st.latestEvidence=null;}
+ }
+ const eligible=mlEligible_(law,c);
+ const valid=eligible&&st.review&&st.review.Reference.endsWith(' [SOURCE_SHA256:'+c.version+']');
+ st.stale=!!st.review&&!valid;
+ if(!valid){st.status=eligible?'SCOPE_REVIEW_PENDING':'SOURCE_OR_LEGAL_REVIEW_PENDING';}
+ else if(st.review.Kind==='review_not_applicable'){st.status='NOT_APPLICABLE_APPROVED';}
+ else if(st.approved){st.status='SCOPED_EVIDENCE_APPROVED';}
+ else if(st.latestEvidence){st.status='EVIDENCE_RECORDED';}
+ else{st.status='APPLICABLE_SCOPE_PENDING_EVIDENCE';}
+ st.applicable=!!valid&&st.review.Kind==='review_applicable';
+ return st;
+}
+function mlReadLog_(ctx,src,action){
+ const p=mlProps_(ctx),secret=ctx.props.getProperty(p.key),anchor=ctx.props.getProperty(p.anchor);
+ const log={configured:false,actionAvailable:!!action,byClause:Object.create(null),requests:Object.create(null),head:'ROOT',secret:secret,anchor:anchor};
+ Object.keys(src.clauses).forEach(k=>log.byClause[k]=[]);
+ if(!action){mlCheck_(!secret&&!anchor,'LAW_ACTION_LOG');return log;}
+ if(!secret&&!anchor){mlCheck_(action.rows.length===0,'LAW_ACTION_LOG');return log;}
+ mlCheck_(secret&&anchor,'LAW_ACTION_LOG');
+ let anchored=anchor==='ROOT';
+ for(const r of action.rows){
+  const e=mlRecord_(r),clause=src.clauses[e.Clause_ID];
+  mlCheck_(clause&&MZ_LAW_KINDS_.includes(e.Kind)&&e.Action_ID===mlActionId_(secret,log.head,r)&&!log.requests[e.Request_ID]&&/^[A-Za-z0-9_-]{20,80}$/.test(e.Request_ID)&&e.Actor_ID&&e.Occurred_At&&e.Note&&(!e.Due_Date||unDate_(e.Due_Date))&&(!e.Evidence_URL||mlEvidence_(e.Evidence_URL)),'LAW_ACTION_LOG');
+  log.head=e.Action_ID;if(log.head===anchor)anchored=true;
+  log.requests[e.Request_ID]=e;log.byClause[e.Clause_ID].push(e);
+ }
+ mlCheck_(anchored,'LAW_ACTION_LOG');
+ log.configured=true;return log;
+}
+function mlUnitChoices_(ctx){
+ return (ctx.db.units||[]).filter(u=>u&&u.id&&u.name&&!['deleted','archived'].includes(u.state)).map(u=>({id:String(u.id),label:String(u.name)}));
+}
+function mlTaskChoices_(ctx,unitId){
+ const units=mlUnitChoices_(ctx);if(!units.some(v=>v.id===unitId))return [];
+ return (ctx.db.tasks||[]).filter(t=>t&&t.id&&t.name&&t.unit===unitId&&!['deleted','archived','draft'].includes(t.state)).map(t=>({id:String(t.id),title:String(t.name),owner:String(t.owner||''),state:String(t.state||'')}));
+}
+function mlRow_(src,c,log,ctx){
+ const st=mlState_(log.byClause[c.Clause_ID],c,src.laws[c.Law_ID]);
+ const review=st.review;
+ const active=st.active;
+ const approval=st.status==='SCOPED_EVIDENCE_APPROVED'?st.approved:null;
+ return {id:c.Clause_ID,lawId:c.Law_ID,label:c.Clause_Label,summary:c.Summary,reading:c.Reading_Status,proposedScope:c.Proposed_Scope,proposedUnit:c.Proposed_Unit,proposedTask:c.Proposed_Task,evidenceRequired:c.Evidence_Required,page:c.Page_Reference,legalStatus:src.laws[c.Law_ID].Legal_Status,status:st.status,stale:st.stale,scope:review&&!st.stale?review.Scope:'',unit:st.applicable?review.Responsible_Unit:'',taskId:st.applicable?st.taskId:'',followup:active?{id:active.Action_ID,due:active.Due_Date,note:active.Note,unit:active.Responsible_Unit,verificationOnly:!st.applicable}:null,evidenceId:st.applicable&&st.latestEvidence?st.latestEvidence.Action_ID:'',approvalId:approval?approval.Action_ID:'',latest:st.latest?st.latest.Action_ID:'',actions:log.byClause[c.Clause_ID].length};
+}
+function mlSummary_(rows,today){
+ const x={total:rows.length,byStatus:{},openFollowups:0,overdue:0,dueToday:0,undated:0,unlinkedTasks:0,scopedApproved:0};
+ rows.forEach(r=>{
+  x.byStatus[r.status]=(x.byStatus[r.status]||0)+1;
+  if(r.followup){x.openFollowups++;if(!r.followup.due)x.undated++;else if(r.followup.due<today)x.overdue++;else if(r.followup.due===today)x.dueToday++;}
+  if(r.status==='SCOPED_EVIDENCE_APPROVED')x.scopedApproved++;
+  if(r.unit&&!r.taskId)x.unlinkedTasks++;
+ });
+ return x;
+}
+function mlSourceView_(l){return {id:l.Law_ID,type:l.Document_Type,number:l.Official_Number,issue:l.Issue_Date,issuer:l.Issuer,title:l.Title,sourceReview:l.Source_Review,legalStatus:l.Legal_Status,note:l.Review_Note,pages:l.Source_Pages,urls:l.sourceUrls};}
+function mlSafeCell_(x){return /^[=+\-@'\t\r]/.test(x)?"'"+x:x;}
+function mlAction_(ctx,q,src,log,action){
+ const keys=['op','clauseId','kind','note','reference','due','evidenceUrl','prior','expected','requestId','scope','unit','taskId'];
+ mlCheck_(mlExact_(q,keys)&&log.configured&&action,'LAW_NOT_CONFIGURED');
+ const lim={clauseId:120,kind:32,note:2000,reference:500,due:10,evidenceUrl:800,prior:80,expected:80,requestId:80,scope:600,unit:120,taskId:120};
+ mlCheck_(Object.keys(lim).every(k=>mlText_(q[k],lim[k])&&q[k]===q[k].trim())&&mlId_(q.clauseId)&&q.note&&MZ_LAW_KINDS_.includes(q.kind)&&/^[A-Za-z0-9_-]{20,80}$/.test(q.requestId)&&(!q.due||unDate_(q.due))&&(!q.evidenceUrl||mlEvidence_(q.evidenceUrl)),'INVALID');
+ const c=src.clauses[q.clauseId];mlCheck_(c,'NOT_FOUND');
+ const law=src.laws[c.Law_ID],es=log.byClause[c.Clause_ID],st=mlState_(es,c,law);
+ const manager=mlManager_(ctx),review=q.kind==='review_applicable'||q.kind==='review_not_applicable';
+ mlCheck_(['followup','reply','evidence'].includes(q.kind)||manager,'ACCESS');
+ const existing=log.requests[q.requestId];
+ const boundReference=review?q.reference+' [SOURCE_SHA256:'+c.version+']':q.reference;
+ if(existing){
+  mlCheck_(existing.Actor_ID===ctx.user.id&&existing.Clause_ID===q.clauseId&&existing.Kind===q.kind&&existing.Note===q.note&&existing.Reference===boundReference&&existing.Due_Date===q.due&&existing.Evidence_URL===q.evidenceUrl&&existing.Prior_Action_ID===q.prior&&existing.Scope===q.scope&&existing.Responsible_Unit===q.unit&&existing.Task_ID===q.taskId,'CONFLICT');
+  if(log.anchor!==log.head)ctx.props.setProperty(mlProps_(ctx).anchor,log.head);
+  return {actionId:existing.Action_ID,replayed:true};
+ }
+ mlCheck_(q.expected===(st.latest?st.latest.Action_ID:''),'CONFLICT');
+ if(review){
+  mlCheck_(mlEligible_(law,c),'LAW_SOURCE_REVIEW');
+  mlCheck_(!st.active&&(!st.approved||st.stale)&&q.scope&&q.reference&&q.evidenceUrl&&!q.due&&!q.prior&&!q.taskId,'LAW_SCOPE_REQUIRED');
+  mlCheck_(q.kind==='review_applicable'?mlUnitChoices_(ctx).some(u=>u.id===q.unit):!q.unit,'LAW_UNIT_REQUIRED');
+ }else{
+  mlCheck_(!q.scope&&(q.kind==='followup'||!q.unit),'INVALID');
+  // An expired approval is historical, never permanently prevents investigation.
+  mlCheck_(!(st.status==='SCOPED_EVIDENCE_APPROVED'&&q.kind!=='reopen_scope'),'CLOSED');
+  if(q.kind!=='link_task')mlCheck_(!q.taskId,'INVALID');
+  if(q.kind==='followup'){
+   mlCheck_(!st.active&&!q.prior&&!q.evidenceUrl&&(!q.due||q.due>=ctx.today),'FOLLOWUP_EXISTS');
+   // Only managers may assign a unit on a verification follow-up; confirmed scope cannot be widened.
+   mlCheck_(!q.unit||(manager&&mlUnitChoices_(ctx).some(u=>u.id===q.unit)&&(!st.applicable||q.unit===st.review.Responsible_Unit)),'LAW_UNIT_REQUIRED');
+  }else{
+   mlCheck_(!q.due,'INVALID');
+   if(q.kind==='reply')mlCheck_(q.reference&&!q.prior,'REFERENCE_REQUIRED');
+   if(q.kind==='evidence')mlCheck_(q.reference&&q.evidenceUrl&&!q.prior,'EVIDENCE_REQUIRED');
+   if(q.kind==='close_followup')mlCheck_(st.active&&q.prior===st.active.Action_ID&&!q.reference&&!q.evidenceUrl,'INVALID');
+   if(q.kind==='link_task'){
+    mlCheck_(st.applicable&&!q.prior&&!q.reference&&!q.evidenceUrl&&mlTaskChoices_(ctx,st.review.Responsible_Unit).some(t=>t.id===q.taskId),'LAW_TASK_REQUIRED');
+   }
+   if(q.kind==='approve_scope'){
+    mlCheck_(st.applicable&&st.latestEvidence&&st.latestEvidence.Reference&&st.latestEvidence.Evidence_URL&&q.prior===st.latestEvidence.Action_ID&&!q.reference&&!q.evidenceUrl,'EVIDENCE_REQUIRED');
+   }
+   if(q.kind==='reopen_scope')mlCheck_(st.status==='SCOPED_EVIDENCE_APPROVED'&&st.approved&&q.prior===st.approved.Action_ID&&!q.reference&&!q.evidenceUrl,'INVALID');
+  }
+ }
+ const r=['',c.Clause_ID,q.kind,new Date().toISOString(),ctx.user.id,q.note,boundReference,q.due,q.evidenceUrl,q.prior,q.requestId,q.scope,q.unit,q.taskId];
+ r[0]=mlActionId_(log.secret,log.head,r);
+ const next=action.sh.getLastRow()+1;
+ action.sh.getRange(next,1,1,MZ_LAW_ACTION_COLS_.length).setNumberFormat('@').setValues([r.map(mlSafeCell_)]);
+ SpreadsheetApp.flush();
+ mlCheck_(JSON.stringify(action.sh.getRange(next,1,1,r.length).getDisplayValues()[0])===JSON.stringify(r),'LAW_ACTION_LOG');
+ ctx.props.setProperty(mlProps_(ctx).anchor,r[0]);
+ return {actionId:r[0],replayed:false};
+}
+function mzLawRegisterRpc_(q){
+ if(!q||typeof q!=='object'||Array.isArray(q)||!MZ_LAW_OPS_.includes(q.op))return {ok:false,code:'INVALID'};
+ // Read-only route does not contend with the global write lock. All writes are serialized.
+ const write=q.op==='urbanLawConfigure'||q.op==='urbanLawAction';
+ let lock=null;
+ if(write){lock=LockService.getScriptLock();if(!lock.tryLock(12000))return {ok:false,code:'BUSY'};}
+ try{
+  const ctx=unContext_();mlCheck_(mlAllowed_(ctx),'ACCESS');
+  const src=mlSources_(ctx.book);
+  if(!src)return {ok:true,value:{available:false,manager:mlManager_(ctx)}};
+  const action=mlActionSheet_(ctx.book);
+  let log=mlReadLog_(ctx,src,action);
+  if(q.op==='urbanLawConfigure'){
+   mlCheck_(mlManager_(ctx)&&mlExact_(q,['op']),'ACCESS');
+   mlCheck_(action,'LAW_NOT_CONFIGURED');
+   if(!log.configured){
+    mlCheck_(action.rows.length===0&&!log.secret&&!log.anchor,'LAW_ACTION_LOG');
+    const keys=mlProps_(ctx);ctx.props.setProperties({[keys.key]:Utilities.getUuid()+Utilities.getUuid(),[keys.anchor]:'ROOT'});
+    log=mlReadLog_(ctx,src,action);
+   }
+   return {ok:true,value:{configured:true}};
+  }
+  if(q.op==='urbanLawAction')return {ok:true,value:mlAction_(ctx,q,src,log,action)};
+  const value={available:true,configured:log.configured,actionAvailable:log.actionAvailable,manager:mlManager_(ctx),today:ctx.today};
+  if(q.op==='urbanLawList'){
+   mlCheck_(mlExact_(q,['op']),'INVALID');
+   value.laws=Object.values(src.laws).map(l=>{
+    const rows=src.byLaw[l.Law_ID].map(c=>mlRow_(src,c,log,ctx));
+    return {id:l.Law_ID,type:l.Document_Type,number:l.Official_Number,issue:l.Issue_Date,issuer:l.Issuer,title:l.Title,sourceReview:l.Source_Review,legalStatus:l.Legal_Status,sourceCount:l.sourceUrls.length,summary:mlSummary_(rows,ctx.today)};
+   });
+   value.summary=mlSummary_(Object.values(src.clauses).map(c=>mlRow_(src,c,log,ctx)),ctx.today);
+   value.documentCount=value.laws.length;
+  }else if(q.op==='urbanLawClauses'){
+   mlCheck_(mlExact_(q,['op','lawId'])&&mlId_(q.lawId)&&src.laws[q.lawId],'INVALID');
+   value.law=mlSourceView_(src.laws[q.lawId]);
+   value.rows=src.byLaw[q.lawId].map(c=>mlRow_(src,c,log,ctx));
+  }else{
+   mlCheck_(q.op==='urbanLawClause'&&mlExact_(q,['op','clauseId'])&&mlId_(q.clauseId)&&src.clauses[q.clauseId],'INVALID');
+   const c=src.clauses[q.clauseId],law=src.laws[c.Law_ID];
+   value.row=mlRow_(src,c,log,ctx);value.source={original:c.Original_Text,url:c.Source_URL,page:c.Page_Reference,notes:c.Notes};
+   value.law=mlSourceView_(law);value.history=log.byClause[c.Clause_ID];
+   value.units=mlManager_(ctx)?mlUnitChoices_(ctx):[];
+   value.tasks=mlManager_(ctx)&&value.row.unit?mlTaskChoices_(ctx,value.row.unit):[];
+  }
+  mlCheck_(JSON.stringify(value).length<500000,'LAW_PACKET_SIZE');
+  return {ok:true,value:value};
+ }catch(e){return {ok:false,code:e.unity||(['access','auth','session'].includes(e.code)?'ACCESS':'LAW_SERVICE')};}
+ finally{if(lock)lock.releaseLock();}
+}

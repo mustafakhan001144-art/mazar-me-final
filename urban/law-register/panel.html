@@ -1,0 +1,247 @@
+<style id="mzLawRegisterStyle">
+[data-mzlaw]{direction:rtl;text-align:start;padding:14px;background:var(--paper,#fff);color:var(--ink,#18322f);border:1px solid var(--line,#c7d7d4);border-radius:12px;min-width:0;max-width:100%;box-sizing:border-box;margin-block:10px}
+[data-mzlaw] h2,[data-mzlaw] h3{color:var(--teal,#168477);margin-block:8px}
+[data-mzlaw] p,[data-mzlaw] dd{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+[data-mzlaw] dl{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,3fr);gap:4px 12px;margin:10px 0}
+[data-mzlaw] dt{font-weight:bold;color:var(--muted,#45625d)}[data-mzlaw] dd{margin:0}
+[data-mzlaw] button,[data-mzlaw] input,[data-mzlaw] textarea,[data-mzlaw] select{font:inherit;box-sizing:border-box;min-height:44px;padding:8px;border:1px solid var(--line,#c7d7d4);border-radius:8px;background:var(--paper,#fff);color:inherit;max-width:100%}
+[data-mzlaw] button{cursor:pointer}[data-mzlaw] button:disabled{opacity:.65;cursor:not-allowed}
+[data-mzlaw] .primary{background:#175e59;color:white}
+[data-mzlaw] .law-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+[data-mzlaw] .law-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px;margin:10px 0}
+[data-mzlaw] .law-metric,[data-mzlaw] article{border:1px solid var(--line,#c7d7d4);border-radius:9px;padding:10px;min-width:0;overflow-wrap:anywhere}
+[data-mzlaw] .law-metric{display:grid;gap:5px}[data-mzlaw] .law-metric strong{color:var(--teal,#168477);font-size:1.2em}
+[data-mzlaw] .law-list{display:grid;gap:9px}
+[data-mzlaw] .law-warning{border-inline-start:4px solid #bf9136;padding:10px;background:rgba(191,145,54,.09)}
+[data-mzlaw] .law-source{border:1px solid var(--line,#c7d7d4);border-radius:8px;padding:10px;background:rgba(38,132,107,.07);white-space:pre-wrap;overflow-wrap:anywhere}
+[data-mzlaw] .law-status{font-size:.95em;color:var(--muted,#45625d)}
+[data-mzlaw] .law-badge{display:inline-block;margin-block:4px;font-weight:bold}
+[data-mzlaw] .law-badge[data-approved="1"]{color:#218658}
+[data-mzlaw] .law-links{display:flex;gap:12px;flex-wrap:wrap;margin-block:8px}
+[data-mzlaw] a{color:var(--teal,#126f62);overflow-wrap:anywhere}
+#muLawClauseDialog{direction:rtl;width:min(840px,94vw);max-width:94vw;max-height:92vh;overflow:auto;z-index:1000}
+#muLawClauseDialog::backdrop{background:#14272299}
+#muLawClauseDialog form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#muLawClauseDialog label{display:grid;gap:5px;min-width:0}
+#muLawClauseDialog input,#muLawClauseDialog textarea,#muLawClauseDialog select{width:100%;min-width:0}
+#muLawClauseDialog .full{grid-column:1/-1}
+#muLawClauseDialog [hidden]{display:none!important}
+#muLawClauseDialog .law-history{display:grid;gap:8px;max-height:280px;overflow:auto}
+#muLawClauseDialog input[type=checkbox]{min-height:20px;width:auto}
+@media(max-width:620px){[data-mzlaw]{padding:9px}[data-mzlaw] .law-controls>*{width:100%}[data-mzlaw] dl{grid-template-columns:1fr}[data-mzlaw] dd{margin-block-end:7px}#muLawClauseDialog form{grid-template-columns:1fr}}
+</style>
+<script>
+window.MZLawRegister=(()=>{
+'use strict'; // MZ_LAW_REGISTER_V1
+const statusLabels={
+ SOURCE_OR_LEGAL_REVIEW_PENDING:'اعتبار یا متن نیازمند تثبیت',
+ SCOPE_REVIEW_PENDING:'حدود تطبیق نیازمند بررسی',
+ APPLICABLE_SCOPE_PENDING_EVIDENCE:'قابل تطبیق در حدود تأییدشده؛ منتظر شاهد',
+ EVIDENCE_RECORDED:'شاهد ثبت‌شده؛ منتظر تأیید آمر',
+ SCOPED_EVIDENCE_APPROVED:'اجراآت در حدود مشخص با تأیید آمر',
+ NOT_APPLICABLE_APPROVED:'در حدود بررسی‌شده قابل تطبیق نیست (تأیید آمر)'
+};
+const legalLabels={UNVERIFIED:'اعتبار نافذ بودن تثبیت نشده',IN_FORCE_CONFIRMED:'نافذ بودن طبق مرجع ثبت شده',SUPERSEDED:'طبق مرجع ثبت‌شده جایگزین گردیده',REPEALED:'طبق مرجع ثبت‌شده ملغی گردیده'};
+const readLabels={VERIFIED_TEXT:'متن با اصل مقابله‌شده',PARTIAL:'خوانش قسمی؛ نیازمند تثبیت',UNREADABLE:'متن ناخوانا؛ نیازمند اصل واضح'};
+const sourceLabels={SOURCE_REVIEWED:'اصل موجود بررسی شده',SOURCE_REVIEW_PENDING:'اصل نیازمند بررسی'};
+const kindLabels={review_applicable:'تأیید حدود تطبیق اداری (آمر)',review_not_applicable:'تأیید عدم شمول در حدود مشخص (آمر)',followup:'ثبت تعقیب و مهلت',reply:'ثبت جوابیه',evidence:'ثبت شاهد',close_followup:'ختم تعقیب، نه تأیید تطبیق',link_task:'پیوند وظیفۀ موجود',approve_scope:'تأیید اجراآت فقط در حدود مشخص (آمر)',reopen_scope:'بازگشایی حدود بررسی (آمر)'};
+const errors={ACCESS:'صلاحیت دسترسی ندارید.',LAW_SCHEMA:'ساختار دفتر قوانین یا بندها با مرجع مطابقت ندارد.',LAW_ACTION_LOG:'دفتر اجراآت قابل راستی‌آزمایی نیست؛ ثبت متوقف شد.',LAW_NOT_CONFIGURED:'دفتر اجراآت هنوز به صورت تأییدشده آماده نیست.',LAW_SOURCE_REVIEW:'متن اصل یا اعتبار نافذ بودن هنوز تثبیت نشده است.',LAW_SCOPE_REQUIRED:'حدود، مرجع رسمی و سند لازم است؛ تعقیب باز را ابتدا ختم نمایید.',LAW_UNIT_REQUIRED:'مرجع اداری معتبر از فهرست لازم است.',LAW_TASK_REQUIRED:'وظیفۀ ثبت‌شده باید به همان مرجع اداری تعلق داشته باشد.',EVIDENCE_REQUIRED:'شاهد و مرجع اجراآت معتبر، مربوط به حدود تأییدشده لازم است.',REFERENCE_REQUIRED:'نمبر، تاریخ یا مرجع جوابیه لازم است.',CONFLICT:'ثبت هم‌زمان یا تغییر جدید؛ تازه‌سازی کنید.',FOLLOWUP_EXISTS:'تعقیب فعال موجود است یا مهلت معتبر نیست.',CLOSED:'اجراآت حدود تأیید شده؛ برای بررسی دوباره بازگشایی کنید.',INVALID:'درخواست نامعتبر است.',NOT_FOUND:'بند یافت نشد.',BUSY:'سیستم مشغول است؛ دوباره کوشش نمایید.',LAW_PACKET_SIZE:'حجم این بخش زیاد است؛ مسئول سیستم باید منبع را به بخش‌های کوچک تقسیم کند.',NETWORK:'ارتباط قطع شد؛ همان دکمه ثبت را دوباره امتحان نمایید.',LAW_SERVICE:'دریافت دفتر قوانین ممکن نشد.'};
+const msg=e=>errors[String(e)]||'امکان تکمیل درخواست نبود؛ دوباره کوشش نمایید.';
+const el=(tag,t,p)=>{const x=document.createElement(tag);if(t!==undefined&&t!==null)x.textContent=String(t);if(p)p.append(x);return x;};
+const btn=(t,fn,p,primary=false)=>{const b=el('button',t,p);b.type='button';b.onclick=fn;if(primary)b.className='primary';return b;};
+const option=(s,v,label)=>{const o=el('option',label,s);o.value=v;};
+const display=x=>String(x==null?'':x).trim()||'نیازمند تثبیت';
+const fmt=n=>Number(n||0).toLocaleString('fa-AF');
+const norm=x=>String(x||'').replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15)).replace(/ي/g,'ی').replace(/ك/g,'ک').normalize('NFKC').toLowerCase();
+const asLink=(url,label,p)=>{try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password)return null;const a=el('a',label,p);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';return a;}catch(_){return null;}};
+function metrics(parent,s,docs){
+ const g=el('div',null,parent);g.className='law-grid';
+ const metric=(label,v)=>{const m=el('div',null,g);m.className='law-metric';el('strong',fmt(v),m);el('span',label,m);};
+ if(docs!==undefined)metric('اسناد ثبت‌شده',docs);
+ metric('بندهای ثبت‌شده',s.total);
+ for(const [id,label] of Object.entries(statusLabels))metric(label,s.byStatus[id]||0);
+ metric('تعقیب باز',s.openFollowups);metric('مهلت گذشته',s.overdue);metric('موعد امروز',s.dueToday);metric('تعقیب بدون مهلت',s.undated);
+}
+function info(parent,fields){
+ const dl=el('dl',null,parent);
+ for(const [k,v] of fields){el('dt',k,dl);el('dd',display(v),dl);}
+ return dl;
+}
+function mount(root,api){
+ let packet=null,lawPacket=null,selected='',ticket=0,query='',legal='',status='',cq='';
+ root.replaceChildren();root.dataset.mzlaw='1';
+ el('h2','مرجع قوانین، فرامین و مقررات',root);
+ const intro=el('p','دفتر مستقل از مکاتیب و فیصله‌ها. نوع سند، سند اصل و خوانش بند، اعتبار نافذ بودن، حدود مسئولیت اداری، وظایف پیشنهادی و شواهد را جداگانه نگه می‌دارد.',root);
+ const warning=el('p','وجود سند، خوانش متن یا ثبت جوابیه به معنای نافذ بودن، شمول عمومی یا تطبیق قطعی نیست. تأیید اجراآت محدود به حدود اداری مشخص و شواهد بررسی‌شده است؛ سیستم حکم یا مجازات خودکار صادر نمی‌کند.',root);warning.className='law-warning';
+ const top=el('div',null,root);top.className='law-controls';
+ const refresh=btn('تازه‌سازی',()=>load(selected),top,true);
+ btn('مکاتیب و سفارشات مرتبط',()=>api.go('command'),top);
+ btn('گردش‌کار و وظایف موجود',()=>api.go('daily'),top);
+ const notice=el('p','در حال دریافت معلومات…',root);notice.className='law-status';notice.setAttribute('role','status');
+ const body=el('div',null,root);
+ const selectedPane=el('div',null,root);
+ function state(text){notice.textContent=text;}
+ async function load(next=''){
+  const token=++ticket;refresh.disabled=true;state('در حال دریافت معلومات…');
+  try{
+   const v=await api.rpc({op:'urbanLawList'});if(!root.isConnected||token!==ticket)return;
+   packet=v;render();
+   if(next&&v.available&&v.laws.some(l=>l.id===next))await openLaw(next,false);
+  }catch(e){if(root.isConnected&&token===ticket){body.replaceChildren();selectedPane.replaceChildren();state(msg(e));}}
+  finally{if(token===ticket)refresh.disabled=false;}
+ }
+ function render(){
+  body.replaceChildren();selectedPane.replaceChildren();lawPacket=null;selected='';
+  if(!packet.available){state('منبع هنوز وارد نشده است. دفتر موجود مکاتیب و سایر بخش‌های سیستم تغییر نکرده‌اند.');return;}
+  state(packet.configured?'متن و منبع اصلی فقط خواندنی؛ اجراآت جدید در دفتر مستقل ثبت می‌شود.':'ثبت اجراآت هنوز فعال نیست؛ مرور منبع و پیشنهادها ممکن است.');
+  metrics(body,packet.summary,packet.documentCount);
+  if(!packet.configured&&packet.manager&&packet.actionAvailable){
+   const b=btn('فعال‌سازی دفتر اجراآت مستقل',async()=>{
+    b.disabled=true;try{await api.rpc({op:'urbanLawConfigure'});await load(selected);}catch(e){state(msg(e));}finally{b.disabled=false;}
+   },body,true);el('small','این کار فقط دفتر خالی اجراآت را برای ثبت‌های بعدی معتبر می‌سازد؛ هیچ قانون نافذ، وظیفه یا اقدام خودکار ایجاد نمی‌کند.',body);
+  }
+  const controls=el('div',null,body);controls.className='law-controls';
+  const search=el('input',null,controls);search.type='search';search.value=query;search.placeholder='جستجو نمبر، عنوان، نوع یا صادرکننده';search.setAttribute('aria-label',search.placeholder);
+  const ls=el('select',null,controls);ls.setAttribute('aria-label','اعتبار سند');option(ls,'','همه وضعیت‌های اعتبار');for(const k of Object.keys(legalLabels))option(ls,k,legalLabels[k]);ls.value=legal;
+  const result=el('span',null,controls);result.setAttribute('role','status');
+  const list=el('div',null,body);list.className='law-list';
+  function filter(){
+   query=search.value;legal=ls.value;const q=norm(query).trim();list.replaceChildren();
+   const laws=packet.laws.filter(l=>(!legal||l.legalStatus===legal)&&(!q||norm([l.number,l.title,l.issuer,l.type,l.id,l.issue].join(' ')).includes(q)));
+   result.textContent=fmt(laws.length)+' از '+fmt(packet.laws.length)+' سند';
+   for(const l of laws){
+    const a=el('article',null,list);a.dataset.lawId=l.id;
+    el('h3',display(l.title),a);
+    el('small',[l.type,l.number?'نمبر '+l.number:'',l.issue,l.issuer].filter(Boolean).join(' | '),a);
+    el('p',(legalLabels[l.legalStatus]||l.legalStatus)+' · '+(sourceLabels[l.sourceReview]||l.sourceReview),a);
+    el('p',fmt(l.summary.total)+' بند ثبت‌شده | '+fmt(l.summary.openFollowups)+' تعقیب فعال | '+fmt(l.summary.scopedApproved)+' تأیید اجراآت در حدود مشخص',a);
+    btn('مشاهدۀ متن، بندها و وظایف',()=>openLaw(l.id),a,true);
+   }
+   if(!laws.length)el('p','سندی با این پالایش موجود نیست.',list);
+  }
+  search.oninput=ls.onchange=filter;filter();
+ }
+ async function openLaw(id,scroll=true){
+  const token=++ticket;selected=id;lawPacket=null;selectedPane.replaceChildren();
+  state('در حال دریافت بندهای سند…');refresh.disabled=true;
+  try{
+   const v=await api.rpc({op:'urbanLawClauses',lawId:id});if(!root.isConnected||token!==ticket)return;
+   if(!v.available){state('منبع سند در دسترس نیست.');return;}
+   lawPacket=v;renderLaw();state('بندها و تعقیب‌های همان سند نمایش داده شده است.');
+   if(scroll)selectedPane.scrollIntoView({block:'start',behavior:'smooth'});
+  }catch(e){if(root.isConnected&&token===ticket)state(msg(e));}
+  finally{if(token===ticket)refresh.disabled=false;}
+ }
+ function renderLaw(){
+  selectedPane.replaceChildren();const v=lawPacket,l=v.law;
+  const a=el('article',null,selectedPane);
+  btn('بستن نمای سند',()=>{selectedPane.replaceChildren();selected='';lawPacket=null;},a);
+  el('h2',l.title,a);
+  info(a,[['نوع سند',l.type],['نمبر رسمی',l.number],['تاریخ طبق اصل',l.issue],['مرجع صادرکننده',l.issuer],['اعتبار',legalLabels[l.legalStatus]],['کیفیت اصل',sourceLabels[l.sourceReview]],['صفحات / مآخذ',l.pages],['ملاحظات اعتبار و مقابله',l.note]]);
+  const links=el('div',null,a);links.className='law-links';l.urls.forEach((u,i)=>asLink(u,'اصل سند '+fmt(i+1),links));
+  el('small','دسترسی به اصل سند طبق مجوزهای موجود منبع است؛ سیستم هیچ فایل را عمومی نمی‌سازد.',a);
+  const controls=el('div',null,selectedPane);controls.className='law-controls';
+  const q=el('input',null,controls);q.type='search';q.value=cq;q.placeholder='جستجوی بند، موضوع، وظیفه یا مرجع پیشنهادی';q.setAttribute('aria-label',q.placeholder);
+  const ss=el('select',null,controls);ss.setAttribute('aria-label','وضعیت بند');option(ss,'','همه وضعیت‌ها');for(const k of Object.keys(statusLabels))option(ss,k,statusLabels[k]);ss.value=status;
+  const results=el('span',null,controls);results.setAttribute('role','status');
+  const list=el('div',null,selectedPane);list.className='law-list';
+  function filter(){
+   cq=q.value;status=ss.value;const n=norm(cq).trim();list.replaceChildren();
+   const rows=v.rows.filter(r=>(!status||r.status===status)&&(!n||norm([r.label,r.summary,r.proposedUnit,r.proposedTask,r.id,r.proposedScope].join(' ')).includes(n)));
+   results.textContent=fmt(rows.length)+' از '+fmt(v.rows.length)+' بند';
+   for(const r of rows){
+    const c=el('article',null,list);c.dataset.clauseId=r.id;
+    el('h3','بند '+display(r.label),c);el('p',display(r.summary),c);
+    const badge=el('span',statusLabels[r.status]||r.status,c);badge.className='law-badge';if(r.status==='SCOPED_EVIDENCE_APPROVED')badge.dataset.approved='1';
+    if(r.stale){const n=el('p','منبع یا وضعیت اعتبار پس از بررسی تغییر یافته؛ تأیید قبلی فقط در تاریخچه باقی مانده است.',c);n.className='law-warning';}
+    info(c,[['خوانش اصل',readLabels[r.reading]],['مرجع پیشنهادی',r.proposedUnit],['وظیفۀ پیشنهادی',r.proposedTask],['شواهد مورد نیاز',r.evidenceRequired],['حدود تأییدشده',r.scope],['مرجع تأییدشده (کود)',r.unit],['وظیفۀ مرتبط',r.taskId]]);
+    if(r.followup)el('p',(r.followup.verificationOnly?'تعقیب تثبیت باز: ':'تعقیب اداری باز: ')+r.followup.note+' | مهلت: '+display(r.followup.due)+(r.followup.unit?' | مرجع: '+r.followup.unit:''),c);
+    btn('اصل بند و اجراآت',()=>openClause(r.id),c,true);
+   }
+   if(!rows.length)el('p','بندی با این پالایش موجود نیست؛ شمار صفر به معنی نبود وظیفه قطعی نیست.',list);
+  }
+  q.oninput=ss.onchange=filter;filter();
+ }
+ async function openClause(id){
+  const dlg=el('dialog',null,root);dlg.id='muLawClauseDialog';dlg.dataset.mzlaw='1';dlg.setAttribute('aria-label','اصل بند و اجراآت');
+  dlg.addEventListener('close',()=>dlg.remove());btn('بستن',()=>dlg.close(),dlg);
+  const message=el('p','در حال دریافت اصل بند و سوابق…',dlg);message.setAttribute('role','status');dlg.showModal();
+  let v;
+  try{v=await api.rpc({op:'urbanLawClause',clauseId:id});if(!dlg.open)return;}catch(e){message.textContent=msg(e);return;}
+  if(!v.available){message.textContent='اصل بند در دسترس نیست.';return;}
+  const r=v.row,l=v.law;message.textContent='';
+  el('h2','بند '+display(r.label)+' · '+l.title,dlg);
+  el('p',(legalLabels[r.legalStatus]||r.legalStatus)+' | '+(readLabels[r.reading]||r.reading),dlg);
+  const source=el('div',display(v.source.original),dlg);source.className='law-source';
+  if(v.source.url)asLink(v.source.url,'صفحۀ اصل: '+display(v.source.page),dlg);
+  info(dlg,[['ملاحظۀ خوانش',v.source.notes],['خلاصه (تحلیل، نه متن حکم)',r.summary],['حدود پیشنهادی',r.proposedScope],['مرجع پیشنهادی',r.proposedUnit],['وظیفۀ پیشنهادی',r.proposedTask],['شواهد مورد نیاز',r.evidenceRequired],['وضعیت اجراآت',statusLabels[r.status]],['حدود تأییدشده',r.scope]]);
+  if(r.stale){const p=el('p','تغییر منبع باعث شده تأیید قبلی در وضعیت فعلی محاسبه نگردد؛ تاریخچه محفوظ است.',dlg);p.className='law-warning';}
+  el('h3','تاریخچۀ ثبت‌های اداری',dlg);
+  const hist=el('div',null,dlg);hist.className='law-history';
+  for(const e of v.history.slice().reverse()){
+   const item=el('article',null,hist);
+   el('strong',(kindLabels[e.Kind]||e.Kind)+' | '+new Date(e.Occurred_At).toLocaleString('fa-AF',{timeZone:'Asia/Kabul'}),item);
+   el('p',e.Note,item);el('small',['ثبت‌کننده: '+e.Actor_ID,String(e.Reference||'').replace(/ \[SOURCE_SHA256:[a-f0-9]{64}\]$/,''),e.Scope,e.Responsible_Unit,e.Due_Date?'مهلت: '+e.Due_Date:'',e.Task_ID?'وظیفه: '+e.Task_ID:''].filter(Boolean).join(' | '),item);
+   if(e.Evidence_URL)asLink(e.Evidence_URL,'بازکردن سند',item);
+  }
+  if(!v.history.length)el('p','اجراآت مستقل تاکنون ثبت نشده است.',hist);
+  if(!v.configured){el('p','دفتر اجراآت هنوز فعال نشده؛ پس از آماده‌سازی آمر ثبت کنید.',dlg);return;}
+  const kinds=[];
+  const eligible=l.sourceReview==='SOURCE_REVIEWED'&&r.legalStatus==='IN_FORCE_CONFIRMED'&&r.reading==='VERIFIED_TEXT';
+  if(r.status==='SCOPED_EVIDENCE_APPROVED'){if(v.manager)kinds.push('reopen_scope');}
+  else{
+   if(v.manager&&eligible&&!r.followup)kinds.push('review_applicable','review_not_applicable');
+   if(!r.followup)kinds.push('followup');
+   kinds.push('reply','evidence');
+   if(v.manager&&r.followup)kinds.push('close_followup');
+   if(v.manager&&r.unit&&v.tasks.length)kinds.push('link_task');
+   if(v.manager&&r.status==='EVIDENCE_RECORDED'&&r.evidenceId)kinds.push('approve_scope');
+  }
+  if(!kinds.length)return;
+  const form=el('form',null,dlg);
+  function field(title,tag,full=false){const l=el('label',title,form);if(full)l.className='full';const f=el(tag,null,l);return [l,f];}
+  const [kl,kind]=field('نوع ثبت','select',true);for(const k of kinds)option(kind,k,kindLabels[k]);
+  const [nl,note]=field('شرح و دلیل ثبت (صرفاً در حیطۀ اداری)','textarea',true);note.required=true;note.maxLength=2000;
+  const [sl,scope]=field('حدود دقیق شمول اداری؛ از تعمیم خودداری شود','input',true);scope.maxLength=600;
+  const [ul,unit]=field('مرجع اداری مسئول','select',true);option(unit,'','انتخاب مرجع');for(const u of v.units)option(unit,u.id,u.label+' · '+u.id);
+  const [tl,task]=field('وظیفۀ موجود مربوط به همین مرجع','select',true);option(task,'','انتخاب وظیفه');for(const t of v.tasks)option(task,t.id,t.title+' · '+t.id+(t.owner?' | مسئول: '+t.owner:''));
+  const [rl,reference]=field('نمبر، تاریخ و مرجع رسمی','input');reference.maxLength=500;
+  const [dl,due]=field('مهلت تعقیب (میلادی)','input');due.type='date';due.min=v.today;
+  const [ll,link]=field('لینک سند در Drive / Docs (خصوصی)','input',true);link.type='url';link.maxLength=800;
+  const cl=el('label',null,form);cl.className='full';const check=el('input',null,cl);check.type='checkbox';el('span','اصل و صلاحیت اداری را بررسی کرده‌ام. این ثبت در حدود تعیین‌شده است و حکم، تشخیص تخلف شخصی یا مجازات صادر نمی‌کند.',cl);
+  const submit=el('button','ثبت در دفتر اجراآت',form);submit.type='submit';submit.className='primary full';
+  const feedback=el('p',null,dlg);feedback.setAttribute('role','status');
+  let attempt=null;
+  const vis=(label,input,on,required=false)=>{label.hidden=!on;input.required=on&&required;};
+  function update(){
+   const k=kind.value,review=k==='review_applicable'||k==='review_not_applicable',ref=review||k==='reply'||k==='evidence';
+   vis(sl,scope,review,true);vis(ul,unit,k==='review_applicable'||k==='followup'&&v.manager,k==='review_applicable');vis(tl,task,k==='link_task',true);
+   for(const o of unit.options)o.disabled=k==='followup'&&r.unit&&o.value&&o.value!==r.unit;
+   if(unit.selectedOptions[0]&&unit.selectedOptions[0].disabled)unit.value='';
+   vis(rl,reference,ref,true);vis(ll,link,ref,review||k==='evidence');vis(dl,due,k==='followup');
+   cl.hidden=!['review_applicable','review_not_applicable','link_task','approve_scope','reopen_scope','close_followup'].includes(k);check.required=!cl.hidden;
+   feedback.textContent=k==='followup'&&!eligible?'این تعقیب برای تثبیت متن، اعتبار یا صلاحیت است، نه اجرای خودکار حکم.':'';
+   attempt=null;
+  }
+  kind.onchange=update;form.addEventListener('input',()=>{attempt=null;});update();
+  const token=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
+  form.onsubmit=async e=>{
+   e.preventDefault();if(submit.disabled)return;
+   const k=kind.value;
+   if(!attempt)attempt={op:'urbanLawAction',clauseId:r.id,kind:k,note:note.value.trim(),reference:rl.hidden?'':reference.value.trim(),due:dl.hidden?'':due.value,evidenceUrl:ll.hidden?'':link.value.trim(),prior:k==='close_followup'?r.followup.id:k==='approve_scope'?r.evidenceId:k==='reopen_scope'?r.approvalId:'',expected:r.latest||'',requestId:token(),scope:sl.hidden?'':scope.value.trim(),unit:ul.hidden?'':unit.value,taskId:tl.hidden?'':task.value};
+   submit.disabled=true;feedback.textContent='در حال ثبت…';
+   try{await api.rpc(attempt);if(dlg.open)dlg.close();await load(selected);}
+   catch(e){feedback.textContent=msg(e);if(String(e)==='CONFLICT')attempt=null;}
+   finally{submit.disabled=false;}
+  };
+ }
+ load();
+}
+function shortcut(root,api){
+ if(root.querySelector('[data-law-shortcut]'))return;
+ const b=btn('مرجع قوانین، فرامین و مقررات',()=>api.go('lawregister'),root,true);
+ b.dataset.lawShortcut='1';
+}
+return {mount,shortcut};
+})();
+</script>
