@@ -143,9 +143,13 @@ function mazarMapPoints() {
  */
 function mzLeafletMapHtml_(options) {
   options = options || {};
-  const height = options.height || 380;
-  const center = options.center || { lat: 36.7069, lng: 67.1109 };
-  const zoom = options.zoom || 12;
+  const height = Math.min(900, Math.max(160, Number(options.height) || 380));
+  const centerIn = options.center || {};
+  const center = {
+    lat: Number.isFinite(Number(centerIn.lat)) ? Number(centerIn.lat) : 36.7069,
+    lng: Number.isFinite(Number(centerIn.lng)) ? Number(centerIn.lng) : 67.1109
+  };
+  const zoom = Math.min(19, Math.max(3, Number(options.zoom) || 12));
   const pointsJson = JSON.stringify(options.points || []).replace(/</g, '\\u003c');
   const cluster = options.cluster !== false;
 
@@ -160,18 +164,22 @@ function mzLeafletMapHtml_(options) {
     '(function(){',
     '  var points = ' + pointsJson + ';',
     '  var map = L.map("mz-map").setView([' + center.lat + ',' + center.lng + '],' + zoom + ');',
-    '  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{',
+    '  var tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{',
     '    maxZoom:19, attribution:"&copy; <a href=\\\"https://www.openstreetmap.org/copyright\\\" target=\\\"_blank\\\" rel=\\\"noopener\\\">OpenStreetMap contributors</a>"',
     '  }).addTo(map);',
+    '  var tileErrors=0,tileLoaded=false;',
+    '  tiles.on("tileload",function(){tileLoaded=true;});',
+    '  tiles.on("tileerror",function(){tileErrors++;if(tileErrors>=3&&!tileLoaded){var box=document.getElementById("mz-map");if(box&&!box.querySelector("[data-mz-tile-fallback]")){var note=document.createElement("div");note.setAttribute("data-mz-tile-fallback","1");note.setAttribute("dir","rtl");note.style.cssText="padding:12px;font:14px sans-serif";note.textContent="نقشه پس‌زمینه در دسترس نیست؛ اتصال اینترنت را بررسی کنید.";box.appendChild(note);}}});',
+    '  function esc(v){return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}',
     '  var colors = {projects:"#0b3142",inspections:"#087f7a",violations:"#bd8100"};',
     '  var group = (typeof L.markerClusterGroup === "function")',
     '    ? L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:50,spiderfyOnMaxZoom:true,disableClusteringAtZoom:17,chunkedLoading:true})',
     '    : L.featureGroup();',
     '  points.forEach(function(p){',
-    '    var col = p.color||colors[p.kind]||"#333";',
+    '    var col = /^#[0-9a-fA-F]{3,8}$/.test(String(p.color||""))?p.color:(colors[p.kind]||"#333");',
     '    var icon = L.divIcon({className:"",html:"<div style=\\"width:18px;height:18px;border-radius:50% 50% 50% 0;background:"+col+";border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transform:rotate(-45deg);\\"></div>",iconSize:[18,18],iconAnchor:[9,18],popupAnchor:[0,-16]});',
     '    var m = L.marker([p.lat,p.lng],{icon:icon});',
-    '    var html = "<div style=\\"min-width:140px;direction:rtl;text-align:right\\"><b>"+ (p.title||"") +"</b><br>"+(p.serial?("کد: "+p.serial+"<br>"):"")+(p.location||"")+"<br><small>"+(p.kind||"")+"</small></div>";',
+    '    var html = "<div style=\\"min-width:140px;direction:rtl;text-align:right\\"><b>"+ esc(p.title) +"</b><br>"+(p.serial?("کد: "+esc(p.serial)+"<br>"):"")+esc(p.location)+"<br><small>"+esc(p.kind)+"</small></div>";',
     '    m.bindPopup(html);',
     '    if (group.addLayer) group.addLayer(m); else m.addTo(group);',
     '  });',

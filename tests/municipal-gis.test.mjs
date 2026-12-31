@@ -196,3 +196,19 @@ test('project comparison uses explicit authorized record relationships',async()=
   assert.deepEqual(calls,[['mazarGISRelatedRecords','projects','P1']]);
   assert.match(root,/modalClose\(\);openDossier\(item.kind,item.id\)/);
 });
+
+test('record map fragment escapes popup fields and reports tile failure',()=>{
+  const fn=extractFunction(server,'mzLeafletMapHtml_');
+  const render=vm.runInNewContext('('+fn+')');
+  const html=render({height:'99999',zoom:'99',center:{lat:'x',lng:'67.1'},points:[{title:'<img src=x onerror=alert(1)>',serial:'<b>1</b>',location:'"><script>bad</script>',kind:'projects',color:'red;}</style><script>bad</script>',lat:36.7,lng:67.1}]});
+  assert.match(html,/height:900px/);
+  assert.match(html,/setView\(\[36\.7069,67\.1\],19\)/);
+  assert.match(html,/function esc\(v\)/);
+  assert.match(html,/esc\(p\.title\)/);
+  assert.match(html,/esc\(p\.serial\)/);
+  assert.match(html,/esc\(p\.location\)/);
+  assert.match(html,/esc\(p\.kind\)/);
+  assert.doesNotMatch(html,/\+ \(p\.title\|\|""\) \+/);
+  assert.match(html,/tileerror/);
+  assert.match(html,/data-mz-tile-fallback/);
+});
