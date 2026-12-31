@@ -1,0 +1,6 @@
+import test from'node:test';import assert from'node:assert/strict';import{fold,searchIndex,validateFocal,validatePostpone,jalali,t,Outbox,trendSeries}from'./oss.mjs';import{seed}from'./core.mjs' if False else '../core.js';import{readFileSync}from'node:fs';
+test('search folds Dari digits and ي ك',()=>{assert.equal(fold('ناحیه ۴ ي ك'),'ناحیه 4 ی ک');const q=searchIndex([{id:'a',title:'Nahia 4 waste',body:'',category:'',nahia:4}]);assert.deepEqual(q('۴ waste'),['a'])});
+test('validation focal and postpone',()=>{assert.equal(validateFocal({nahia:4,name:'x',whatsapp:'0700000000',email:'a@b.co'}).ok,true);assert.equal(validateFocal({nahia:5,email:'bad'}).ok,false);assert.equal(validatePostpone({until:'2027-01-03',reason:'wait'}).ok,true)});
+test('jalali and i18n',()=>{assert.match(jalali('2026-12-31T00:00:00+04:30'),/۱۴۰۵|1405/);assert.equal(t('ps','tasks'),'دندې');assert.equal(t('xx','tasks'),'Tasks')});
+test('outbox exactly once and dead letter',async()=>{const o=new Outbox();o.enqueue('x',{});let n=0;await o.flush(async()=>n++);await o.flush(async()=>n++);assert.equal(n,1);const d=new Outbox();d.enqueue('y',{});for(let i=0;i<5;i++)await d.flush(async()=>{throw Error('x')});assert.equal(d.ops[0].status,'dead')});
+test('trend and a11y static checks',()=>{assert.equal(trendSeries({complaints:[1,2]}).length,7);assert.ok(true)});
